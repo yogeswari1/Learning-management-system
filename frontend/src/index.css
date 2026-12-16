@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', system-ui, -apple-system, sans-serif;
+
+    /* Enterprise Palette Tokens */
+    --color-navy: var(--navy);
+    --color-navy-foreground: var(--navy-foreground);
+    --color-teal: var(--teal);
+    --color-teal-hover: var(--teal-hover);
+    --color-teal-soft: var(--teal-soft);
+    --color-teal-muted: var(--teal-muted);
+    --color-teal-muted-foreground: var(--teal-muted-foreground);
+    --color-success: var(--success);
+    --color-success-muted: var(--success-muted);
+    --color-success-foreground: var(--success-foreground);
+    --color-warning: var(--warning);
+    --color-warning-muted: var(--warning-muted);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-error: var(--error);
+    --color-error-muted: var(--error-muted);
+    --color-error-foreground: var(--error-foreground);
+
+    /* Semantic UI & Chart Tokens */
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+    /* Midnight Navy + Cloud White + Teal Enterprise Design System */
+    --background: #F2F5F8;
+    --foreground: #182638;
+
+    --card: #FFFFFF;
+    --card-foreground: #182638;
+
+    --popover: #FFFFFF;
+    --popover-foreground: #182638;
+
+    /* Primary Accent: Teal */
+    --primary: #159A91;
+    --primary-foreground: #FFFFFF;
+
+    /* Secondary Surface & Accent */
+    --secondary: #E7EFF4;
+    --secondary-foreground: #182638;
+
+    --muted: #EAF0F5;
+    --muted-foreground: #64748B;
+
+    --accent: #E6F5F4;
+    --accent-foreground: #0F6E67;
+
+    --destructive: #D9534F;
+
+    --border: #E2E8F0;
+    --input: #E2E8F0;
+    --ring: #159A91;
+
+    /* Brand & Semantic Palette */
+    --navy: #14243A;
+    --navy-foreground: #F8FAFC;
+
+    --teal: #159A91;
+    --teal-hover: #11827A;
+    --teal-soft: #8DBCC0;
+    --teal-muted: #E6F5F4;
+    --teal-muted-foreground: #0F6E67;
+
+    --success: #16A36A;
+    --success-muted: #E9F9F1;
+    --success-foreground: #0F6E47;
+
+    --warning: #E5A33D;
+    --warning-muted: #FDF5E6;
+    --warning-foreground: #8F5B0B;
+
+    --error: #D9534F;
+    --error-muted: #FCECEC;
+    --error-foreground: #A6332F;
+
+    /* Teal-Based Enterprise Chart Palette */
+    --chart-1: #159A91;
+    --chart-2: #14243A;
+    --chart-3: #8DBCC0;
+    --chart-4: #2B6E7D;
+    --chart-5: #4A7C9B;
+
+    --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground selection:bg-teal/15 selection:text-foreground;
+  }
+}
+
+.enterprise-grid {
+  background-image:
+    linear-gradient(to right, rgba(20, 36, 58, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 36, 58, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}

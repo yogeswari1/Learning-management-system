@@ -1,0 +1,25 @@
+"""DRF permission classes restricting portal APIs to active Super Admins."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from rest_framework.permissions import BasePermission
+
+if TYPE_CHECKING:
+    from rest_framework.request import Request
+    from rest_framework.views import APIView
+
+
+class IsSuperAdmin(BasePermission):
+    """Allow access exclusively to authenticated, active Super Admin accounts."""
+
+    message = "Super Admin authentication is required to access this resource."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and getattr(user, "has_portal_access", False)
+        )
