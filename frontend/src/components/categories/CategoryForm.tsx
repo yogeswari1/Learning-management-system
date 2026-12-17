@@ -127,13 +127,11 @@ export function CategoryForm({
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <div aria-hidden="true" className="h-1 w-full bg-teal" />
-
-      <CardHeader className="border-b border-border bg-background/60 px-6 py-4">
-        <CardTitle className="text-base">
+      <CardHeader className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+        <CardTitle className="text-base font-bold text-[#171717]">
           {mode === "create" ? "Category Details" : "Update Category Details"}
         </CardTitle>
-        <CardDescription className="text-xs">
+        <CardDescription className="text-xs text-[#64748B]">
           {mode === "create"
             ? `Submits via POST ${CATEGORIES_ENDPOINT}`
             : `Submits via PATCH ${CATEGORIES_ENDPOINT}${initialValues?.id ?? ":id"}/`}

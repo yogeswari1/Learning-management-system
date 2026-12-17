@@ -345,7 +345,15 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     setTokens({ access: "valid-access", refresh: "valid-refresh" });
     mockAuthenticatedSession(() => jsonResponse({ detail: "Not found" }, 404));
 
+    const user = userEvent.setup();
     renderApp("/");
+
+    expect(
+      await screen.findByText("Sample Data Mode Active")
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "View API Status (404)" })
+    );
 
     expect(
       await screen.findByText("Dashboard Summary Endpoint Unavailable")
@@ -471,7 +479,15 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     setTokens({ access: "valid-access", refresh: "valid-refresh" });
     mockAuthenticatedSession();
 
+    const user = userEvent.setup();
     renderApp("/");
+
+    expect(
+      await screen.findByText("Sample Data Mode Active")
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "View API Status (404)" })
+    );
 
     expect(
       await screen.findAllByText("Analytics Trends Endpoint Not Implemented (404)")

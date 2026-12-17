@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { getSampleCategoryById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { fetchCategoryById, type CategoryRecord } from "@/lib/categories-api";
 
@@ -14,28 +15,41 @@ export function useCategoryDetail(categoryId: string) {
     categoryId ? "loading" : "error"
   );
   const [category, setCategory] = useState<CategoryRecord | null>(null);
+  const [isSampleData, setIsSampleData] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(() =>
     categoryId ? null : "Missing category ID."
   );
 
-  const applySuccess = useCallback((data: CategoryRecord) => {
+  const applySuccess = useCallback((data: CategoryRecord, sample = false) => {
     setCategory(data);
+    setIsSampleData(sample);
     setErrorMessage(null);
     setLoadState("ready");
   }, []);
 
-  const applyFailure = useCallback((err: unknown) => {
-    setCategory(null);
-    if (err instanceof ApiError) {
-      setErrorMessage(err.message);
-      setLoadState(err.status === 404 ? "unavailable" : "error");
-    } else {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to load category details."
-      );
-      setLoadState("unavailable");
-    }
-  }, []);
+  const applyFailure = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) {
+        const sample = getSampleCategoryById(categoryId);
+        if (sample) {
+          applySuccess(sample, true);
+          return;
+        }
+      }
+      setCategory(null);
+      setIsSampleData(false);
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+        setLoadState(err.status === 404 ? "unavailable" : "error");
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load category details."
+        );
+        setLoadState("unavailable");
+      }
+    },
+    [categoryId, applySuccess]
+  );
 
   useEffect(() => {
     if (!categoryId) {
@@ -84,5 +98,5 @@ export function useCategoryDetail(categoryId: string) {
     }
   }, [categoryId, applySuccess, applyFailure]);
 
-  return { loadState, category, errorMessage, reload };
+  return { loadState, category, isSampleData, errorMessage, reload };
 }

@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
+  BookOpen,
+  CheckCircle2,
   FolderTree,
+  FolderX,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
-  X,
   XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { CategoryStatusBadge } from "@/components/categories/CategoryStatusBadge";
 import { DeleteCategoryDialog } from "@/components/categories/DeleteCategoryDialog";
+import { DataTableShell } from "@/components/shared/DataTableShell";
+import { FilterToolbar } from "@/components/shared/FilterToolbar";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -25,7 +27,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
+import {
+  SampleDataBadge,
+  SampleDataNotice,
+} from "@/components/ui/sample-data-badge";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { querySampleCategories } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import {
   CATEGORIES_ENDPOINT,
@@ -60,6 +68,7 @@ export function CategoriesListPage() {
   const [hasPrevious, setHasPrevious] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
+  const [showApi404Details, setShowApi404Details] = useState(false);
 
   const [categoryToDelete, setCategoryToDelete] =
     useState<CategoryRecord | null>(null);
@@ -202,116 +211,224 @@ export function CategoriesListPage() {
     }
   };
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const hasActiveFilters = Boolean(debouncedSearch) || statusFilter !== "all";
-  const showCourseCountColumn = categories.some((c) => c.course_count !== null);
+  const isSampleMode =
+    loadState === "unavailable" && statusCode === 404 && !showApi404Details;
+  const samplePageData = isSampleMode
+    ? querySampleCategories({
+        search: debouncedSearch,
+        status: statusFilter,
+        page,
+        pageSize: PAGE_SIZE,
+      })
+    : null;
+  const sampleAllCategories = isSampleMode
+    ? querySampleCategories({ page: 1, pageSize: 100 }).results
+    : null;
+
+  const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
+  const effectiveCategories = samplePageData
+    ? samplePageData.results
+    : categories;
+  const effectiveTotalCount = samplePageData ? samplePageData.count : totalCount;
+  const effectiveHasNext = samplePageData
+    ? Boolean(samplePageData.next)
+    : hasNext;
+  const effectiveHasPrevious = samplePageData
+    ? Boolean(samplePageData.previous)
+    : hasPrevious;
+
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / PAGE_SIZE));
+  const showCourseCountColumn = effectiveCategories.some(
+    (c) => c.course_count !== null
+  );
+  const hasExactBreakdown =
+    isSampleMode ||
+    (effectiveLoadState === "ready" &&
+      !hasActiveFilters &&
+      effectiveTotalCount === effectiveCategories.length);
+  const kpiSourceCategories = sampleAllCategories ?? effectiveCategories;
+  const kpiTotalCategories = sampleAllCategories
+    ? sampleAllCategories.length
+    : effectiveTotalCount;
+  const hasCompleteCourseCounts =
+    hasExactBreakdown &&
+    kpiSourceCategories.every((c) => c.course_count !== null);
+  const assignedCoursesSum = hasCompleteCourseCounts
+    ? kpiSourceCategories.reduce((sum, c) => sum + (c.course_count ?? 0), 0)
+    : null;
+  const isKpiLoading = effectiveLoadState === "loading";
+
+  const categoryKpis: KpiMetricItem[] = [
+    {
+      id: "total-categories",
+      label: "Total Categories",
+      value:
+        effectiveLoadState === "ready" && (isSampleMode || !hasActiveFilters)
+          ? (formatCount(kpiTotalCategories) ?? "--")
+          : "--",
+      caption:
+        effectiveLoadState === "ready"
+          ? isSampleMode
+            ? "Sample taxonomy count"
+            : hasActiveFilters
+              ? "Clear filters for taxonomy total"
+              : "Live taxonomy count"
+          : "Awaiting categories API",
+      icon: FolderTree,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : effectiveLoadState === "ready" && !hasActiveFilters
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "teal",
+      isAvailable:
+        effectiveLoadState === "ready" && (isSampleMode || !hasActiveFilters),
+      loading: isKpiLoading,
+    },
+    {
+      id: "active-categories",
+      label: "Active",
+      value: hasExactBreakdown
+        ? (formatCount(
+            kpiSourceCategories.filter((c) => c.status === "active").length
+          ) ?? "--")
+        : "--",
+      caption: hasExactBreakdown
+        ? "Selectable in catalog"
+        : effectiveLoadState === "ready"
+          ? "Multi-page summary pending"
+          : "Awaiting categories API",
+      icon: CheckCircle2,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : hasExactBreakdown
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "success",
+      isAvailable: hasExactBreakdown,
+      loading: isKpiLoading,
+    },
+    {
+      id: "inactive-categories",
+      label: "Inactive",
+      value: hasExactBreakdown
+        ? (formatCount(
+            kpiSourceCategories.filter((c) => c.status === "inactive").length
+          ) ?? "--")
+        : "--",
+      caption: hasExactBreakdown
+        ? "Hidden from new courses"
+        : effectiveLoadState === "ready"
+          ? "Multi-page summary pending"
+          : "Awaiting categories API",
+      icon: FolderX,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : hasExactBreakdown
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "secondary",
+      isAvailable: hasExactBreakdown,
+      loading: isKpiLoading,
+    },
+    {
+      id: "courses-assigned",
+      label: "Courses Assigned",
+      value:
+        assignedCoursesSum !== null
+          ? (formatCount(assignedCoursesSum) ?? "--")
+          : "--",
+      caption:
+        assignedCoursesSum !== null
+          ? "Mapped across categories"
+          : effectiveLoadState === "ready"
+            ? "Requires API course counts"
+            : "Awaiting categories API",
+      icon: BookOpen,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : assignedCoursesSum !== null
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "teal",
+      isAvailable: assignedCoursesSum !== null,
+      loading: isKpiLoading,
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
-            HRX LMS · Taxonomy Governance
-          </p>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-            Categories
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Organize and govern course catalog categories, slugs, and active
-            lifecycle status.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="HRX LMS · Taxonomy Governance"
+        title="Categories"
+        description="Organize and govern course catalog categories, slugs, and active lifecycle status."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadCategories()}
+              disabled={loadState === "loading"}
+            >
+              <RefreshCw
+                className={
+                  loadState === "loading"
+                    ? "animate-spin text-[#6D28D9]"
+                    : "text-[#6D28D9]"
+                }
+              />
+              <span>Refresh</span>
+            </Button>
+            <Link
+              to="/categories/new"
+              className={cn(buttonVariants({ size: "sm" }))}
+            >
+              <Plus />
+              <span>Add New Category</span>
+            </Link>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void loadCategories()}
-            disabled={loadState === "loading"}
-          >
-            <RefreshCw
-              className={
-                loadState === "loading"
-                  ? "animate-spin text-teal"
-                  : "text-teal"
-              }
-            />
-            <span>Refresh</span>
-          </Button>
-          <Link
-            to="/categories/new"
-            className={cn(buttonVariants({ size: "sm" }))}
-          >
-            <Plus />
-            <span>Add New Category</span>
-          </Link>
-        </div>
-      </div>
+      {/* Summary KPI Cards */}
+      <KpiCardGrid
+        items={categoryKpis}
+        ariaLabel="Category summary metrics"
+        showInlineBadges={!isSampleMode}
+      />
 
-      {/* Filters & Search Toolbar */}
-      <Card>
-        <CardContent className="flex flex-col justify-between gap-4 pt-4 lg:flex-row lg:items-center">
-          <div className="relative w-full lg:max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              aria-label="Search categories"
-              placeholder="Search categories by name or slug..."
-              value={searchInput}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="pl-9 pr-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label="Clear category search"
-                onClick={() => handleSearchChange("")}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Category status filter"
-            className="inline-flex w-fit flex-wrap items-center gap-1 rounded-lg border border-border bg-background p-1"
-          >
-            {STATUS_TABS.map((tab) => {
-              const isActive = statusFilter === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => handleStatusChange(tab.value)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-card hover:text-foreground"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Listing States */}
-      {loadState === "loading" && (
-        <Card>
-          <CardContent className="flex min-h-56 items-center justify-center py-12 text-sm text-muted-foreground">
-            Loading categories from backend API...
-          </CardContent>
-        </Card>
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={CATEGORIES_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
       )}
 
-      {loadState === "unavailable" && (
+      {/* Filters & Search Toolbar */}
+      <FilterToolbar
+        searchValue={searchInput}
+        onSearchChange={handleSearchChange}
+        searchPlaceholder="Search categories by name or slug..."
+        searchAriaLabel="Search categories"
+        clearAriaLabel="Clear category search"
+        tabs={STATUS_TABS}
+        activeTab={statusFilter}
+        onTabChange={handleStatusChange}
+        tabsAriaLabel="Category status filter"
+      />
+
+      {/* Listing States */}
+      {effectiveLoadState === "loading" && (
+        <TableSkeleton
+          rows={5}
+          columns={5}
+          titleLabel="Loading categories from backend API"
+        />
+      )}
+
+      {effectiveLoadState === "unavailable" && (
         <Card className="border-warning/35 bg-warning-muted/70">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base text-warning-foreground">
@@ -351,7 +468,7 @@ export function CategoriesListPage() {
         </Card>
       )}
 
-      {loadState === "error" && (
+      {effectiveLoadState === "error" && (
         <Card className="border-error/35 bg-error-muted">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base text-error-foreground">
@@ -375,7 +492,7 @@ export function CategoriesListPage() {
         </Card>
       )}
 
-      {loadState === "ready" && categories.length === 0 && (
+      {effectiveLoadState === "ready" && effectiveCategories.length === 0 && (
         <Card>
           <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
             <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
@@ -410,72 +527,85 @@ export function CategoriesListPage() {
         </Card>
       )}
 
-      {loadState === "ready" && categories.length > 0 && (
-        <Card className="gap-0 overflow-hidden py-0">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-4">
-            <div className="space-y-0.5">
-              <CardTitle className="text-base">Category Taxonomy</CardTitle>
-              <CardDescription className="text-xs">
-                {totalCount} {totalCount === 1 ? "category" : "categories"} total
-              </CardDescription>
-            </div>
-            <Badge variant="teal">Live API</Badge>
-          </CardHeader>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-xs">
-              <thead className="border-b border-border bg-background text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                <tr>
-                  <th className="px-5 py-3">Category</th>
-                  <th className="px-4 py-3">Slug</th>
-                  {showCourseCountColumn && (
-                    <th className="px-4 py-3">Courses</th>
-                  )}
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Last Updated</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border bg-card">
-                {categories.map((category) => (
-                  <tr
-                    key={category.id}
-                    className="transition-colors hover:bg-background/70"
-                  >
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-teal-soft/45 bg-teal-muted/60 text-teal">
-                          <FolderTree className="size-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">
-                            {category.name}
-                          </p>
-                          <p className="line-clamp-1 max-w-xs text-[11px] text-muted-foreground">
-                            {category.description || "No description provided."}
-                          </p>
-                        </div>
+      {effectiveLoadState === "ready" && effectiveCategories.length > 0 && (
+        <DataTableShell
+          title="Category Taxonomy"
+          description={`${effectiveTotalCount} ${
+            effectiveTotalCount === 1 ? "category" : "categories"
+          } total`}
+          headerBadge={
+            isSampleMode ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="brand">Live API</Badge>
+            )
+          }
+          page={page}
+          totalPages={totalPages}
+          totalCount={effectiveTotalCount}
+          itemLabelSingular="category"
+          itemLabelPlural="categories"
+          hasPrevious={effectiveHasPrevious}
+          hasNext={effectiveHasNext}
+          onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
+          onNextPage={() => setPage((p) => p + 1)}
+        >
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <tr>
+                <th className="px-5 py-3">Category</th>
+                <th className="px-4 py-3">Slug</th>
+                {showCourseCountColumn && (
+                  <th className="px-4 py-3">Courses</th>
+                )}
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Last Updated</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+              {effectiveCategories.map((category) => (
+                <tr
+                  key={category.id}
+                  className="transition-colors hover:bg-[#F8FAFC]"
+                >
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
+                        <FolderTree className="size-4" />
                       </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#171717]">
+                          {category.name}
+                        </p>
+                        <p className="line-clamp-1 max-w-xs text-xs text-[#64748B]">
+                          {category.description || "No description provided."}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <code className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-xs text-[#171717]">
+                      {category.slug}
+                    </code>
+                  </td>
+                  {showCourseCountColumn && (
+                    <td className="px-4 py-3.5 font-semibold tabular-nums text-[#171717]">
+                      {formatCount(category.course_count) ?? "—"}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                        {category.slug}
-                      </code>
-                    </td>
-                    {showCourseCountColumn && (
-                      <td className="px-4 py-3.5 font-semibold tabular-nums text-foreground">
-                        {formatCount(category.course_count) ?? "—"}
-                      </td>
+                  )}
+                  <td className="px-4 py-3.5">
+                    <CategoryStatusBadge status={category.status} />
+                  </td>
+                  <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
+                    {formatShortDate(
+                      category.updated_at ?? category.created_at ?? ""
                     )}
-                    <td className="px-4 py-3.5">
-                      <CategoryStatusBadge status={category.status} />
-                    </td>
-                    <td className="px-4 py-3.5 tabular-nums text-muted-foreground">
-                      {formatShortDate(
-                        category.updated_at ?? category.created_at ?? ""
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    {isSampleMode ? (
+                      <SampleDataBadge />
+                    ) : (
                       <div className="inline-flex items-center gap-1.5">
                         <Link
                           to={`/categories/${encodeURIComponent(category.id)}/edit`}
@@ -483,7 +613,7 @@ export function CategoriesListPage() {
                             buttonVariants({ variant: "outline", size: "xs" })
                           )}
                         >
-                          <Pencil className="text-teal" />
+                          <Pencil className="text-[#6D28D9]" />
                           <span>Edit</span>
                         </Link>
                         <Button
@@ -496,41 +626,13 @@ export function CategoriesListPage() {
                           <span>Delete</span>
                         </Button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/60 px-5 py-3 text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Page {page} of {totalPages} ({totalCount}{" "}
-              {totalCount === 1 ? "category" : "categories"})
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={!hasPrevious || page <= 1}
-              >
-                <ChevronLeft />
-                <span>Previous</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={!hasNext}
-              >
-                <span>Next</span>
-                <ChevronRight />
-              </Button>
-            </div>
-          </div>
-        </Card>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataTableShell>
       )}
 
       <DeleteCategoryDialog

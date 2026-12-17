@@ -1,0 +1,237 @@
+import { memo } from "react";
+import {
+  ArrowRight,
+  BookOpen,
+  Clock,
+  Flame,
+  Sparkles,
+  Star,
+  Trophy,
+  User,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import type { CourseLevel } from "@/data/demoPublicCourses";
+import type { CourseRecord } from "@/lib/courses-api";
+import { formatDuration, formatRevenue } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+
+export interface PublicCourseCardCourse extends CourseRecord {
+  level?: CourseLevel;
+  duration_label?: string;
+  published_label?: string;
+  is_new?: boolean;
+  is_top_rated?: boolean;
+  demo_engagement?: string;
+  is_demo?: boolean;
+}
+
+interface PublicCourseCardProps {
+  course: PublicCourseCardCourse;
+  showRanking?: boolean;
+  rankIndex?: number;
+  showTrendingBadge?: boolean;
+  showNewBadge?: boolean;
+  showDemoEngagement?: boolean;
+  onSelectCourse?: (course: PublicCourseCardCourse) => void;
+}
+
+const LEVEL_BADGE_CLASSES: Record<CourseLevel, string> = {
+  Beginner: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  Intermediate: "border-amber-200 bg-amber-50 text-amber-800",
+  Advanced: "border-violet-200 bg-violet-50 text-[#6D28D9]",
+};
+
+/** Standardized 16:9 marketplace course card displaying live or clearly-labeled demo course fields. */
+export const PublicCourseCard = memo(function PublicCourseCard({
+  course,
+  showRanking = false,
+  rankIndex,
+  showTrendingBadge = false,
+  showNewBadge = false,
+  showDemoEngagement = false,
+  onSelectCourse,
+}: PublicCourseCardProps) {
+  const isDemoCourse = Boolean(course.is_demo);
+  const formattedPrice =
+    course.price === 0
+      ? "Free"
+      : (formatRevenue(course.price, course.currency) ?? "—");
+  const displayRank = course.rank ?? rankIndex ?? null;
+  const hasRating =
+    typeof course.rating === "number" && Number.isFinite(course.rating);
+  const hasReviews =
+    typeof course.reviews_count === "number" &&
+    Number.isFinite(course.reviews_count) &&
+    course.reviews_count > 0;
+  const durationLabel =
+    course.duration_label ||
+    (typeof course.duration_minutes === "number" &&
+    Number.isFinite(course.duration_minutes) &&
+    course.duration_minutes > 0
+      ? formatDuration(Math.round(course.duration_minutes * 60))
+      : "Self-paced");
+  const showTrendingPill = showTrendingBadge || Boolean(course.is_trending);
+  const showNewPill = showNewBadge || Boolean(course.is_new);
+
+  return (
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#DDD6FE] hover:shadow-md">
+      <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0] bg-gradient-to-br from-[#F5F3FF] via-white to-[#EEF2FF]">
+        {course.thumbnail_url ? (
+          <img
+            src={course.thumbnail_url}
+            alt={course.title}
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-2 text-[#6D28D9]">
+            <div className="flex size-12 items-center justify-center rounded-xl border border-[#DDD6FE] bg-white shadow-2xs">
+              <BookOpen className="size-6" />
+            </div>
+            <span className="text-[11px] font-semibold tracking-wide text-[#6D28D9]/80 uppercase">
+              {course.category}
+            </span>
+          </div>
+        )}
+
+        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+          {showRanking && displayRank !== null && (
+            <div className="inline-flex items-center gap-1 rounded-full bg-[#171717]/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
+              <Trophy className="size-3 text-[#FBBF24]" />
+              <span>#{displayRank} Top Rated</span>
+            </div>
+          )}
+          {showTrendingPill && (
+            <div className="inline-flex items-center gap-1 rounded-full bg-[#6D28D9] px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
+              <Flame className="size-3 text-[#FDE68A]" />
+              <span>Trending</span>
+            </div>
+          )}
+          {showNewPill && (
+            <div className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
+              <Sparkles className="size-3" />
+              <span>New</span>
+            </div>
+          )}
+        </div>
+
+        {isDemoCourse && (
+          <div className="absolute right-3 bottom-3 rounded-full border border-white/25 bg-[#171717]/80 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase backdrop-blur-xs">
+            Sample Demo
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="brand">{course.category}</Badge>
+              {course.level && (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                    LEVEL_BADGE_CLASSES[course.level]
+                  )}
+                >
+                  {course.level}
+                </span>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B] tabular-nums">
+              <Clock className="size-3.5 text-[#6D28D9]" />
+              {durationLabel}
+            </span>
+          </div>
+
+          <h3 className="line-clamp-2 text-base leading-snug font-bold text-[#171717] group-hover:text-[#6D28D9]">
+            {course.title}
+          </h3>
+
+          <p className="line-clamp-2 text-xs leading-relaxed text-[#64748B]">
+            {course.description || "Structured enterprise learning module track."}
+          </p>
+
+          {showNewBadge && course.published_label && (
+            <p className="text-[11px] font-semibold text-emerald-700">
+              {course.published_label}
+              {isDemoCourse ? " • Demo Release" : ""}
+            </p>
+          )}
+
+          {showDemoEngagement && course.demo_engagement && (
+            <div className="rounded-lg border border-[#DDD6FE] bg-[#F5F3FF]/80 px-2.5 py-1.5 text-[11px] font-medium text-[#5B21B6]">
+              Demo Team Activity: {course.demo_engagement}
+            </div>
+          )}
+
+          {(course.instructor_name || hasRating) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              {course.instructor_name && (
+                <span className="inline-flex items-center gap-1.5 text-[#64748B]">
+                  <User className="size-3.5 text-[#6D28D9]" />
+                  <span className="font-medium text-[#171717]">
+                    {course.instructor_name}
+                  </span>
+                </span>
+              )}
+              {hasRating && (
+                <span className="inline-flex items-center gap-1 font-semibold text-[#171717] tabular-nums">
+                  <Star className="size-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                  <span>{course.rating?.toFixed(1)}</span>
+                  {hasReviews && (
+                    <span className="font-normal text-[#64748B]">
+                      ({course.reviews_count?.toLocaleString()}
+                      {isDemoCourse ? " demo reviews" : ""})
+                    </span>
+                  )}
+                  {isDemoCourse && !hasReviews && (
+                    <span className="font-normal text-[#64748B]">(Demo)</span>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3.5">
+          <div className="flex flex-col">
+            <span className="text-base font-extrabold text-[#171717] tabular-nums">
+              {formattedPrice}
+            </span>
+            {isDemoCourse && (
+              <span className="text-[10px] font-medium text-[#64748B]">
+                Sample display price
+              </span>
+            )}
+          </div>
+          {onSelectCourse ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => onSelectCourse(course)}
+              className="hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+            >
+              <span>Explore Course</span>
+              <ArrowRight className="size-3.5" />
+            </Button>
+          ) : (
+            <Link
+              to={`/explore?course=${encodeURIComponent(course.id)}`}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "xs" }),
+                "hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+              )}
+            >
+              <span>Explore Course</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+});

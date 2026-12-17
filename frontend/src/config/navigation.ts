@@ -21,6 +21,17 @@ export interface NavItem {
   description: string;
 }
 
+export interface NavGroup {
+  id: string;
+  title: string;
+  items: readonly NavItem[];
+}
+
+export interface BreadcrumbSegment {
+  label: string;
+  to?: string;
+}
+
 export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
   {
     id: "dashboard",
@@ -28,7 +39,7 @@ export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
     path: "/",
     icon: LayoutDashboard,
     description:
-      "Super Admin control plane overview, authenticated session status, and system readiness.",
+      "Super Admin control plane overview, platform KPIs, analytics, and system readiness.",
   },
   {
     id: "courses",
@@ -112,6 +123,42 @@ export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
   },
 ] as const;
 
+const ITEM_BY_ID = Object.fromEntries(
+  SIDEBAR_NAV_ITEMS.map((item) => [item.id, item])
+) as Record<string, NavItem>;
+
+export const SIDEBAR_NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: "overview",
+    title: "Overview",
+    items: [ITEM_BY_ID.dashboard],
+  },
+  {
+    id: "catalog",
+    title: "Catalog & Content",
+    items: [ITEM_BY_ID.courses, ITEM_BY_ID.categories, ITEM_BY_ID["modules-media"]],
+  },
+  {
+    id: "learners",
+    title: "People & Enrollments",
+    items: [ITEM_BY_ID.learners, ITEM_BY_ID.enrollments],
+  },
+  {
+    id: "commerce-credentials",
+    title: "Commerce & Learning",
+    items: [
+      ITEM_BY_ID["orders-payments"],
+      ITEM_BY_ID.assessments,
+      ITEM_BY_ID.certificates,
+    ],
+  },
+  {
+    id: "governance",
+    title: "Analytics & System",
+    items: [ITEM_BY_ID.reports, ITEM_BY_ID.settings],
+  },
+];
+
 export function getNavItemByPath(pathname: string): NavItem {
   if (pathname === "/") {
     return SIDEBAR_NAV_ITEMS[0];
@@ -121,4 +168,31 @@ export function getNavItemByPath(pathname: string): NavItem {
       (item) => item.path !== "/" && pathname.startsWith(item.path)
     ) ?? SIDEBAR_NAV_ITEMS[0]
   );
+}
+
+/** Build multi-level breadcrumb segments including create, edit, and detail routes. */
+export function getBreadcrumbSegments(pathname: string): BreadcrumbSegment[] {
+  const navItem = getNavItemByPath(pathname);
+  const segments: BreadcrumbSegment[] = [{ label: "HRX LMS", to: "/" }];
+
+  if (navItem.path === "/") {
+    segments.push({ label: navItem.label });
+    return segments;
+  }
+
+  const remainder = pathname.slice(navItem.path.length).replace(/^\/+/, "");
+  if (!remainder) {
+    segments.push({ label: navItem.label });
+    return segments;
+  }
+
+  segments.push({ label: navItem.label, to: navItem.path });
+  if (remainder === "new") {
+    segments.push({ label: "Create New" });
+  } else if (remainder.endsWith("/edit")) {
+    segments.push({ label: "Edit" });
+  } else {
+    segments.push({ label: "Details" });
+  }
+  return segments;
 }

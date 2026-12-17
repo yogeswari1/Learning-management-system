@@ -1,4 +1,4 @@
-"""Authentication API views for the Enterprise LMS Super Admin Portal."""
+"""Authentication API views for HRX LMS Super Admin and Learner Portals."""
 
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -7,9 +7,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.permissions import IsSuperAdmin
+from apps.accounts.permissions import IsLearner, IsSuperAdmin
 
 from .serializers import (
+    LearnerLoginSerializer,
+    LearnerRegisterSerializer,
+    LearnerTokenRefreshSerializer,
+    LearnerUserSerializer,
     LoginSerializer,
     LogoutSerializer,
     SuperAdminTokenRefreshSerializer,
@@ -17,11 +21,18 @@ from .serializers import (
 )
 
 
-class LoginView(APIView):
-    """Authenticate an active Super Admin and return JWT access/refresh tokens."""
+class _PublicAuthAPIView(APIView):
+    """Unauthenticated login view base that preserves HTTP 401 on invalid credentials."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
+
+    def get_authenticate_header(self, request: Request) -> str:
+        return 'Bearer realm="api"'
+
+
+class LoginView(_PublicAuthAPIView):
+    """Authenticate an active Super Admin and return JWT access/refresh tokens."""
 
     def post(self, request: Request) -> Response:
         serializer = LoginSerializer(data=request.data, context={"request": request})
@@ -57,3 +68,58 @@ class CurrentSuperAdminView(APIView):
     def get(self, request: Request) -> Response:
         serializer = SuperAdminUserSerializer(request.user)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class LearnerLoginView(_PublicAuthAPIView):
+    """Authenticate an active Learner and return Learner-scoped JWT tokens."""
+
+    def post(self, request: Request) -> Response:
+        serializer = LearnerLoginSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.validated_data, status=status.HTTP_200_OK)
+
+
+class LearnerRefreshTokenView(TokenRefreshView):
+    """Issue a new access token (and rotated refresh token) for an active Learner."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = LearnerTokenRefreshSerializer
+
+
+class LearnerLogoutView(APIView):
+    """Blacklist the Learner refresh token to revoke future token refreshes."""
+
+    permission_classes = [IsLearner]
+
+    def post(self, request: Request) -> Response:
+        serializer = LogoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
+
+
+class CurrentLearnerView(APIView):
+    """Return the profile of the currently authenticated Learner."""
+
+    permission_classes = [IsLearner]
+
+    def get(self, request: Request) -> Response:
+        serializer = LearnerUserSerializer(request.user)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class LearnerRegisterView(APIView):
+    """Allow public self-registration for standard Learner accounts only."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = LearnerRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(
+            LearnerUserSerializer(user).data,
+            status=status.HTTP_201_CREATED,
+        )

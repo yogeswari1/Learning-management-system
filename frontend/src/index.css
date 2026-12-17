@@ -7,9 +7,16 @@
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Inter', 'Geist Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-    /* Enterprise Palette Tokens */
+    /* Vertex-Aligned Deep Violet Enterprise Tokens */
+    --color-brand: var(--brand);
+    --color-brand-hover: var(--brand-hover);
+    --color-brand-light: var(--brand-light);
+    --color-brand-border: var(--brand-border);
+    --color-brand-foreground: var(--brand-foreground);
+
+    /* Backward-compatible semantic aliases during staged migration */
     --color-navy: var(--navy);
     --color-navy-foreground: var(--navy-foreground);
     --color-teal: var(--teal);
@@ -17,6 +24,7 @@
     --color-teal-soft: var(--teal-soft);
     --color-teal-muted: var(--teal-muted);
     --color-teal-muted-foreground: var(--teal-muted-foreground);
+
     --color-success: var(--success);
     --color-success-muted: var(--success-muted);
     --color-success-foreground: var(--success-foreground);
@@ -27,7 +35,7 @@
     --color-error-muted: var(--error-muted);
     --color-error-foreground: var(--error-foreground);
 
-    /* Semantic UI & Chart Tokens */
+    /* Chart Tokens */
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -61,66 +69,74 @@
 }
 
 :root {
-    /* Midnight Navy + Cloud White + Teal Enterprise Design System */
-    --background: #F2F5F8;
-    --foreground: #182638;
+    /* HRX LMS Option A — Deep Violet + Clean White Enterprise System */
+    --background: #F8FAFC;
+    --foreground: #171717;
 
     --card: #FFFFFF;
-    --card-foreground: #182638;
+    --card-foreground: #171717;
 
     --popover: #FFFFFF;
-    --popover-foreground: #182638;
+    --popover-foreground: #171717;
 
-    /* Primary Accent: Teal */
-    --primary: #159A91;
+    /* Primary Accent: Deep Violet (#6D28D9 -> Hover #5B21B6) */
+    --primary: #6D28D9;
     --primary-foreground: #FFFFFF;
 
-    /* Secondary Surface & Accent */
-    --secondary: #E7EFF4;
-    --secondary-foreground: #182638;
+    --secondary: #F1F5F9;
+    --secondary-foreground: #171717;
 
-    --muted: #EAF0F5;
+    --muted: #F1F5F9;
     --muted-foreground: #64748B;
 
-    --accent: #E6F5F4;
-    --accent-foreground: #0F6E67;
+    /* Active Navigation & Soft Highlight (#F5F3FF) */
+    --accent: #F5F3FF;
+    --accent-foreground: #6D28D9;
 
-    --destructive: #D9534F;
+    --destructive: #DC2626;
 
     --border: #E2E8F0;
     --input: #E2E8F0;
-    --ring: #159A91;
+    --ring: #6D28D9;
 
-    /* Brand & Semantic Palette */
-    --navy: #14243A;
-    --navy-foreground: #F8FAFC;
+    /* Brand Tokens */
+    --brand: #6D28D9;
+    --brand-hover: #5B21B6;
+    --brand-light: #F5F3FF;
+    --brand-border: #DDD6FE;
+    --brand-foreground: #5B21B6;
 
-    --teal: #159A91;
-    --teal-hover: #11827A;
-    --teal-soft: #8DBCC0;
-    --teal-muted: #E6F5F4;
-    --teal-muted-foreground: #0F6E67;
+    /* Legacy Aliases Mapped Cleanly to New Tokens */
+    --navy: #171717;
+    --navy-foreground: #FFFFFF;
 
-    --success: #16A36A;
-    --success-muted: #E9F9F1;
-    --success-foreground: #0F6E47;
+    --teal: #6D28D9;
+    --teal-hover: #5B21B6;
+    --teal-soft: #C4B5FD;
+    --teal-muted: #F5F3FF;
+    --teal-muted-foreground: #5B21B6;
 
-    --warning: #E5A33D;
-    --warning-muted: #FDF5E6;
-    --warning-foreground: #8F5B0B;
+    /* Semantic Status Tokens */
+    --success: #16A34A;
+    --success-muted: #F0FDF4;
+    --success-foreground: #15803D;
 
-    --error: #D9534F;
-    --error-muted: #FCECEC;
-    --error-foreground: #A6332F;
+    --warning: #D97706;
+    --warning-muted: #FFFBEB;
+    --warning-foreground: #B45309;
 
-    /* Teal-Based Enterprise Chart Palette */
-    --chart-1: #159A91;
-    --chart-2: #14243A;
-    --chart-3: #8DBCC0;
-    --chart-4: #2B6E7D;
-    --chart-5: #4A7C9B;
+    --error: #DC2626;
+    --error-muted: #FEF2F2;
+    --error-foreground: #B91C1C;
 
-    --radius: 0.625rem;
+    /* Chart Palette */
+    --chart-1: #6D28D9;
+    --chart-2: #4F46E5;
+    --chart-3: #C4B5FD;
+    --chart-4: #16A34A;
+    --chart-5: #D97706;
+
+    --radius: 0.5rem;
 }
 
 @layer base {
@@ -131,13 +147,21 @@
     @apply font-sans antialiased;
   }
   body {
-    @apply bg-background text-foreground selection:bg-teal/15 selection:text-foreground;
+    @apply bg-background text-foreground selection:bg-primary/15 selection:text-foreground;
   }
 }
 
 .enterprise-grid {
   background-image:
-    linear-gradient(to right, rgba(20, 36, 58, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 36, 58, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgba(109, 40, 217, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(109, 40, 217, 0.035) 1px, transparent 1px);
   background-size: 48px 48px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

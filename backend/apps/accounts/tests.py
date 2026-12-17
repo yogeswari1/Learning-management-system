@@ -199,3 +199,146 @@ class SuperAdminAuthTests(APITestCase):
         ):
             with self.assertRaises(CommandError):
                 call_command("create_super_admin", "--noinput", stdout=stdout)
+
+
+class LearnerAuthAndRoleIsolationTests(APITestCase):
+    """Verify dedicated Learner authentication, strict role isolation, and demo provisioning."""
+
+    def setUp(self) -> None:
+        self.admin_email = "admin-iso@enterprise-lms.test"
+        self.admin_password = "Str0ng!AdminPassword99"
+        self.admin_user = User.objects.create_superuser(
+            email=self.admin_email,
+            password=self.admin_password,
+            full_name="Isolation Super Admin",
+        )
+
+        self.learner_email = "learner-iso@enterprise-lms.test"
+        self.learner_password = "Str0ng!LearnerPassword99"
+        self.learner_user = User.objects.create_user(
+            email=self.learner_email,
+            password=self.learner_password,
+            full_name="Isolation Learner",
+        )
+
+        self.admin_login_url = reverse("accounts:login")
+        self.admin_me_url = reverse("accounts:me")
+        self.learner_login_url = reverse("learner_accounts:login")
+        self.learner_refresh_url = reverse("learner_accounts:token-refresh")
+        self.learner_logout_url = reverse("learner_accounts:logout")
+        self.learner_me_url = reverse("learner_accounts:me")
+        self.learner_register_url = reverse("learner_accounts:register")
+
+    def test_learner_login_issues_learner_role_tokens(self) -> None:
+        response = self.client.post(
+            self.learner_login_url,
+            {"email": self.learner_email, "password": self.learner_password},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+        self.assertEqual(response.data["user"]["email"], self.learner_email)
+        self.assertEqual(response.data["user"]["role"], "learner")
+        self.assertFalse(response.data["user"]["is_super_admin"])
+
+    def test_strict_role_isolation_blocks_cross_portal_login_and_tokens(self) -> None:
+        # Super Admin cannot log into Learner portal endpoint
+        sa_to_learner = self.client.post(
+            self.learner_login_url,
+            {"email": self.admin_email, "password": self.admin_password},
+            format="json",
+        )
+        self.assertEqual(sa_to_learner.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Learner cannot log into Super Admin portal endpoint
+        learner_to_sa = self.client.post(
+            self.admin_login_url,
+            {"email": self.learner_email, "password": self.learner_password},
+            format="json",
+        )
+        self.assertEqual(learner_to_sa.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Learner JWT cannot access Super Admin /me/
+        learner_login = self.client.post(
+            self.learner_login_url,
+            {"email": self.learner_email, "password": self.learner_password},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {learner_login.data['access']}")
+        self.assertEqual(self.client.get(self.learner_me_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(self.admin_me_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Super Admin JWT cannot access Learner /me/
+        sa_login = self.client.post(
+            self.admin_login_url,
+            {"email": self.admin_email, "password": self.admin_password},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {sa_login.data['access']}")
+        self.assertEqual(self.client.get(self.learner_me_url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_learner_refresh_and_logout_blacklist(self) -> None:
+        login_resp = self.client.post(
+            self.learner_login_url,
+            {"email": self.learner_email, "password": self.learner_password},
+            format="json",
+        )
+        refresh_resp = self.client.post(
+            self.learner_refresh_url,
+            {"refresh": login_resp.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(refresh_resp.status_code, status.HTTP_200_OK)
+        new_refresh = refresh_resp.data["refresh"]
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh_resp.data['access']}")
+        logout_resp = self.client.post(
+            self.learner_logout_url,
+            {"refresh": new_refresh},
+            format="json",
+        )
+        self.assertEqual(logout_resp.status_code, status.HTTP_200_OK)
+
+        self.client.credentials()
+        replay_resp = self.client.post(
+            self.learner_refresh_url,
+            {"refresh": new_refresh},
+            format="json",
+        )
+        self.assertEqual(replay_resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_learner_self_registration_creates_non_admin_user_only(self) -> None:
+        resp = self.client.post(
+            self.learner_register_url,
+            {
+                "full_name": "Self Registered Learner",
+                "email": "self-learner@enterprise-lms.test",
+                "password": "Str0ng!SelfPassword99",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        created = User.objects.get(email="self-learner@enterprise-lms.test")
+        self.assertTrue(created.has_learner_access)
+        self.assertFalse(created.has_portal_access)
+
+    def test_seed_demo_accounts_command_provisions_distinct_verified_roles(self) -> None:
+        stdout = StringIO()
+        with patch.dict(
+            os.environ,
+            {
+                "DEMO_SUPER_ADMIN_EMAIL": "demo-sa@enterprise-lms.test",
+                "DEMO_SUPER_ADMIN_PASSWORD": "Demo!SuperAdminPass99",
+                "DEMO_LEARNER_EMAIL": "demo-lr@enterprise-lms.test",
+                "DEMO_LEARNER_PASSWORD": "Demo!LearnerPass99",
+            },
+        ):
+            call_command("seed_demo_accounts", stdout=stdout)
+
+        sa = User.objects.get(email="demo-sa@enterprise-lms.test")
+        lr = User.objects.get(email="demo-lr@enterprise-lms.test")
+        self.assertTrue(sa.has_portal_access)
+        self.assertFalse(sa.has_learner_access)
+        self.assertTrue(lr.has_learner_access)
+        self.assertFalse(lr.has_portal_access)

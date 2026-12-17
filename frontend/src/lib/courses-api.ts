@@ -30,6 +30,13 @@ export interface CourseRecord {
   status: CourseStatus;
   created_at: string | null;
   updated_at: string | null;
+  rating?: number | null;
+  reviews_count?: number | null;
+  duration_minutes?: number | null;
+  rank?: number | null;
+  instructor_name?: string | null;
+  enrollments_count?: number | null;
+  is_trending?: boolean;
 }
 
 export interface PaginatedCoursesResponse {
@@ -78,6 +85,19 @@ function normalizePrice(raw: unknown): number {
   return 0;
 }
 
+function parseOptionalNumber(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw;
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
 function normalizeCourse(raw: Record<string, unknown>, index = 0): CourseRecord {
   const categoryObj =
     raw.category && typeof raw.category === "object"
@@ -97,6 +117,26 @@ function normalizeCourse(raw: Record<string, unknown>, index = 0): CourseRecord 
   const thumbRaw = raw.thumbnail_url ?? raw.thumbnail;
   const thumbnailUrl =
     typeof thumbRaw === "string" && thumbRaw.trim() ? thumbRaw.trim() : null;
+
+  const ratingRaw =
+    parseOptionalNumber(raw.rating) ??
+    parseOptionalNumber(raw.average_rating);
+  const reviewsRaw =
+    parseOptionalNumber(raw.reviews_count) ??
+    parseOptionalNumber(raw.review_count);
+  const durationRaw =
+    parseOptionalNumber(raw.duration_minutes) ??
+    parseOptionalNumber(raw.total_duration_minutes);
+  const rankRaw =
+    parseOptionalNumber(raw.rank) ?? parseOptionalNumber(raw.ranking);
+  const enrollmentsRaw =
+    parseOptionalNumber(raw.enrollments_count) ??
+    parseOptionalNumber(raw.enrollment_count);
+  const instructorRaw = raw.instructor_name ?? raw.instructor;
+  const instructorName =
+    typeof instructorRaw === "string" && instructorRaw.trim()
+      ? instructorRaw.trim()
+      : null;
 
   return {
     id: String(raw.id ?? `course-${index}`),
@@ -119,6 +159,13 @@ function normalizeCourse(raw: Record<string, unknown>, index = 0): CourseRecord 
       typeof raw.updated_at === "string" && raw.updated_at.trim()
         ? raw.updated_at.trim()
         : null,
+    rating: ratingRaw,
+    reviews_count: reviewsRaw,
+    duration_minutes: durationRaw,
+    rank: rankRaw,
+    instructor_name: instructorName,
+    enrollments_count: enrollmentsRaw,
+    is_trending: Boolean(raw.is_trending ?? raw.trending ?? false),
   };
 }
 
@@ -199,6 +246,87 @@ export async function fetchCourses(
         response.status === 404
           ? `Course Management endpoint (${COURSES_ENDPOINT}) is not implemented on the backend.`
           : `Failed to load courses (HTTP ${response.status}).`;
+      throw await readCourseApiError(response, fallback);
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      throw new ApiError(
+        response.status,
+        `Unexpected non-JSON response from ${COURSES_ENDPOINT}.`
+      );
+    }
+
+    const payload = (await response.json()) as unknown;
+
+    if (Array.isArray(payload)) {
+      const results = payload
+        .filter((item): item is Record<string, unknown> =>
+          Boolean(item && typeof item === "object")
+        )
+        .map((item, idx) => normalizeCourse(item, idx));
+      return {
+        count: results.length,
+        next: null,
+        previous: null,
+        results,
+      };
+    }
+
+    const obj = payload as Record<string, unknown>;
+    const rawResults = Array.isArray(obj.results) ? obj.results : [];
+    const results = rawResults
+      .filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === "object")
+      )
+      .map((item, idx) => normalizeCourse(item, idx));
+
+    return {
+      count:
+        typeof obj.count === "number" && Number.isFinite(obj.count)
+          ? obj.count
+          : results.length,
+      next: typeof obj.next === "string" ? obj.next : null,
+      previous: typeof obj.previous === "string" ? obj.previous : null,
+      results,
+    };
+  } finally {
+    cleanup();
+  }
+}
+
+export async function fetchPublicCourses(
+  query: Omit<CourseListQuery, "status"> = {},
+  externalSignal?: AbortSignal
+): Promise<PaginatedCoursesResponse> {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page ?? 1));
+  params.set("page_size", String(query.pageSize ?? 12));
+  params.set("status", "published");
+
+  const trimmedSearch = query.search?.trim();
+  if (trimmedSearch) {
+    params.set("search", trimmedSearch);
+  }
+
+  const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+  const url = `${base}${COURSES_ENDPOINT}?${params.toString()}`;
+  const { signal, cleanup } = withTimeoutSignal(externalSignal);
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+
+    if (!response.ok) {
+      const fallback =
+        response.status === 404
+          ? `Course catalog endpoint (${COURSES_ENDPOINT}) is not available yet.`
+          : response.status === 401 || response.status === 403
+            ? `Public course catalog access requires backend catalog configuration.`
+            : `Failed to load courses (HTTP ${response.status}).`;
       throw await readCourseApiError(response, fallback);
     }
 

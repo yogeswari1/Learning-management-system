@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { getSampleCourseById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { fetchCourseById, type CourseRecord } from "@/lib/courses-api";
 
@@ -10,28 +11,41 @@ export function useCourseDetail(courseId: string) {
     courseId ? "loading" : "error"
   );
   const [course, setCourse] = useState<CourseRecord | null>(null);
+  const [isSampleData, setIsSampleData] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(() =>
     courseId ? null : "Missing course ID."
   );
 
-  const applySuccess = useCallback((data: CourseRecord) => {
+  const applySuccess = useCallback((data: CourseRecord, sample = false) => {
     setCourse(data);
+    setIsSampleData(sample);
     setErrorMessage(null);
     setLoadState("ready");
   }, []);
 
-  const applyFailure = useCallback((err: unknown) => {
-    setCourse(null);
-    if (err instanceof ApiError) {
-      setErrorMessage(err.message);
-      setLoadState(err.status === 404 ? "unavailable" : "error");
-    } else {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to load course details."
-      );
-      setLoadState("unavailable");
-    }
-  }, []);
+  const applyFailure = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) {
+        const sample = getSampleCourseById(courseId);
+        if (sample) {
+          applySuccess(sample, true);
+          return;
+        }
+      }
+      setCourse(null);
+      setIsSampleData(false);
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+        setLoadState(err.status === 404 ? "unavailable" : "error");
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load course details."
+        );
+        setLoadState("unavailable");
+      }
+    },
+    [courseId, applySuccess]
+  );
 
   useEffect(() => {
     if (!courseId) {
@@ -80,5 +94,5 @@ export function useCourseDetail(courseId: string) {
     }
   }, [courseId, applySuccess, applyFailure]);
 
-  return { loadState, course, errorMessage, reload };
+  return { loadState, course, isSampleData, errorMessage, reload };
 }

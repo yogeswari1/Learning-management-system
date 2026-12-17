@@ -8,13 +8,21 @@ import {
 
 import { AuthContext, type AuthContextValue } from "@/context/useAuth";
 import {
-  fetchCurrentSuperAdmin,
+  fetchCurrentPortalUser,
+  loginLearner as loginLearnerApi,
   loginSuperAdmin,
   logoutSuperAdmin,
+  resolvePortalRole,
   setSessionExpiredHandler,
   type SuperAdminUser,
 } from "@/lib/api";
-import { clearTokens, getAccessToken, getRefreshToken } from "@/lib/auth-storage";
+import {
+  clearTokens,
+  getAccessToken,
+  getPortalRole,
+  getRefreshToken,
+  setPortalRole,
+} from "@/lib/auth-storage";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SuperAdminUser | null>(null);
@@ -38,10 +46,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
+    const storedRole = getPortalRole() ?? "super_admin";
 
-    fetchCurrentSuperAdmin()
+    fetchCurrentPortalUser(storedRole)
       .then((profile) => {
         if (!cancelled) {
+          const verifiedRole = resolvePortalRole(profile);
+          setPortalRole(verifiedRole);
           setUser(profile);
           setSessionNotice(null);
         }
@@ -70,6 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await loginSuperAdmin(email, password);
+    setPortalRole(resolvePortalRole(result.user));
+    setUser(result.user);
+    setSessionNotice(null);
+  }, []);
+
+  const loginLearner = useCallback(async (email: string, password: string) => {
+    const result = await loginLearnerApi(email, password);
+    setPortalRole(resolvePortalRole(result.user));
     setUser(result.user);
     setSessionNotice(null);
   }, []);
@@ -84,17 +103,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionNotice(null);
   }, []);
 
+  const portalRole = user ? resolvePortalRole(user) : null;
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      portalRole,
       isAuthenticated: Boolean(user),
       isInitializing,
       sessionNotice,
       login,
+      loginLearner,
       logout,
       clearSessionNotice,
     }),
-    [user, isInitializing, sessionNotice, login, logout, clearSessionNotice]
+    [
+      user,
+      portalRole,
+      isInitializing,
+      sessionNotice,
+      login,
+      loginLearner,
+      logout,
+      clearSessionNotice,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

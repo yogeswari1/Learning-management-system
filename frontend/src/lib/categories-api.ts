@@ -211,6 +211,85 @@ export async function fetchCategories(
   }
 }
 
+export async function fetchPublicCategories(
+  query: Omit<CategoryListQuery, "status"> = {},
+  externalSignal?: AbortSignal
+): Promise<PaginatedCategoriesResponse> {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page ?? 1));
+  params.set("page_size", String(query.pageSize ?? 50));
+  params.set("status", "active");
+
+  const trimmedSearch = query.search?.trim();
+  if (trimmedSearch) {
+    params.set("search", trimmedSearch);
+  }
+
+  const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+  const url = `${base}${CATEGORIES_ENDPOINT}?${params.toString()}`;
+  const { signal, cleanup } = withTimeoutSignal(externalSignal);
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+
+    if (!response.ok) {
+      const fallback =
+        response.status === 404
+          ? `Categories endpoint (${CATEGORIES_ENDPOINT}) is not available yet.`
+          : `Failed to load categories (HTTP ${response.status}).`;
+      throw await readCategoryApiError(response, fallback);
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) {
+      throw new ApiError(
+        response.status,
+        `Unexpected non-JSON response from ${CATEGORIES_ENDPOINT}.`
+      );
+    }
+
+    const payload = (await response.json()) as unknown;
+
+    if (Array.isArray(payload)) {
+      const results = payload
+        .filter((item): item is Record<string, unknown> =>
+          Boolean(item && typeof item === "object")
+        )
+        .map((item, idx) => normalizeCategory(item, idx));
+      return {
+        count: results.length,
+        next: null,
+        previous: null,
+        results,
+      };
+    }
+
+    const obj = payload as Record<string, unknown>;
+    const rawResults = Array.isArray(obj.results) ? obj.results : [];
+    const results = rawResults
+      .filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === "object")
+      )
+      .map((item, idx) => normalizeCategory(item, idx));
+
+    return {
+      count:
+        typeof obj.count === "number" && Number.isFinite(obj.count)
+          ? obj.count
+          : results.length,
+      next: typeof obj.next === "string" ? obj.next : null,
+      previous: typeof obj.previous === "string" ? obj.previous : null,
+      results,
+    };
+  } finally {
+    cleanup();
+  }
+}
+
 export async function fetchCategoryById(
   categoryId: string,
   externalSignal?: AbortSignal

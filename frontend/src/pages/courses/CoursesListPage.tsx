@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Archive,
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
+  CheckCircle2,
   Eye,
+  FileEdit,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
-  X,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { CourseStatusBadge } from "@/components/courses/CourseStatusBadge";
+import { DataTableShell } from "@/components/shared/DataTableShell";
+import { FilterToolbar } from "@/components/shared/FilterToolbar";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -24,7 +28,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
+import {
+  SampleDataBadge,
+  SampleDataNotice,
+} from "@/components/ui/sample-data-badge";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { querySampleCourses } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import {
   COURSES_ENDPOINT,
@@ -32,7 +42,7 @@ import {
   type CourseRecord,
   type CourseStatusFilter,
 } from "@/lib/courses-api";
-import { formatRevenue, formatShortDate } from "@/lib/formatters";
+import { formatCount, formatRevenue, formatShortDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 type ListLoadState = "loading" | "ready" | "unavailable" | "error";
@@ -46,11 +56,24 @@ const STATUS_TABS: readonly { value: CourseStatusFilter; label: string }[] = [
   { value: "archived", label: "Archived" },
 ];
 
+type CourseViewMode = "table" | "grid";
+
 export function CoursesListPage() {
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSearch = searchParams.get("search") ?? "";
+  const [trackedUrlSearch, setTrackedUrlSearch] = useState(urlSearch);
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(urlSearch.trim());
   const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>("all");
+  const [viewMode, setViewMode] = useState<CourseViewMode>("table");
   const [page, setPage] = useState(1);
+
+  if (urlSearch !== trackedUrlSearch) {
+    setTrackedUrlSearch(urlSearch);
+    setSearchInput(urlSearch);
+    setDebouncedSearch(urlSearch.trim());
+    setPage(1);
+  }
 
   const [loadState, setLoadState] = useState<ListLoadState>("loading");
   const [courses, setCourses] = useState<CourseRecord[]>([]);
@@ -59,6 +82,7 @@ export function CoursesListPage() {
   const [hasPrevious, setHasPrevious] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
+  const [showApi404Details, setShowApi404Details] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -178,114 +202,254 @@ export function CoursesListPage() {
     setDebouncedSearch("");
     setStatusFilter("all");
     setPage(1);
+    if (searchParams.has("search")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("search");
+      setSearchParams(next, { replace: true });
+    }
   };
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const hasActiveFilters = Boolean(debouncedSearch) || statusFilter !== "all";
+  const isSampleMode =
+    loadState === "unavailable" && statusCode === 404 && !showApi404Details;
+  const samplePageData = isSampleMode
+    ? querySampleCourses({
+        search: debouncedSearch,
+        status: statusFilter,
+        page,
+        pageSize: PAGE_SIZE,
+      })
+    : null;
+  const sampleAllCourses = isSampleMode
+    ? querySampleCourses({ page: 1, pageSize: 100 }).results
+    : null;
+
+  const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
+  const effectiveCourses = samplePageData ? samplePageData.results : courses;
+  const effectiveTotalCount = samplePageData ? samplePageData.count : totalCount;
+  const effectiveHasNext = samplePageData
+    ? Boolean(samplePageData.next)
+    : hasNext;
+  const effectiveHasPrevious = samplePageData
+    ? Boolean(samplePageData.previous)
+    : hasPrevious;
+
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / PAGE_SIZE));
+  const hasExactStatusBreakdown =
+    isSampleMode ||
+    (effectiveLoadState === "ready" &&
+      !hasActiveFilters &&
+      effectiveTotalCount === effectiveCourses.length);
+  const kpiSourceCourses = sampleAllCourses ?? effectiveCourses;
+  const kpiTotalCourses = sampleAllCourses
+    ? sampleAllCourses.length
+    : effectiveTotalCount;
+  const isKpiLoading = effectiveLoadState === "loading";
+
+  const courseKpis: KpiMetricItem[] = [
+    {
+      id: "total-courses",
+      label: "Total Courses",
+      value:
+        effectiveLoadState === "ready" && (isSampleMode || !hasActiveFilters)
+          ? (formatCount(kpiTotalCourses) ?? "--")
+          : "--",
+      caption:
+        effectiveLoadState === "ready"
+          ? isSampleMode
+            ? "Sample catalog count"
+            : hasActiveFilters
+              ? "Clear filters for catalog total"
+              : "Live catalog count"
+          : "Awaiting courses API",
+      icon: BookOpen,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : effectiveLoadState === "ready" && !hasActiveFilters
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "teal",
+      isAvailable:
+        effectiveLoadState === "ready" && (isSampleMode || !hasActiveFilters),
+      loading: isKpiLoading,
+    },
+    {
+      id: "published-courses",
+      label: "Published",
+      value: hasExactStatusBreakdown
+        ? (formatCount(
+            kpiSourceCourses.filter((c) => c.status === "published").length
+          ) ?? "--")
+        : "--",
+      caption: hasExactStatusBreakdown
+        ? "Active in catalog"
+        : effectiveLoadState === "ready"
+          ? "Multi-page summary pending"
+          : "Awaiting courses API",
+      icon: CheckCircle2,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : hasExactStatusBreakdown
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "success",
+      isAvailable: hasExactStatusBreakdown,
+      loading: isKpiLoading,
+    },
+    {
+      id: "draft-courses",
+      label: "Draft",
+      value: hasExactStatusBreakdown
+        ? (formatCount(
+            kpiSourceCourses.filter((c) => c.status === "draft").length
+          ) ?? "--")
+        : "--",
+      caption: hasExactStatusBreakdown
+        ? "In authoring workflow"
+        : effectiveLoadState === "ready"
+          ? "Multi-page summary pending"
+          : "Awaiting courses API",
+      icon: FileEdit,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : hasExactStatusBreakdown
+          ? "Live"
+          : undefined,
+      badgeVariant: "warning",
+      isAvailable: hasExactStatusBreakdown,
+      loading: isKpiLoading,
+    },
+    {
+      id: "archived-courses",
+      label: "Archived",
+      value: hasExactStatusBreakdown
+        ? (formatCount(
+            kpiSourceCourses.filter((c) => c.status === "archived").length
+          ) ?? "--")
+        : "--",
+      caption: hasExactStatusBreakdown
+        ? "Retired from catalog"
+        : effectiveLoadState === "ready"
+          ? "Multi-page summary pending"
+          : "Awaiting courses API",
+      icon: Archive,
+      badgeText: isSampleMode
+        ? "Sample Data"
+        : hasExactStatusBreakdown
+          ? "Live"
+          : undefined,
+      badgeVariant: isSampleMode ? "warning" : "secondary",
+      isAvailable: hasExactStatusBreakdown,
+      loading: isKpiLoading,
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
-            HRX LMS · Catalog Governance
-          </p>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-            Course Management
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Create, filter, and manage enterprise courses across draft,
-            published, and archived lifecycles.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="HRX LMS · Catalog Governance"
+        title="Course Management"
+        description="Create, filter, and manage enterprise courses across draft, published, and archived lifecycles."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadCourses()}
+              disabled={loadState === "loading"}
+            >
+              <RefreshCw
+                className={
+                  loadState === "loading"
+                    ? "animate-spin text-[#6D28D9]"
+                    : "text-[#6D28D9]"
+                }
+              />
+              <span>Refresh</span>
+            </Button>
+            <Link to="/courses/new" className={cn(buttonVariants({ size: "sm" }))}>
+              <Plus />
+              <span>Add New Course</span>
+            </Link>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void loadCourses()}
-            disabled={loadState === "loading"}
-          >
-            <RefreshCw
-              className={
-                loadState === "loading"
-                  ? "animate-spin text-teal"
-                  : "text-teal"
-              }
-            />
-            <span>Refresh</span>
-          </Button>
-          <Link to="/courses/new" className={cn(buttonVariants({ size: "sm" }))}>
-            <Plus />
-            <span>Add New Course</span>
-          </Link>
-        </div>
-      </div>
+      {/* Summary KPI Cards */}
+      <KpiCardGrid
+        items={courseKpis}
+        ariaLabel="Course summary metrics"
+        showInlineBadges={!isSampleMode}
+      />
 
-      {/* Filters & Search Toolbar */}
-      <Card>
-        <CardContent className="flex flex-col justify-between gap-4 pt-4 lg:flex-row lg:items-center">
-          <div className="relative w-full lg:max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              aria-label="Search courses"
-              placeholder="Search courses by title or category..."
-              value={searchInput}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="pl-9 pr-9"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => handleSearchChange("")}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Course status filter"
-            className="inline-flex w-fit flex-wrap items-center gap-1 rounded-lg border border-border bg-background p-1"
-          >
-            {STATUS_TABS.map((tab) => {
-              const isActive = statusFilter === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => handleStatusChange(tab.value)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-card hover:text-foreground"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Listing States */}
-      {loadState === "loading" && (
-        <Card>
-          <CardContent className="flex min-h-56 items-center justify-center py-12 text-sm text-muted-foreground">
-            Loading courses from backend API...
-          </CardContent>
-        </Card>
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={COURSES_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
       )}
 
-      {loadState === "unavailable" && (
+      {/* Filters & Search Toolbar */}
+      <FilterToolbar
+        searchValue={searchInput}
+        onSearchChange={handleSearchChange}
+        searchPlaceholder="Search courses by title or category..."
+        searchAriaLabel="Search courses"
+        tabs={STATUS_TABS}
+        activeTab={statusFilter}
+        onTabChange={handleStatusChange}
+        tabsAriaLabel="Course status filter"
+        extraControls={
+          <div
+            role="group"
+            aria-label="Course catalog view mode"
+            className="inline-flex w-fit items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "table"}
+              aria-label="Table view"
+              onClick={() => setViewMode("table")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                viewMode === "table"
+                  ? "bg-white text-[#171717] shadow-xs"
+                  : "text-[#64748B] hover:text-[#171717]"
+              )}
+            >
+              <List className="size-3.5" />
+              <span className="hidden sm:inline">Table</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "grid"}
+              aria-label="Grid view"
+              onClick={() => setViewMode("grid")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                viewMode === "grid"
+                  ? "bg-white text-[#171717] shadow-xs"
+                  : "text-[#64748B] hover:text-[#171717]"
+              )}
+            >
+              <LayoutGrid className="size-3.5" />
+              <span className="hidden sm:inline">Grid</span>
+            </button>
+          </div>
+        }
+      />
+
+      {/* Listing States */}
+      {effectiveLoadState === "loading" && (
+        <TableSkeleton
+          rows={5}
+          columns={6}
+          titleLabel="Loading courses from backend API"
+        />
+      )}
+
+      {effectiveLoadState === "unavailable" && (
         <Card className="border-warning/35 bg-warning-muted/70">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base text-warning-foreground">
@@ -321,7 +485,7 @@ export function CoursesListPage() {
         </Card>
       )}
 
-      {loadState === "error" && (
+      {effectiveLoadState === "error" && (
         <Card className="border-error/35 bg-error-muted">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base text-error-foreground">
@@ -345,7 +509,7 @@ export function CoursesListPage() {
         </Card>
       )}
 
-      {loadState === "ready" && courses.length === 0 && (
+      {effectiveLoadState === "ready" && effectiveCourses.length === 0 && (
         <Card>
           <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
             <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
@@ -377,21 +541,32 @@ export function CoursesListPage() {
         </Card>
       )}
 
-      {loadState === "ready" && courses.length > 0 && (
-        <Card className="gap-0 overflow-hidden py-0">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-4">
-            <div className="space-y-0.5">
-              <CardTitle className="text-base">Course Catalog</CardTitle>
-              <CardDescription className="text-xs">
-                {totalCount} {totalCount === 1 ? "course" : "courses"} total
-              </CardDescription>
-            </div>
-            <Badge variant="teal">Live API</Badge>
-          </CardHeader>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="border-b border-border bg-background text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+      {effectiveLoadState === "ready" && effectiveCourses.length > 0 && (
+        <DataTableShell
+          title="Course Catalog"
+          description={`${effectiveTotalCount} ${
+            effectiveTotalCount === 1 ? "course" : "courses"
+          } total`}
+          headerBadge={
+            isSampleMode ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="brand">Live API</Badge>
+            )
+          }
+          page={page}
+          totalPages={totalPages}
+          totalCount={effectiveTotalCount}
+          itemLabelSingular="course"
+          itemLabelPlural="courses"
+          hasPrevious={effectiveHasPrevious}
+          hasNext={effectiveHasNext}
+          onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
+          onNextPage={() => setPage((p) => p + 1)}
+        >
+          {viewMode === "table" ? (
+            <table className="w-full min-w-[780px] text-left text-sm">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
                 <tr>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-4 py-3">Category</th>
@@ -401,48 +576,48 @@ export function CoursesListPage() {
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border bg-card">
-                {courses.map((course) => (
+              <tbody className="divide-y divide-[#E2E8F0] bg-white">
+                {effectiveCourses.map((course) => (
                   <tr
                     key={course.id}
-                    className="transition-colors hover:bg-background/70"
+                    className="transition-colors hover:bg-[#F8FAFC]"
                   >
                     <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3.5">
                         {course.thumbnail_url ? (
                           <img
                             src={course.thumbnail_url}
                             alt={course.title}
-                            className="size-10 shrink-0 rounded-md border border-border object-cover"
+                            className="h-10 w-16 shrink-0 rounded-lg border border-[#E2E8F0] object-cover"
                           />
                         ) : (
-                          <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-teal-soft/45 bg-teal-muted/60 text-teal">
+                          <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                             <BookOpen className="size-4" />
                           </div>
                         )}
                         <div className="min-w-0">
                           <Link
                             to={`/courses/${encodeURIComponent(course.id)}`}
-                            className="block truncate font-semibold text-foreground hover:text-teal"
+                            className="block truncate font-semibold text-[#171717] hover:text-[#6D28D9]"
                           >
                             {course.title}
                           </Link>
-                          <p className="line-clamp-1 max-w-xs text-[11px] text-muted-foreground">
+                          <p className="line-clamp-1 max-w-xs text-xs text-[#64748B]">
                             {course.description || "No description provided."}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-foreground">
+                    <td className="px-4 py-3.5 text-[#171717]">
                       {course.category}
                     </td>
-                    <td className="px-4 py-3.5 font-semibold tabular-nums text-foreground">
+                    <td className="px-4 py-3.5 font-semibold tabular-nums text-[#171717]">
                       {formatRevenue(course.price, course.currency) ?? "—"}
                     </td>
                     <td className="px-4 py-3.5">
                       <CourseStatusBadge status={course.status} />
                     </td>
-                    <td className="px-4 py-3.5 tabular-nums text-muted-foreground">
+                    <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
                       {formatShortDate(course.updated_at ?? course.created_at ?? "")}
                     </td>
                     <td className="px-5 py-3.5 text-right">
@@ -456,51 +631,94 @@ export function CoursesListPage() {
                           <Eye />
                           <span>View</span>
                         </Link>
-                        <Link
-                          to={`/courses/${encodeURIComponent(course.id)}/edit`}
-                          className={cn(
-                            buttonVariants({ variant: "outline", size: "xs" })
-                          )}
-                        >
-                          <Pencil className="text-teal" />
-                          <span>Edit</span>
-                        </Link>
+                        {!isSampleMode && (
+                          <Link
+                            to={`/courses/${encodeURIComponent(course.id)}/edit`}
+                            className={cn(
+                              buttonVariants({ variant: "outline", size: "xs" })
+                            )}
+                          >
+                            <Pencil className="text-[#6D28D9]" />
+                            <span>Edit</span>
+                          </Link>
+                        )}
                       </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-
-          {/* Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/60 px-5 py-3 text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Page {page} of {totalPages} ({totalCount}{" "}
-              {totalCount === 1 ? "course" : "courses"})
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={!hasPrevious || page <= 1}
-              >
-                <ChevronLeft />
-                <span>Previous</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={!hasNext}
-              >
-                <span>Next</span>
-                <ChevronRight />
-              </Button>
+          ) : (
+            <div className="grid gap-4 bg-[#F8FAFC]/50 p-5 sm:grid-cols-2 xl:grid-cols-3">
+              {effectiveCourses.map((course) => (
+                <div
+                  key={course.id}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs transition-all hover:border-[#DDD6FE] hover:shadow-sm"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0] bg-[#F5F3FF]">
+                    {course.thumbnail_url ? (
+                      <img
+                        src={course.thumbnail_url}
+                        alt={course.title}
+                        className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-[#6D28D9]">
+                        <BookOpen className="size-8" />
+                      </div>
+                    )}
+                    <div className="absolute top-3 left-3">
+                      <CourseStatusBadge status={course.status} />
+                    </div>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold tracking-wider text-[#6D28D9] uppercase">
+                        {course.category}
+                      </p>
+                      <Link
+                        to={`/courses/${encodeURIComponent(course.id)}`}
+                        className="block line-clamp-2 text-base font-bold text-[#171717] hover:text-[#6D28D9]"
+                      >
+                        {course.title}
+                      </Link>
+                      <p className="line-clamp-2 text-xs text-[#64748B]">
+                        {course.description || "No description provided."}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3">
+                      <span className="text-sm font-bold tabular-nums text-[#171717]">
+                        {formatRevenue(course.price, course.currency) ?? "—"}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          to={`/courses/${encodeURIComponent(course.id)}`}
+                          className={cn(
+                            buttonVariants({ variant: "outline", size: "xs" })
+                          )}
+                        >
+                          <Eye />
+                          <span>View</span>
+                        </Link>
+                        {!isSampleMode && (
+                          <Link
+                            to={`/courses/${encodeURIComponent(course.id)}/edit`}
+                            className={cn(
+                              buttonVariants({ variant: "outline", size: "xs" })
+                            )}
+                          >
+                            <Pencil className="text-[#6D28D9]" />
+                            <span>Edit</span>
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-        </Card>
+          )}
+        </DataTableShell>
       )}
     </div>
   );

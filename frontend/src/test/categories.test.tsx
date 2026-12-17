@@ -60,7 +60,17 @@ describe("Categories Management UI (Phase 4)", () => {
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
+    const user = userEvent.setup();
     renderApp("/categories");
+
+    expect(
+      await screen.findByText("Sample Data Mode Active", {}, { timeout: 3000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Programming")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "View API Status (404)" })
+    );
 
     expect(
       await screen.findByText("Categories API Not Implemented (404)")

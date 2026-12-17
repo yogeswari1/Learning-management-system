@@ -77,7 +77,7 @@ export function DeleteCategoryDialog({
       aria-labelledby="delete-category-title"
     >
       <div
-        className="fixed inset-0 bg-navy/60 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#171717]/40 backdrop-blur-[2px]"
         onClick={() => {
           if (!isDeleting) {
             onClose();
@@ -86,9 +86,7 @@ export function DeleteCategoryDialog({
       />
 
       <Card className="relative z-10 w-full max-w-md gap-0 overflow-hidden py-0 shadow-xl">
-        <div aria-hidden="true" className="h-1 w-full bg-error" />
-
-        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border px-6 py-4">
+        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4">
           <div className="space-y-1">
             <CardTitle id="delete-category-title" className="text-base">
               Delete Category

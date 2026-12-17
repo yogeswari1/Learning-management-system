@@ -1,34 +1,124 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import { ProtectedRoute } from "@/components/ProtectedRoute";
+import {
+  ProtectedRoute,
+  SessionLoadingScreen,
+} from "@/components/ProtectedRoute";
+import { PublicLayout } from "@/components/landing/PublicLayout";
+import { LearnerLayout } from "@/components/layout/LearnerLayout";
+import { LearnerAssessmentsPage } from "@/pages/learner/LearnerAssessmentsPage";
+import { LearnerCertificatesPage } from "@/pages/learner/LearnerCertificatesPage";
+import { LearnerDashboardPage } from "@/pages/learner/LearnerDashboardPage";
+import { LearnerExploreCoursesPage } from "@/pages/learner/LearnerExploreCoursesPage";
+import { LearnerMyLearningPage } from "@/pages/learner/LearnerMyLearningPage";
+import { LearnerNotificationsPage } from "@/pages/learner/LearnerNotificationsPage";
+import { LearnerProfilePage } from "@/pages/learner/LearnerProfilePage";
+import { LearnerProgressPage } from "@/pages/learner/LearnerProgressPage";
+import { LearnerPurchaseHistoryPage } from "@/pages/learner/LearnerPurchaseHistoryPage";
+import { LearnerSettingsPage } from "@/pages/learner/LearnerSettingsPage";
+import { LearnerWishlistPage } from "@/pages/learner/LearnerWishlistPage";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { SIDEBAR_NAV_ITEMS } from "@/config/navigation";
 import { AuthProvider } from "@/context/AuthContext";
+import { useAuth } from "@/context/useAuth";
 import { DashboardOverviewPage } from "@/pages/DashboardOverviewPage";
 import { LoginPage } from "@/pages/LoginPage";
-import { ModulePlaceholderPage } from "@/pages/ModulePlaceholderPage";
+import { AssessmentsPage } from "@/pages/assessments/AssessmentsPage";
 import { CategoriesListPage } from "@/pages/categories/CategoriesListPage";
 import { CategoryCreatePage } from "@/pages/categories/CategoryCreatePage";
 import { CategoryEditPage } from "@/pages/categories/CategoryEditPage";
+import { CertificatesPage } from "@/pages/certificates/CertificatesPage";
 import { CourseCreatePage } from "@/pages/courses/CourseCreatePage";
 import { CourseDetailsPage } from "@/pages/courses/CourseDetailsPage";
 import { CourseEditPage } from "@/pages/courses/CourseEditPage";
 import { CoursesListPage } from "@/pages/courses/CoursesListPage";
+import { EnrollmentCreatePage } from "@/pages/enrollments/EnrollmentCreatePage";
+import { EnrollmentDetailsPage } from "@/pages/enrollments/EnrollmentDetailsPage";
+import { EnrollmentsListPage } from "@/pages/enrollments/EnrollmentsListPage";
+import { LearnerCreatePage } from "@/pages/learners/LearnerCreatePage";
+import { LearnerDetailsPage } from "@/pages/learners/LearnerDetailsPage";
+import { LearnersListPage } from "@/pages/learners/LearnersListPage";
+import { ModuleCreatePage } from "@/pages/modules/ModuleCreatePage";
+import { ModuleDetailsPage } from "@/pages/modules/ModuleDetailsPage";
+import { ModuleEditPage } from "@/pages/modules/ModuleEditPage";
+import { ModulesListPage } from "@/pages/modules/ModulesListPage";
+import { OrdersPaymentsPage } from "@/pages/orders/OrdersPaymentsPage";
+import { ExploreCoursesPage } from "@/pages/public/ExploreCoursesPage";
+import {
+  AboutPage,
+  ContactPage,
+  PrivacyPolicyPage,
+  TermsPage,
+} from "@/pages/public/InfoPages";
+import { LandingPage } from "@/pages/public/LandingPage";
+import { LearnerRegisterPage } from "@/pages/public/LearnerRegisterPage";
+import { ReportsPage } from "@/pages/reports/ReportsPage";
+import { SettingsPage } from "@/pages/settings/SettingsPage";
 
-const moduleRoutes = SIDEBAR_NAV_ITEMS.filter(
-  (item) =>
-    item.path !== "/" &&
-    item.path !== "/courses" &&
-    item.path !== "/categories"
-);
+function HomeRouteShell() {
+  const { isAuthenticated, isInitializing, portalRole, sessionNotice } = useAuth();
+
+  if (isInitializing) {
+    return <SessionLoadingScreen />;
+  }
+  if (sessionNotice && !isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  if (isAuthenticated && portalRole === "learner") {
+    return <Navigate to="/learn" replace />;
+  }
+  return isAuthenticated ? <DashboardLayout /> : <PublicLayout />;
+}
+
+function HomeRouteIndex() {
+  const { isAuthenticated, portalRole } = useAuth();
+  return isAuthenticated && portalRole === "super_admin" ? (
+    <DashboardOverviewPage />
+  ) : (
+    <LandingPage />
+  );
+}
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<ProtectedRoute />}>
+
+      {/* Root adapts between Public Landing Page (unauthenticated) and Super Admin Dashboard (authenticated) */}
+      <Route path="/" element={<HomeRouteShell />}>
+        <Route index element={<HomeRouteIndex />} />
+      </Route>
+
+      {/* Public Storefront & Learner Registration Routes */}
+      <Route element={<PublicLayout />}>
+        <Route path="/welcome" element={<LandingPage />} />
+        <Route path="/explore" element={<ExploreCoursesPage />} />
+        <Route path="/learn/register" element={<LearnerRegisterPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+      </Route>
+
+      {/* Protected Learner Portal Routes */}
+      <Route element={<ProtectedRoute allowedRole="learner" />}>
+        <Route element={<LearnerLayout />}>
+          <Route path="/learn" element={<LearnerDashboardPage />} />
+          <Route path="/learn/explore" element={<LearnerExploreCoursesPage />} />
+          <Route path="/learn/my-learning" element={<LearnerMyLearningPage />} />
+          <Route path="/learn/wishlist" element={<LearnerWishlistPage />} />
+          <Route path="/learn/assessments" element={<LearnerAssessmentsPage />} />
+          <Route path="/learn/progress" element={<LearnerProgressPage />} />
+          <Route path="/learn/certificates" element={<LearnerCertificatesPage />} />
+          <Route path="/learn/orders" element={<LearnerPurchaseHistoryPage />} />
+          <Route path="/learn/notifications" element={<LearnerNotificationsPage />} />
+          <Route path="/learn/profile" element={<LearnerProfilePage />} />
+          <Route path="/learn/settings" element={<LearnerSettingsPage />} />
+        </Route>
+      </Route>
+
+      {/* Protected Super Admin Portal Routes */}
+      <Route element={<ProtectedRoute allowedRole="super_admin" />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/" element={<DashboardOverviewPage />} />
           <Route path="/courses" element={<CoursesListPage />} />
           <Route path="/courses/new" element={<CourseCreatePage />} />
           <Route path="/courses/:courseId" element={<CourseDetailsPage />} />
@@ -39,13 +129,30 @@ export function AppRoutes() {
             path="/categories/:categoryId/edit"
             element={<CategoryEditPage />}
           />
-          {moduleRoutes.map((item) => (
-            <Route
-              key={item.id}
-              path={item.path}
-              element={<ModulePlaceholderPage item={item} />}
-            />
-          ))}
+          <Route path="/modules-media" element={<ModulesListPage />} />
+          <Route path="/modules-media/new" element={<ModuleCreatePage />} />
+          <Route
+            path="/modules-media/:moduleId"
+            element={<ModuleDetailsPage />}
+          />
+          <Route
+            path="/modules-media/:moduleId/edit"
+            element={<ModuleEditPage />}
+          />
+          <Route path="/learners" element={<LearnersListPage />} />
+          <Route path="/learners/new" element={<LearnerCreatePage />} />
+          <Route path="/learners/:learnerId" element={<LearnerDetailsPage />} />
+          <Route path="/enrollments" element={<EnrollmentsListPage />} />
+          <Route path="/enrollments/new" element={<EnrollmentCreatePage />} />
+          <Route
+            path="/enrollments/:enrollmentId"
+            element={<EnrollmentDetailsPage />}
+          />
+          <Route path="/orders-payments" element={<OrdersPaymentsPage />} />
+          <Route path="/assessments" element={<AssessmentsPage />} />
+          <Route path="/certificates" element={<CertificatesPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

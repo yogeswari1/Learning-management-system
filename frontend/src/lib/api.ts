@@ -1,9 +1,11 @@
 import {
   clearTokens,
   getAccessToken,
+  getPortalRole,
   getRefreshToken,
   setAccessToken,
   setTokens,
+  type PortalRole,
 } from "./auth-storage";
 
 export type CheckState = "ok" | "error";
@@ -32,8 +34,16 @@ export interface SuperAdminUser {
   email: string;
   full_name: string;
   is_super_admin: boolean;
+  role?: PortalRole;
   last_login: string | null;
   created_at: string;
+}
+
+export function resolvePortalRole(user: SuperAdminUser): PortalRole {
+  if (user.role === "super_admin" || user.role === "learner") {
+    return user.role;
+  }
+  return user.is_super_admin ? "super_admin" : "learner";
 }
 
 export interface LoginResponse {
@@ -147,11 +157,14 @@ export async function parseErrorMessage(
   return fallback;
 }
 
-export async function loginSuperAdmin(
+async function loginWithPortalEndpoint(
+  role: PortalRole,
+  endpoint: string,
+  forbiddenFallback: string,
   email: string,
   password: string
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login/`, {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -163,16 +176,44 @@ export async function loginSuperAdmin(
   if (!response.ok) {
     const message = await parseErrorMessage(
       response,
-      response.status === 403
-        ? "Super Admin privileges are required to sign in."
-        : "Invalid email or password."
+      response.status === 403 ? forbiddenFallback : "Invalid email or password."
     );
     throw new ApiError(response.status, message);
   }
 
   const data = (await response.json()) as LoginResponse;
-  setTokens({ access: data.access, refresh: data.refresh });
+  setTokens({
+    access: data.access,
+    refresh: data.refresh,
+    role: resolvePortalRole(data.user) || role,
+  });
   return data;
+}
+
+export async function loginSuperAdmin(
+  email: string,
+  password: string
+): Promise<LoginResponse> {
+  return loginWithPortalEndpoint(
+    "super_admin",
+    "/api/v1/auth/login/",
+    "Super Admin privileges are required to sign in.",
+    email,
+    password
+  );
+}
+
+export async function loginLearner(
+  email: string,
+  password: string
+): Promise<LoginResponse> {
+  return loginWithPortalEndpoint(
+    "learner",
+    "/api/v1/learner/auth/login/",
+    "Learner account privileges are required for this portal.",
+    email,
+    password
+  );
 }
 
 export async function refreshAccessToken(): Promise<string> {
@@ -187,7 +228,13 @@ export async function refreshAccessToken(): Promise<string> {
       throw new ApiError(401, "Your session has expired. Please sign in again.");
     }
 
-    const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh/`, {
+    const activeRole = getPortalRole() ?? "super_admin";
+    const refreshPath =
+      activeRole === "learner"
+        ? "/api/v1/learner/auth/refresh/"
+        : "/api/v1/auth/refresh/";
+
+    const response = await fetch(`${API_BASE_URL}${refreshPath}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -278,20 +325,30 @@ export async function authenticatedFetch(
   return response;
 }
 
-export async function fetchCurrentSuperAdmin(): Promise<SuperAdminUser> {
-  const response = await authenticatedFetch("/api/v1/auth/me/", {
+export async function fetchCurrentPortalUser(
+  role: PortalRole = getPortalRole() ?? "super_admin"
+): Promise<SuperAdminUser> {
+  const endpoint =
+    role === "learner" ? "/api/v1/learner/auth/me/" : "/api/v1/auth/me/";
+  const response = await authenticatedFetch(endpoint, {
     method: "GET",
   });
 
   if (!response.ok) {
     const message = await parseErrorMessage(
       response,
-      "Failed to load Super Admin profile."
+      role === "learner"
+        ? "Failed to load Learner profile."
+        : "Failed to load Super Admin profile."
     );
     throw new ApiError(response.status, message);
   }
 
   return (await response.json()) as SuperAdminUser;
+}
+
+export async function fetchCurrentSuperAdmin(): Promise<SuperAdminUser> {
+  return fetchCurrentPortalUser("super_admin");
 }
 
 function toNullableNumber(value: unknown): number | null {
@@ -509,9 +566,15 @@ export async function fetchRecentTransactions(
 
 export async function logoutSuperAdmin(): Promise<void> {
   const refresh = getRefreshToken();
+  const activeRole = getPortalRole() ?? "super_admin";
+  const logoutEndpoint =
+    activeRole === "learner"
+      ? "/api/v1/learner/auth/logout/"
+      : "/api/v1/auth/logout/";
+
   try {
     if (refresh && getAccessToken()) {
-      await authenticatedFetch("/api/v1/auth/logout/", {
+      await authenticatedFetch(logoutEndpoint, {
         method: "POST",
         body: JSON.stringify({ refresh }),
       });

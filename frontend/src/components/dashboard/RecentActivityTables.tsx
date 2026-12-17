@@ -9,6 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   RECENT_ENROLLMENTS_ENDPOINT,
   RECENT_TRANSACTIONS_ENDPOINT,
@@ -23,6 +25,7 @@ interface TableState<T> {
   rows: T[];
   statusCode: number | null;
   errorMessage: string | null;
+  isSampleData?: boolean;
 }
 
 interface RecentActivityTablesProps {
@@ -106,7 +109,11 @@ export function RecentActivityTables({
             </CardDescription>
           </div>
           {enrollments.loadState === "ready" ? (
-            <Badge variant="teal">Live</Badge>
+            enrollments.isSampleData ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="teal">Live</Badge>
+            )
           ) : enrollments.loadState === "loading" ? (
             <Badge variant="secondary">Loading</Badge>
           ) : (
@@ -116,8 +123,22 @@ export function RecentActivityTables({
 
         <CardContent className="border-t border-border pt-4">
           {enrollments.loadState === "loading" && (
-            <div className="flex min-h-[168px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
-              Loading recent enrollments...
+            <div
+              className="space-y-2.5 rounded-lg border border-border bg-background/50 p-3.5"
+              role="status"
+              aria-label="Loading recent enrollments"
+            >
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-4 items-center gap-3 py-1.5"
+                >
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-3.5 w-28" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="ml-auto h-3.5 w-14" />
+                </div>
+              ))}
             </div>
           )}
 
@@ -137,34 +158,34 @@ export function RecentActivityTables({
           )}
 
           {enrollments.loadState === "ready" && enrollments.rows.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[480px] text-left text-xs">
-                <thead className="border-b border-border bg-background text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <div className="overflow-x-auto rounded-lg border border-[#E2E8F0]">
+              <table className="w-full min-w-[480px] text-left text-sm">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#64748B]">
                   <tr>
-                    <th className="px-3.5 py-2.5">Learner</th>
-                    <th className="px-3.5 py-2.5">Course</th>
-                    <th className="px-3.5 py-2.5">Status</th>
-                    <th className="px-3.5 py-2.5 text-right">Date</th>
+                    <th className="px-4 py-2.5">Learner</th>
+                    <th className="px-4 py-2.5">Course</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border bg-card">
+                <tbody className="divide-y divide-slate-100 bg-white">
                   {enrollments.rows.map((row) => (
                     <tr
                       key={row.id}
-                      className="transition-colors hover:bg-background/70"
+                      className="transition-colors hover:bg-[#F8FAFC]"
                     >
-                      <td className="px-3.5 py-2.5">
-                        <p className="font-medium text-foreground">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[#171717]">
                           {row.learner_name}
                         </p>
-                        <p className="font-mono text-[11px] text-muted-foreground">
+                        <p className="text-xs text-[#64748B]">
                           {row.learner_email}
                         </p>
                       </td>
-                      <td className="px-3.5 py-2.5 font-medium text-foreground">
+                      <td className="px-4 py-3 text-xs font-medium text-[#171717]">
                         {row.course_title}
                       </td>
-                      <td className="px-3.5 py-2.5">
+                      <td className="px-4 py-3">
                         <Badge
                           variant={getStatusVariant(row.status)}
                           className="capitalize"
@@ -172,7 +193,7 @@ export function RecentActivityTables({
                           {row.status}
                         </Badge>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
+                      <td className="px-4 py-3 text-right text-xs tabular-nums text-[#64748B]">
                         {formatShortDate(row.enrolled_at)}
                       </td>
                     </tr>
@@ -197,7 +218,11 @@ export function RecentActivityTables({
             </CardDescription>
           </div>
           {transactions.loadState === "ready" ? (
-            <Badge variant="teal">Live</Badge>
+            transactions.isSampleData ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="teal">Live</Badge>
+            )
           ) : transactions.loadState === "loading" ? (
             <Badge variant="secondary">Loading</Badge>
           ) : (
@@ -207,8 +232,22 @@ export function RecentActivityTables({
 
         <CardContent className="border-t border-border pt-4">
           {transactions.loadState === "loading" && (
-            <div className="flex min-h-[168px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
-              Loading recent transactions...
+            <div
+              className="space-y-2.5 rounded-lg border border-border bg-background/50 p-3.5"
+              role="status"
+              aria-label="Loading recent transactions"
+            >
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-4 items-center gap-3 py-1.5"
+                >
+                  <Skeleton className="h-3.5 w-20" />
+                  <Skeleton className="h-3.5 w-28" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="ml-auto h-3.5 w-14" />
+                </div>
+              ))}
             </div>
           )}
 
@@ -230,38 +269,38 @@ export function RecentActivityTables({
 
           {transactions.loadState === "ready" &&
             transactions.rows.length > 0 && (
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[500px] text-left text-xs">
-                  <thead className="border-b border-border bg-background text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <div className="overflow-x-auto rounded-lg border border-[#E2E8F0]">
+                <table className="w-full min-w-[500px] text-left text-sm">
+                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#64748B]">
                     <tr>
-                      <th className="px-3.5 py-2.5">Order</th>
-                      <th className="px-3.5 py-2.5">Course</th>
-                      <th className="px-3.5 py-2.5">Amount</th>
-                      <th className="px-3.5 py-2.5">Status</th>
-                      <th className="px-3.5 py-2.5 text-right">Date</th>
+                      <th className="px-4 py-2.5">Order</th>
+                      <th className="px-4 py-2.5">Course</th>
+                      <th className="px-4 py-2.5">Amount</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Date</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border bg-card">
+                  <tbody className="divide-y divide-slate-100 bg-white">
                     {transactions.rows.map((row) => (
                       <tr
                         key={row.id}
-                        className="transition-colors hover:bg-background/70"
+                        className="transition-colors hover:bg-[#F8FAFC]"
                       >
-                        <td className="px-3.5 py-2.5">
-                          <p className="font-mono font-medium text-foreground">
+                        <td className="px-4 py-3">
+                          <p className="font-mono text-xs font-bold text-[#171717]">
                             {row.order_number}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-[#64748B]">
                             {row.learner_name}
                           </p>
                         </td>
-                        <td className="px-3.5 py-2.5 font-medium text-foreground">
+                        <td className="px-4 py-3 text-xs font-medium text-[#171717]">
                           {row.course_title}
                         </td>
-                        <td className="px-3.5 py-2.5 font-semibold tabular-nums text-foreground">
+                        <td className="px-4 py-3 font-bold tabular-nums text-[#171717]">
                           {formatRevenue(row.amount, row.currency) ?? "—"}
                         </td>
-                        <td className="px-3.5 py-2.5">
+                        <td className="px-4 py-3">
                           <Badge
                             variant={getStatusVariant(row.status)}
                             className="capitalize"
@@ -269,7 +308,7 @@ export function RecentActivityTables({
                             {row.status}
                           </Badge>
                         </td>
-                        <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
+                        <td className="px-4 py-3 text-right text-xs tabular-nums text-[#64748B]">
                           {formatShortDate(row.created_at)}
                         </td>
                       </tr>

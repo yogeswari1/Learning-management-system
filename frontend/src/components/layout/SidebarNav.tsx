@@ -1,18 +1,23 @@
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { Badge } from "@/components/ui/badge";
-import { SIDEBAR_NAV_ITEMS } from "@/config/navigation";
+import { SIDEBAR_NAV_GROUPS } from "@/config/navigation";
 import { useAuth } from "@/context/useAuth";
 import { cn } from "@/lib/utils";
 
 interface SidebarNavProps {
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onNavigate?: () => void;
   onCloseMobile?: () => void;
 }
 
-function getInitials(fullName: string | undefined, email: string | undefined): string {
+function getInitials(
+  fullName: string | undefined,
+  email: string | undefined
+): string {
   const name = fullName?.trim();
   if (name) {
     const parts = name.split(/\s+/).filter(Boolean);
@@ -24,100 +29,148 @@ function getInitials(fullName: string | undefined, email: string | undefined): s
   return (email?.slice(0, 2) || "SA").toUpperCase();
 }
 
-export function SidebarNav({ onNavigate, onCloseMobile }: SidebarNavProps) {
+/** Clean white collapsible sidebar navigation rail inspired by Vertex Learn. */
+export function SidebarNav({
+  collapsed = false,
+  onToggleCollapse,
+  onNavigate,
+  onCloseMobile,
+}: SidebarNavProps) {
   const { user } = useAuth();
   const displayName = user?.full_name?.trim() || "Super Administrator";
   const initials = getInitials(user?.full_name, user?.email);
+  const isCompact = collapsed && !onCloseMobile;
 
   return (
-    <div className="flex h-full flex-col bg-navy text-navy-foreground">
+    <div className="flex h-full flex-col border-r border-[#E2E8F0] bg-white text-[#171717]">
       {/* Brand Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
-        <BrandLogo tone="dark" />
-        {onCloseMobile && (
+      <div
+        className={cn(
+          "flex h-16 shrink-0 items-center border-b border-[#E2E8F0]",
+          isCompact ? "justify-center px-2" : "justify-between px-4"
+        )}
+      >
+        <BrandLogo tone="light" compact={isCompact} />
+
+        {onCloseMobile ? (
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="flex size-8 items-center justify-center rounded-md text-teal-soft transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+            className="flex size-8 items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#171717] lg:hidden"
           >
             <X className="size-4" />
           </button>
+        ) : (
+          onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+              title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+              className="hidden size-7 items-center justify-center rounded-md text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#171717] lg:inline-flex"
+            >
+              {isCompact ? (
+                <ChevronRight className="size-4" />
+              ) : (
+                <ChevronLeft className="size-4" />
+              )}
+            </button>
+          )
         )}
       </div>
 
-      {/* Navigation Links */}
-      <div className="flex-1 overflow-y-auto px-3 py-4">
-        <p className="mb-2.5 px-2.5 text-[10px] font-semibold tracking-[0.14em] text-teal-soft/80 uppercase">
-          Administration
-        </p>
-        <nav aria-label="Super Admin Navigation" className="space-y-1">
-          {SIDEBAR_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.id}
-                to={item.path}
-                end={item.path === "/"}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(
-                    "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors",
-                    isActive
-                      ? "bg-teal/18 text-white ring-1 ring-teal/45"
-                      : "text-navy-foreground/78 hover:bg-white/7 hover:text-white"
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full transition-opacity",
-                        isActive ? "bg-teal opacity-100" : "opacity-0"
-                      )}
-                    />
-                    <Icon
-                      className={cn(
-                        "size-4 shrink-0 transition-colors",
+      {/* Grouped Navigation Links */}
+      <nav
+        aria-label="Super Admin Navigation"
+        className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4"
+      >
+        {SIDEBAR_NAV_GROUPS.map((group) => (
+          <div key={group.id}>
+            {!isCompact && (
+              <p className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.12em] text-[#64748B] uppercase">
+                {group.title}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.id}
+                    to={item.path}
+                    end={item.path === "/"}
+                    onClick={onNavigate}
+                    title={isCompact ? item.label : undefined}
+                    className={({ isActive }) =>
+                      cn(
+                        "group flex items-center rounded-md py-2 text-xs transition-colors",
+                        isCompact
+                          ? "justify-center px-2"
+                          : "gap-2.5 px-3",
                         isActive
-                          ? "text-teal"
-                          : "text-teal-soft/80 group-hover:text-teal-soft"
-                      )}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-      </div>
+                          ? "bg-[#F5F3FF] font-semibold text-[#6D28D9]"
+                          : "font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#171717]"
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0 transition-colors",
+                            isActive
+                              ? "text-[#6D28D9]"
+                              : "text-[#64748B] group-hover:text-[#171717]"
+                          )}
+                        />
+                        {!isCompact && (
+                          <span className="truncate">{item.label}</span>
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
 
-      {/* Super Admin Profile Section */}
-      <div className="border-t border-white/10 p-3">
-        <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-teal text-xs font-semibold text-white">
-              {initials}
+      {/* Compact Super Admin Profile Footer */}
+      <div className="border-t border-[#E2E8F0] p-2.5">
+        {isCompact ? (
+          <div
+            title={`${displayName} (${user?.email ?? "Super Admin"})`}
+            className="mx-auto flex size-9 items-center justify-center rounded-full bg-[#171717] text-xs font-bold text-white"
+          >
+            {initials}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#171717] text-xs font-bold text-white">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold text-[#171717]">
+                  {displayName}
+                </p>
+                <p className="truncate text-[11px] text-[#64748B]">
+                  {user?.email ?? "—"}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-white">
-                {displayName}
-              </p>
-              <p className="truncate font-mono text-[11px] text-teal-soft">
-                {user?.email ?? "—"}
-              </p>
+            <div className="mt-2 flex items-center justify-between border-t border-[#E2E8F0] pt-1.5">
+              <span className="text-[10px] font-semibold text-[#64748B] uppercase">
+                Portal Scope
+              </span>
+              <Badge variant="brand" className="h-4 px-1.5 text-[10px]">
+                Super Admin
+              </Badge>
             </div>
           </div>
-          <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2">
-            <span className="text-[11px] text-navy-foreground/65">Role</span>
-            <Badge className="h-4 border border-teal/40 bg-teal/20 px-1.5 text-[10px] text-white hover:bg-teal/20">
-              Super Admin
-            </Badge>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlertTriangle, BarChart3, TrendingUp } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DASHBOARD_TRENDS_ENDPOINT,
   type AnalyticsRange,
@@ -25,6 +28,7 @@ interface AnalyticsTrendChartsProps {
   trends: DashboardTrendsResponse | null;
   statusCode: number | null;
   errorMessage: string | null;
+  isSampleData?: boolean;
 }
 
 const RANGE_LABELS: Record<AnalyticsRange, string> = {
@@ -32,6 +36,30 @@ const RANGE_LABELS: Record<AnalyticsRange, string> = {
   "30d": "Last 30 days",
   "90d": "Last 90 days",
 };
+
+function ChartSkeleton({ label }: { label: string }) {
+  return (
+    <div
+      className="space-y-4 rounded-lg border border-border bg-background/50 p-4"
+      role="status"
+      aria-label={label}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-4 w-24" />
+      </div>
+      <div className="flex h-44 items-end justify-between gap-2.5 pt-4">
+        {[42, 68, 55, 84, 62, 92, 74].map((heightPct, idx) => (
+          <Skeleton
+            key={idx}
+            className="w-full rounded-t-md"
+            style={{ height: `${heightPct}%` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function UnavailableChartBody({
   range,
@@ -71,6 +99,16 @@ function UnavailableChartBody({
   );
 }
 
+function formatCompactAxisValue(value: number): string {
+  if (value >= 1000000) {
+    return `${(value / 1000000).toFixed(1)}M`;
+  }
+  if (value >= 1000) {
+    return `${Math.round(value / 1000)}k`;
+  }
+  return String(Math.round(value));
+}
+
 function RevenueBarChart({
   data,
   currency,
@@ -78,11 +116,13 @@ function RevenueBarChart({
   data: RevenueTrendPoint[];
   currency: string;
 }) {
-  const width = 480;
-  const height = 210;
-  const padLeft = 12;
-  const padRight = 12;
-  const padTop = 18;
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const width = 500;
+  const height = 225;
+  const padLeft = 44;
+  const padRight = 14;
+  const padTop = 22;
   const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
@@ -91,85 +131,135 @@ function RevenueBarChart({
   const totalRevenue = data.reduce((sum, d) => sum + d.revenue, 0);
   const step = plotW / data.length;
   const barW = Math.max(12, Math.min(36, step * 0.56));
+  const activePoint = hoveredIndex !== null ? data[hoveredIndex] : null;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs">
-        <span className="text-muted-foreground">Period Total</span>
-        <span className="font-semibold tabular-nums text-foreground">
-          {formatRevenue(totalRevenue, currency) ?? "—"}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground">Period Total</span>
+          <span className="font-semibold tabular-nums text-foreground">
+            {formatRevenue(totalRevenue, currency) ?? "—"}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-xs bg-[var(--chart-3)]" />
+            Prior
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-xs bg-[var(--chart-1)]" />
+            Latest
+          </span>
+        </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-52 w-full"
-        role="img"
-        aria-label="Monthly Revenue bar chart"
-      >
-        {[0.25, 0.5, 0.75, 1].map((ratio) => {
-          const y = padTop + plotH * (1 - ratio);
-          return (
-            <line
-              key={ratio}
-              x1={padLeft}
-              y1={y}
-              x2={width - padRight}
-              y2={y}
-              stroke="var(--border)"
-              strokeDasharray="3 3"
-            />
-          );
-        })}
-        <line
-          x1={padLeft}
-          y1={padTop + plotH}
-          x2={width - padRight}
-          y2={padTop + plotH}
-          stroke="var(--border)"
-        />
+      <div className="relative">
+        {activePoint && (
+          <div className="pointer-events-none absolute top-1 right-2 z-10 rounded-md bg-[#171717] px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
+            {activePoint.label}:{" "}
+            <span className="font-semibold text-[#DDD6FE] tabular-nums">
+              {formatRevenue(activePoint.revenue, currency) ?? "—"}
+            </span>
+          </div>
+        )}
 
-        {data.map((point, index) => {
-          const barHeight = Math.max(4, (point.revenue / maxVal) * plotH);
-          const x = padLeft + index * step + (step - barW) / 2;
-          const y = padTop + plotH - barHeight;
-          const formatted = formatRevenue(point.revenue, currency) ?? "";
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-56 w-full"
+          role="img"
+          aria-label="Monthly Revenue bar chart"
+          onMouseLeave={() => setHoveredIndex(null)}
+        >
+          {[0, 0.5, 1].map((ratio) => {
+            const y = padTop + plotH * (1 - ratio);
+            const tickValue = maxVal * ratio;
+            return (
+              <g key={ratio}>
+                <line
+                  x1={padLeft}
+                  y1={y}
+                  x2={width - padRight}
+                  y2={y}
+                  stroke="var(--border)"
+                  strokeDasharray={ratio === 0 ? undefined : "3 3"}
+                />
+                <text
+                  x={padLeft - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fill="var(--muted-foreground)"
+                  fontSize="10"
+                >
+                  {formatCompactAxisValue(tickValue)}
+                </text>
+              </g>
+            );
+          })}
 
-          return (
-            <g key={`${point.label}-${index}`}>
-              <rect
-                x={x}
-                y={y}
-                width={barW}
-                height={barHeight}
-                rx={4}
-                fill={index === data.length - 1 ? "var(--chart-1)" : "var(--chart-3)"}
+          {data.map((point, index) => {
+            const barHeight = Math.max(4, (point.revenue / maxVal) * plotH);
+            const x = padLeft + index * step + (step - barW) / 2;
+            const y = padTop + plotH - barHeight;
+            const formatted = formatRevenue(point.revenue, currency) ?? "";
+            const isHovered = hoveredIndex === index;
+            const fill = isHovered
+              ? "var(--chart-2)"
+              : index === data.length - 1
+                ? "var(--chart-1)"
+                : "var(--chart-3)";
+
+            return (
+              <g
+                key={`${point.label}-${index}`}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIndex(index)}
               >
-                <title>{`${point.label}: ${formatted}`}</title>
-              </rect>
-              <text
-                x={x + barW / 2}
-                y={height - 10}
-                textAnchor="middle"
-                fill="var(--muted-foreground)"
-                fontSize="11"
-              >
-                {point.label}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+                <rect
+                  x={padLeft + index * step}
+                  y={padTop}
+                  width={step}
+                  height={plotH}
+                  fill="transparent"
+                />
+                <rect
+                  x={x}
+                  y={y}
+                  width={barW}
+                  height={barHeight}
+                  rx={4}
+                  fill={fill}
+                  style={{ transition: "fill 140ms ease" }}
+                >
+                  <title>{`${point.label}: ${formatted}`}</title>
+                </rect>
+                <text
+                  x={x + barW / 2}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fill={isHovered ? "var(--foreground)" : "var(--muted-foreground)"}
+                  fontWeight={isHovered ? "600" : "400"}
+                  fontSize="11"
+                >
+                  {point.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
     </div>
   );
 }
 
 function EnrollmentLineChart({ data }: { data: EnrollmentTrendPoint[] }) {
-  const width = 480;
-  const height = 210;
-  const padLeft = 18;
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const width = 500;
+  const height = 225;
+  const padLeft = 40;
   const padRight = 18;
-  const padTop = 18;
+  const padTop = 22;
   const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
@@ -194,81 +284,126 @@ function EnrollmentLineChart({ data }: { data: EnrollmentTrendPoint[] }) {
       ? `${linePath} L ${coords[coords.length - 1].x} ${padTop + plotH} L ${coords[0].x} ${padTop + plotH} Z`
       : "";
 
+  const activeCoord = hoveredIndex !== null ? coords[hoveredIndex] : null;
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs">
-        <span className="text-muted-foreground">Period Total</span>
-        <span className="font-semibold tabular-nums text-foreground">
-          {formatCount(totalEnrollments) ?? "—"} enrollments
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground">Period Total</span>
+          <span className="font-semibold tabular-nums text-foreground">
+            {formatCount(totalEnrollments) ?? "—"} enrollments
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="size-2.5 rounded-full bg-[var(--chart-1)]" />
+          Enrollments
         </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-52 w-full"
-        role="img"
-        aria-label="Enrollment Trends line chart"
-      >
-        {[0.25, 0.5, 0.75, 1].map((ratio) => {
-          const y = padTop + plotH * (1 - ratio);
-          return (
+      <div className="relative">
+        {activeCoord && (
+          <div className="pointer-events-none absolute top-1 right-2 z-10 rounded-md bg-[#171717] px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
+            {activeCoord.point.label}:{" "}
+            <span className="font-semibold text-[#DDD6FE] tabular-nums">
+              {formatCount(activeCoord.point.enrollments)} enrollments
+            </span>
+          </div>
+        )}
+
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-56 w-full"
+          role="img"
+          aria-label="Enrollment Trends line chart"
+          onMouseLeave={() => setHoveredIndex(null)}
+        >
+          {[0, 0.5, 1].map((ratio) => {
+            const y = padTop + plotH * (1 - ratio);
+            const tickValue = maxVal * ratio;
+            return (
+              <g key={ratio}>
+                <line
+                  x1={padLeft}
+                  y1={y}
+                  x2={width - padRight}
+                  y2={y}
+                  stroke="var(--border)"
+                  strokeDasharray={ratio === 0 ? undefined : "3 3"}
+                />
+                <text
+                  x={padLeft - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fill="var(--muted-foreground)"
+                  fontSize="10"
+                >
+                  {formatCompactAxisValue(tickValue)}
+                </text>
+              </g>
+            );
+          })}
+
+          {activeCoord && (
             <line
-              key={ratio}
-              x1={padLeft}
-              y1={y}
-              x2={width - padRight}
-              y2={y}
-              stroke="var(--border)"
+              x1={activeCoord.x}
+              y1={padTop}
+              x2={activeCoord.x}
+              y2={padTop + plotH}
+              stroke="var(--chart-2)"
               strokeDasharray="3 3"
+              strokeOpacity="0.45"
             />
-          );
-        })}
-        <line
-          x1={padLeft}
-          y1={padTop + plotH}
-          x2={width - padRight}
-          y2={padTop + plotH}
-          stroke="var(--border)"
-        />
+          )}
 
-        {areaPath && (
-          <path d={areaPath} fill="var(--chart-3)" fillOpacity="0.22" />
-        )}
-        {linePath && (
-          <path
-            d={linePath}
-            fill="none"
-            stroke="var(--chart-1)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-
-        {coords.map(({ x, y, point }, index) => (
-          <g key={`${point.label}-${index}`}>
-            <circle
-              cx={x}
-              cy={y}
-              r={4.5}
-              fill="var(--card)"
+          {areaPath && (
+            <path d={areaPath} fill="var(--chart-3)" fillOpacity="0.22" />
+          )}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
               stroke="var(--chart-1)"
               strokeWidth="2.5"
-            >
-              <title>{`${point.label}: ${point.enrollments} enrollments`}</title>
-            </circle>
-            <text
-              x={x}
-              y={height - 10}
-              textAnchor="middle"
-              fill="var(--muted-foreground)"
-              fontSize="11"
-            >
-              {point.label}
-            </text>
-          </g>
-        ))}
-      </svg>
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {coords.map(({ x, y, point }, index) => {
+            const isHovered = hoveredIndex === index;
+            return (
+              <g
+                key={`${point.label}-${index}`}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIndex(index)}
+              >
+                <circle cx={x} cy={y} r={14} fill="transparent" />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isHovered ? 6 : 4.5}
+                  fill={isHovered ? "var(--chart-1)" : "var(--card)"}
+                  stroke={isHovered ? "var(--chart-2)" : "var(--chart-1)"}
+                  strokeWidth="2.5"
+                >
+                  <title>{`${point.label}: ${point.enrollments} enrollments`}</title>
+                </circle>
+                <text
+                  x={x}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fill={isHovered ? "var(--foreground)" : "var(--muted-foreground)"}
+                  fontWeight={isHovered ? "600" : "400"}
+                  fontSize="11"
+                >
+                  {point.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
     </div>
   );
 }
@@ -279,6 +414,7 @@ export function AnalyticsTrendCharts({
   trends,
   statusCode,
   errorMessage,
+  isSampleData = false,
 }: AnalyticsTrendChartsProps) {
   const revenueData = trends?.monthly_revenue ?? [];
   const enrollmentData = trends?.enrollment_trends ?? [];
@@ -297,7 +433,11 @@ export function AnalyticsTrendCharts({
             <CardDescription>{RANGE_LABELS[range]}</CardDescription>
           </div>
           {loadState === "ready" ? (
-            <Badge variant="teal">Live</Badge>
+            isSampleData ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="teal">Live</Badge>
+            )
           ) : loadState === "loading" ? (
             <Badge variant="secondary">Loading</Badge>
           ) : (
@@ -307,9 +447,7 @@ export function AnalyticsTrendCharts({
 
         <CardContent className="border-t border-border pt-4">
           {loadState === "loading" && (
-            <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
-              Loading monthly revenue data...
-            </div>
+            <ChartSkeleton label="Loading monthly revenue chart" />
           )}
 
           {loadState === "unavailable" && (
@@ -343,7 +481,11 @@ export function AnalyticsTrendCharts({
             <CardDescription>{RANGE_LABELS[range]}</CardDescription>
           </div>
           {loadState === "ready" ? (
-            <Badge variant="teal">Live</Badge>
+            isSampleData ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="teal">Live</Badge>
+            )
           ) : loadState === "loading" ? (
             <Badge variant="secondary">Loading</Badge>
           ) : (
@@ -353,9 +495,7 @@ export function AnalyticsTrendCharts({
 
         <CardContent className="border-t border-border pt-4">
           {loadState === "loading" && (
-            <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
-              Loading enrollment trend data...
-            </div>
+            <ChartSkeleton label="Loading enrollment trends chart" />
           )}
 
           {loadState === "unavailable" && (

@@ -23,3 +23,17 @@ class IsSuperAdmin(BasePermission):
             and user.is_authenticated
             and getattr(user, "has_portal_access", False)
         )
+
+
+class IsLearner(BasePermission):
+    """Allow access exclusively to authenticated, active Learner accounts."""
+
+    message = "Learner authentication is required to access this resource."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and getattr(user, "has_learner_access", False)
+        )

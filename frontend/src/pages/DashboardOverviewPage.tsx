@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
-  ArrowRight,
+  BarChart3,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
-  Clock3,
   CreditCard,
   Database,
+  PlusCircle,
   RefreshCw,
   Server,
-  UserCheck,
   Users,
   XCircle,
-  type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -24,8 +21,9 @@ import {
   type SectionLoadState,
 } from "@/components/dashboard/AnalyticsTrendCharts";
 import { RecentActivityTables } from "@/components/dashboard/RecentActivityTables";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -33,8 +31,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { SIDEBAR_NAV_ITEMS } from "@/config/navigation";
+import {
+  KpiCardGrid,
+  type KpiMetricItem,
+} from "@/components/ui/kpi-card";
+import {
+  SampleDataBadge,
+  SampleDataNotice,
+} from "@/components/ui/sample-data-badge";
 import { useAuth } from "@/context/useAuth";
+import {
+  getSampleDashboardOverview,
+  getSampleDashboardTrends,
+  getSampleRecentEnrollments,
+  getSampleRecentTransactions,
+} from "@/data/sampleData/sampleDataService";
 import {
   ApiError,
   DASHBOARD_METRICS_ENDPOINT,
@@ -55,15 +66,6 @@ import { formatCount, formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 type HealthLoadState = "loading" | "ready" | "unreachable";
-
-interface KpiItem {
-  id: string;
-  label: string;
-  value: string;
-  caption: string;
-  icon: LucideIcon;
-  isAvailable: boolean;
-}
 
 interface EndpointFailure {
   statusCode: number | null;
@@ -130,6 +132,7 @@ export function DashboardOverviewPage() {
   );
   const [transactionsFailure, setTransactionsFailure] =
     useState<EndpointFailure | null>(null);
+  const [showApi404Details, setShowApi404Details] = useState(false);
 
   const applyHealthResult = useCallback(
     (result: PromiseSettledResult<{ httpStatus: number; data: HealthCheckResponse }>) => {
@@ -325,128 +328,242 @@ export function DashboardOverviewPage() {
     enrollmentsLoadState === "loading" ||
     transactionsLoadState === "loading";
 
-  const dbCheck = health?.checks.database;
-  const apiCheck = health?.checks.api;
+  const dbCheck = health?.checks?.database;
+  const apiCheck = health?.checks?.api;
   const displayName = user?.full_name?.trim() || "Super Administrator";
-  const upcomingModules = SIDEBAR_NAV_ITEMS.filter((item) => item.path !== "/");
-
-  const formattedCourses = formatCount(metrics?.total_courses);
-  const formattedLearners = formatCount(metrics?.total_learners);
-  const formattedEnrollments = formatCount(metrics?.total_enrollments);
-  const formattedRevenue = formatRevenue(
-    metrics?.total_revenue,
-    metrics?.currency
-  );
 
   const isMetricsMissingEndpoint = metricsFailure?.statusCode === 404;
+  const usingMetricsSample =
+    metricsLoadState === "unavailable" &&
+    isMetricsMissingEndpoint &&
+    !showApi404Details;
+  const usingTrendsSample =
+    trendsLoadState === "unavailable" &&
+    trendsFailure?.statusCode === 404 &&
+    !showApi404Details;
+  const usingEnrollmentsSample =
+    enrollmentsLoadState === "unavailable" &&
+    enrollmentsFailure?.statusCode === 404 &&
+    !showApi404Details;
+  const usingTransactionsSample =
+    transactionsLoadState === "unavailable" &&
+    transactionsFailure?.statusCode === 404 &&
+    !showApi404Details;
+  const hasAnySampleFallback =
+    isMetricsMissingEndpoint ||
+    trendsFailure?.statusCode === 404 ||
+    enrollmentsFailure?.statusCode === 404 ||
+    transactionsFailure?.statusCode === 404;
 
-  const kpiItems: KpiItem[] = [
+  const effectiveMetrics = usingMetricsSample
+    ? getSampleDashboardOverview()
+    : metrics;
+  const effectiveMetricsState: SectionLoadState = usingMetricsSample
+    ? "ready"
+    : metricsLoadState;
+
+  const formattedCourses = formatCount(effectiveMetrics?.total_courses);
+  const formattedLearners = formatCount(effectiveMetrics?.total_learners);
+  const formattedEnrollments = formatCount(effectiveMetrics?.total_enrollments);
+  const formattedRevenue = formatRevenue(
+    effectiveMetrics?.total_revenue,
+    effectiveMetrics?.currency
+  );
+
+  const kpiItems: KpiMetricItem[] = [
     {
       id: "total-courses",
       label: "Total Courses",
       value:
-        metricsLoadState === "loading"
+        effectiveMetricsState === "loading"
           ? "Loading..."
           : (formattedCourses ?? "Unavailable"),
       caption:
-        metricsLoadState === "ready" && formattedCourses !== null
-          ? "Live backend count"
+        effectiveMetricsState === "ready" && formattedCourses !== null
+          ? usingMetricsSample
+            ? "Sample LMS catalog"
+            : "Live backend count"
           : "Requires courses summary API",
       icon: BookOpen,
-      isAvailable: metricsLoadState === "ready" && formattedCourses !== null,
+      tone: "brand",
+      badgeText:
+        effectiveMetricsState === "loading"
+          ? undefined
+          : usingMetricsSample
+            ? "Sample"
+            : formattedCourses !== null
+              ? "Live"
+              : "Unavailable",
+      badgeVariant: usingMetricsSample
+        ? "warning"
+        : formattedCourses !== null
+          ? "brand"
+          : "outline",
+      isAvailable:
+        effectiveMetricsState === "ready" && formattedCourses !== null,
+      loading: effectiveMetricsState === "loading",
     },
     {
       id: "total-learners",
       label: "Total Learners",
       value:
-        metricsLoadState === "loading"
+        effectiveMetricsState === "loading"
           ? "Loading..."
           : (formattedLearners ?? "Unavailable"),
       caption:
-        metricsLoadState === "ready" && formattedLearners !== null
-          ? "Live backend count"
+        effectiveMetricsState === "ready" && formattedLearners !== null
+          ? usingMetricsSample
+            ? "Sample learner directory"
+            : "Live backend count"
           : "Requires learners summary API",
       icon: Users,
-      isAvailable: metricsLoadState === "ready" && formattedLearners !== null,
+      tone: "brand",
+      badgeText:
+        effectiveMetricsState === "loading"
+          ? undefined
+          : usingMetricsSample
+            ? "Sample"
+            : formattedLearners !== null
+              ? "Live"
+              : "Unavailable",
+      badgeVariant: usingMetricsSample
+        ? "warning"
+        : formattedLearners !== null
+          ? "brand"
+          : "outline",
+      isAvailable:
+        effectiveMetricsState === "ready" && formattedLearners !== null,
+      loading: effectiveMetricsState === "loading",
     },
     {
       id: "total-enrollments",
       label: "Total Enrollments",
       value:
-        metricsLoadState === "loading"
+        effectiveMetricsState === "loading"
           ? "Loading..."
           : (formattedEnrollments ?? "Unavailable"),
       caption:
-        metricsLoadState === "ready" && formattedEnrollments !== null
-          ? "Live backend count"
+        effectiveMetricsState === "ready" && formattedEnrollments !== null
+          ? usingMetricsSample
+            ? "Sample course enrollments"
+            : "Live backend count"
           : "Requires enrollments summary API",
       icon: ClipboardCheck,
+      tone: "success",
+      badgeText:
+        effectiveMetricsState === "loading"
+          ? undefined
+          : usingMetricsSample
+            ? "Sample"
+            : formattedEnrollments !== null
+              ? "Live"
+              : "Unavailable",
+      badgeVariant: usingMetricsSample
+        ? "warning"
+        : formattedEnrollments !== null
+          ? "brand"
+          : "outline",
       isAvailable:
-        metricsLoadState === "ready" && formattedEnrollments !== null,
+        effectiveMetricsState === "ready" && formattedEnrollments !== null,
+      loading: effectiveMetricsState === "loading",
     },
     {
       id: "total-revenue",
       label: "Total Revenue",
       value:
-        metricsLoadState === "loading"
+        effectiveMetricsState === "loading"
           ? "Loading..."
           : (formattedRevenue ?? "Unavailable"),
       caption:
-        metricsLoadState === "ready" && formattedRevenue !== null
-          ? `Currency: ${metrics?.currency ?? "USD"}`
+        effectiveMetricsState === "ready" && formattedRevenue !== null
+          ? usingMetricsSample
+            ? `Sample Currency: ${effectiveMetrics?.currency ?? "USD"}`
+            : `Currency: ${effectiveMetrics?.currency ?? "USD"}`
           : "Requires orders & billing API",
       icon: CreditCard,
-      isAvailable: metricsLoadState === "ready" && formattedRevenue !== null,
+      tone: "success",
+      badgeText:
+        effectiveMetricsState === "loading"
+          ? undefined
+          : usingMetricsSample
+            ? "Sample"
+            : formattedRevenue !== null
+              ? "Live"
+              : "Unavailable",
+      badgeVariant: usingMetricsSample
+        ? "warning"
+        : formattedRevenue !== null
+          ? "brand"
+          : "outline",
+      isAvailable:
+        effectiveMetricsState === "ready" && formattedRevenue !== null,
+      loading: effectiveMetricsState === "loading",
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
-            HRX LMS · Super Admin Overview
-          </p>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-            Super Admin Dashboard
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Live platform KPIs, analytics trends, recent activity, and system
-            readiness.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="HRX LMS · Super Admin Overview"
+        title="Super Admin Dashboard"
+        description="Live platform KPIs, analytics trends, recent activity, and system readiness."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleRefreshAll()}
+              disabled={isRefreshing}
+            >
+              <RefreshCw
+                className={
+                  isRefreshing ? "animate-spin text-[#6D28D9]" : "text-[#6D28D9]"
+                }
+              />
+              <span>Refresh Overview</span>
+            </Button>
+            <Link to="/courses/new" className={cn(buttonVariants({ size: "sm" }))}>
+              <PlusCircle />
+              <span>Create Course</span>
+            </Link>
+            <Link
+              to="/reports"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <BarChart3 className="text-[#6D28D9]" />
+              <span>Reports</span>
+            </Link>
+          </>
+        }
+      />
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void handleRefreshAll()}
-          disabled={isRefreshing}
-          className="w-fit"
-        >
-          <RefreshCw
-            className={isRefreshing ? "animate-spin text-teal" : "text-teal"}
-          />
-          <span>Refresh Overview</span>
-        </Button>
-      </div>
+      {hasAnySampleFallback && (
+        <SampleDataNotice
+          endpoint="/api/v1/dashboard/*"
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((prev) => !prev)}
+        />
+      )}
 
       {/* Platform KPI Overview Cards */}
       <section aria-label="Platform Key Metrics" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold tracking-tight text-foreground">
+          <h2 className="text-sm font-bold tracking-tight text-[#171717]">
             Platform Metrics
           </h2>
-          {metricsLoadState === "loading" && (
+          {effectiveMetricsState === "loading" && (
             <Badge variant="secondary">Loading metrics...</Badge>
           )}
-          {metricsLoadState === "ready" && (
-            <Badge variant="success">
-              <CheckCircle2 />
-              Live API Data
-            </Badge>
-          )}
-          {metricsLoadState === "unavailable" && (
+          {effectiveMetricsState === "ready" &&
+            (usingMetricsSample ? (
+              <SampleDataBadge />
+            ) : (
+              <Badge variant="success">
+                <CheckCircle2 />
+                Live API Data
+              </Badge>
+            ))}
+          {effectiveMetricsState === "unavailable" && (
             <Badge variant={isMetricsMissingEndpoint ? "warning" : "error"}>
               <AlertTriangle />
               {isMetricsMissingEndpoint
@@ -456,76 +573,40 @@ export function DashboardOverviewPage() {
           )}
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpiItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Card key={item.id} className="gap-3 py-4">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 pb-0">
-                  <CardTitle className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    {item.label}
-                  </CardTitle>
-                  <div className="flex size-8 items-center justify-center rounded-lg border border-teal-soft/45 bg-teal-muted/60 text-teal">
-                    <Icon className="size-4" />
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-2 px-5">
-                  <p
-                    className={
-                      item.isAvailable
-                        ? "text-2xl font-semibold tracking-tight tabular-nums text-foreground"
-                        : "text-lg font-semibold tracking-tight text-muted-foreground"
-                    }
-                  >
-                    {item.value}
-                  </p>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground">
-                      {item.caption}
-                    </span>
-                    {metricsLoadState !== "loading" && (
-                      <Badge
-                        variant={item.isAvailable ? "teal" : "outline"}
-                        className="text-[10px]"
-                      >
-                        {item.isAvailable ? "Live" : "Unavailable"}
-                      </Badge>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <KpiCardGrid
+          items={kpiItems}
+          ariaLabel="Platform KPI summary cards"
+          showInlineBadges={!usingMetricsSample}
+        />
 
-        {metricsLoadState === "unavailable" && (
-          <Card className="border-warning/35 bg-warning-muted/70">
+        {effectiveMetricsState === "unavailable" && (
+          <Card className="border-amber-200 bg-amber-50/70">
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm text-warning-foreground">
-                <AlertTriangle className="size-4 shrink-0 text-warning" />
+              <CardTitle className="flex items-center gap-2 text-sm text-[#B45309]">
+                <AlertTriangle className="size-4 shrink-0 text-[#D97706]" />
                 <span>Dashboard Summary Endpoint Unavailable</span>
               </CardTitle>
-              <CardDescription className="text-xs text-warning-foreground/90">
+              <CardDescription className="text-xs text-[#B45309]/90">
                 {metricsFailure?.message ??
                   "The backend dashboard overview metrics API is not available yet."}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-1.5 text-xs text-warning-foreground/90">
+            <CardContent className="space-y-1.5 text-xs text-[#B45309]/90">
               <p>
                 <span className="font-semibold">Expected Endpoint:</span>{" "}
-                <code className="rounded bg-card/80 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#171717]">
                   GET {DASHBOARD_METRICS_ENDPOINT}
                 </code>{" "}
                 (JWT Bearer protected)
               </p>
               <p>
                 <span className="font-semibold">Expected Fields:</span>{" "}
-                <code className="rounded bg-card/80 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#171717]">
                   total_courses, total_learners, total_enrollments,
                   total_revenue
                 </code>
               </p>
-              <p className="text-[11px] text-warning-foreground/80">
+              <p className="text-[11px] text-[#B45309]/80">
                 No mock statistics or hardcoded fallback values are displayed.
               </p>
             </CardContent>
@@ -537,10 +618,10 @@ export function DashboardOverviewPage() {
       <section aria-label="Dashboard Analytics" className="space-y-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">
+            <h2 className="text-sm font-bold tracking-tight text-[#171717]">
               Analytics &amp; Recent Activity
             </h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-[#64748B]">
               Filter revenue trends, enrollment trends, and recent records by
               time window.
             </p>
@@ -549,9 +630,9 @@ export function DashboardOverviewPage() {
           <div
             role="group"
             aria-label="Analytics date range"
-            className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-xs"
+            className="inline-flex w-fit items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white p-1 shadow-2xs"
           >
-            <CalendarDays className="mx-1.5 size-3.5 text-teal" />
+            <CalendarDays className="mx-1.5 size-3.5 text-[#6D28D9]" />
             {DATE_FILTER_OPTIONS.map((option) => {
               const isSelected = selectedRange === option.value;
               return (
@@ -561,10 +642,10 @@ export function DashboardOverviewPage() {
                   aria-pressed={isSelected}
                   onClick={() => handleRangeChange(option.value)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    "rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
                     isSelected
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-background hover:text-foreground"
+                      ? "bg-[#6D28D9] text-white shadow-2xs"
+                      : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#171717]"
                   )}
                 >
                   {option.label}
@@ -576,262 +657,153 @@ export function DashboardOverviewPage() {
 
         <AnalyticsTrendCharts
           range={selectedRange}
-          loadState={trendsLoadState}
-          trends={trends}
+          loadState={usingTrendsSample ? "ready" : trendsLoadState}
+          trends={
+            usingTrendsSample ? getSampleDashboardTrends(selectedRange) : trends
+          }
           statusCode={trendsFailure?.statusCode ?? null}
           errorMessage={trendsFailure?.message ?? null}
+          isSampleData={usingTrendsSample}
         />
 
         <RecentActivityTables
           range={selectedRange}
           enrollments={{
-            loadState: enrollmentsLoadState,
-            rows: enrollments,
+            loadState: usingEnrollmentsSample ? "ready" : enrollmentsLoadState,
+            rows: usingEnrollmentsSample
+              ? getSampleRecentEnrollments()
+              : enrollments,
             statusCode: enrollmentsFailure?.statusCode ?? null,
             errorMessage: enrollmentsFailure?.message ?? null,
+            isSampleData: usingEnrollmentsSample,
           }}
           transactions={{
-            loadState: transactionsLoadState,
-            rows: transactions,
+            loadState: usingTransactionsSample
+              ? "ready"
+              : transactionsLoadState,
+            rows: usingTransactionsSample
+              ? getSampleRecentTransactions()
+              : transactions,
             statusCode: transactionsFailure?.statusCode ?? null,
             errorMessage: transactionsFailure?.message ?? null,
+            isSampleData: usingTransactionsSample,
           }}
         />
       </section>
 
-      {/* Super Admin Session Card */}
-      <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex flex-col sm:flex-row">
-          <div
-            aria-hidden="true"
-            className="h-1.5 w-full bg-teal sm:h-auto sm:w-1.5"
-          />
-          <div className="flex-1 p-5 sm:p-6">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-teal/25 bg-teal-muted px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-teal-muted-foreground uppercase">
-                  <UserCheck className="size-3 text-teal" />
-                  <span>Authenticated Super Admin</span>
-                </div>
-                <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                  Welcome, {displayName}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Active HRX LMS Super Admin control plane session.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {healthLoadState === "loading" && (
-                  <Badge variant="secondary">Checking System...</Badge>
-                )}
-                {isHealthy && (
-                  <Badge variant="success">
-                    <CheckCircle2 />
-                    System Operational
-                  </Badge>
-                )}
-                {isDegraded && (
-                  <Badge variant="warning">
-                    <AlertTriangle />
-                    Degraded (HTTP {healthHttpStatus})
-                  </Badge>
-                )}
-                {healthLoadState === "unreachable" && (
-                  <Badge variant="error">
-                    <XCircle />
-                    API Unreachable
-                  </Badge>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-5 grid gap-4 rounded-lg border border-border bg-background p-4 text-xs sm:grid-cols-3">
-              <div>
-                <p className="font-medium text-muted-foreground">
-                  Operator Email
-                </p>
-                <p className="mt-1 truncate font-mono text-foreground">
-                  {user?.email ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="font-medium text-muted-foreground">
-                  Access Policy
-                </p>
-                <p className="mt-1 font-medium text-foreground">
-                  Super Admin · JWT Auto-Refresh
-                </p>
-              </div>
-              <div>
-                <p className="font-medium text-muted-foreground">
-                  Last Sign In
-                </p>
-                <p className="mt-1 font-medium tabular-nums text-foreground">
-                  {user?.last_login
-                    ? new Date(user.last_login).toLocaleString()
-                    : "Current session"}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
-
       {healthError && (
-        <Card className="border-error/30 bg-error-muted">
+        <Card className="border-red-200 bg-red-50">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm text-error-foreground">
-              <XCircle className="size-4 shrink-0 text-error" />
+            <CardTitle className="flex items-center gap-2 text-sm text-[#B91C1C]">
+              <XCircle className="size-4 shrink-0 text-[#DC2626]" />
               Backend Connection Error
             </CardTitle>
-            <CardDescription className="text-error-foreground/90">
+            <CardDescription className="text-[#B91C1C]/90">
               {healthError}
             </CardDescription>
           </CardHeader>
         </Card>
       )}
 
-      {/* System Readiness Diagnostics */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Server className="size-4 text-teal" />
-                Backend API
-              </CardTitle>
-              <CardDescription>Django + Django REST Framework</CardDescription>
-            </div>
-            {apiCheck?.status === "ok" ? (
-              <Badge variant="success">Connected</Badge>
-            ) : (
-              <Badge variant="outline">
-                {healthLoadState === "loading" ? "Checking" : "Unavailable"}
+      {/* Compact Platform Readiness & Session Diagnostics Footer */}
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
+          <div className="space-y-0.5">
+            <CardTitle className="text-sm font-bold text-[#171717]">
+              System &amp; Session Readiness
+            </CardTitle>
+            <CardDescription className="text-xs text-[#64748B]">
+              Signed in as {displayName} ({user?.email ?? "—"})
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {healthLoadState === "loading" && (
+              <Badge variant="secondary">Checking System...</Badge>
+            )}
+            {isHealthy && (
+              <Badge variant="success">
+                <CheckCircle2 />
+                System Operational
               </Badge>
             )}
-          </CardHeader>
-          <CardContent className="space-y-2.5 border-t border-border pt-4 text-xs">
+            {isDegraded && (
+              <Badge variant="warning">
+                <AlertTriangle />
+                Degraded (HTTP {healthHttpStatus})
+              </Badge>
+            )}
+            {healthLoadState === "unreachable" && (
+              <Badge variant="error">
+                <XCircle />
+                API Unreachable
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+
+        <CardContent className="grid gap-4 p-5 text-xs md:grid-cols-2">
+          <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-white p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Service</span>
-              <span className="font-mono text-foreground">
+              <span className="inline-flex items-center gap-2 font-bold text-[#171717]">
+                <Server className="size-4 text-[#6D28D9]" />
+                Backend API
+              </span>
+              {apiCheck?.status === "ok" ? (
+                <Badge variant="success">Connected</Badge>
+              ) : (
+                <Badge variant="outline">
+                  {healthLoadState === "loading" ? "Checking" : "Unavailable"}
+                </Badge>
+              )}
+            </div>
+            <div className="flex items-center justify-between text-[#64748B]">
+              <span>Service</span>
+              <span className="font-mono text-[#171717]">
                 {health?.service ?? "—"}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Environment</span>
-              <span className="text-foreground capitalize">
-                {health?.environment ?? "—"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">API Target</span>
-              <span className="truncate font-mono text-foreground">
+            <div className="flex items-center justify-between text-[#64748B]">
+              <span>API Target</span>
+              <span className="truncate font-mono text-[#171717]">
                 {getApiBaseDisplay()}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Health Endpoint</span>
-              <span className="font-mono text-foreground">/api/v1/health/</span>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Database className="size-4 text-teal" />
+          <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-bold text-[#171717]">
+                <Database className="size-4 text-[#6D28D9]" />
                 PostgreSQL Datastore
-              </CardTitle>
-              <CardDescription>Primary relational database</CardDescription>
-            </div>
-            {dbCheck?.status === "ok" ? (
-              <Badge variant="success">Connected</Badge>
-            ) : dbCheck?.status === "error" ? (
-              <Badge variant="error">Error</Badge>
-            ) : (
-              <Badge variant="outline">
-                {healthLoadState === "loading" ? "Checking" : "Unknown"}
-              </Badge>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-2.5 border-t border-border pt-4 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Engine</span>
-              <span className="font-mono text-foreground">
-                {dbCheck?.engine ?? "postgresql"}
               </span>
+              {dbCheck?.status === "ok" ? (
+                <Badge variant="success">Connected</Badge>
+              ) : dbCheck?.status === "error" ? (
+                <Badge variant="error">Error</Badge>
+              ) : (
+                <Badge variant="outline">
+                  {healthLoadState === "loading" ? "Checking" : "Unknown"}
+                </Badge>
+              )}
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Query Latency</span>
-              <span className="font-mono tabular-nums text-foreground">
+            <div className="flex items-center justify-between text-[#64748B]">
+              <span>Query Latency</span>
+              <span className="font-mono tabular-nums text-[#171717]">
                 {dbCheck ? `${dbCheck.latency_ms} ms` : "—"}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Last Checked</span>
-              <span className="tabular-nums text-foreground">
+            <div className="flex items-center justify-between text-[#64748B]">
+              <span>Last Checked</span>
+              <span className="tabular-nums text-[#171717]">
                 {lastChecked ?? "—"}
               </span>
             </div>
             {dbCheck?.error && (
-              <div className="rounded-md border border-error/25 bg-error-muted p-2.5 font-mono text-[11px] text-error-foreground">
+              <div className="rounded-md border border-red-200 bg-red-50 p-2 font-mono text-[11px] text-[#B91C1C]">
                 {dbCheck.error}
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Portal Module Structure Directory (Zero Fake Stats) */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Activity className="size-4 text-teal" />
-            Portal Navigation Modules
-          </CardTitle>
-          <CardDescription>
-            Registered HRX LMS Super Admin modules scheduled beyond the Phase 1
-            foundation shell.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-3">
-          {upcomingModules.map((moduleItem) => {
-            const Icon = moduleItem.icon;
-            return (
-              <Link
-                key={moduleItem.id}
-                to={moduleItem.path}
-                className="group flex flex-col justify-between rounded-lg border border-border bg-background/70 p-4 transition-colors hover:border-teal/50 hover:bg-teal-muted/35"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-8 items-center justify-center rounded-md border border-teal-soft/45 bg-card text-teal">
-                        <Icon className="size-4" />
-                      </div>
-                      <span className="text-sm font-semibold text-foreground">
-                        {moduleItem.label}
-                      </span>
-                    </div>
-                    <Badge variant="teal" className="text-[10px]">
-                      <Clock3 className="size-3" />
-                      Shell
-                    </Badge>
-                  </div>
-                  <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                    {moduleItem.description}
-                  </p>
-                </div>
-
-                <div className="mt-3 flex items-center gap-1 text-xs font-medium text-teal">
-                  <span>Open shell</span>
-                  <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-                </div>
-              </Link>
-            );
-          })}
+          </div>
         </CardContent>
       </Card>
     </div>

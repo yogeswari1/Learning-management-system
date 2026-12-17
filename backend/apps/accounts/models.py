@@ -94,3 +94,13 @@ class User(UUIDTimeStampedModel, AbstractBaseUser, PermissionsMixin):
             and self.is_superuser
             and self.is_super_admin
         )
+
+    @property
+    def has_learner_access(self) -> bool:
+        """Return True only for active standard Learner accounts (never Super Admin/staff)."""
+        return bool(
+            self.is_active
+            and not self.is_super_admin
+            and not self.is_staff
+            and not self.is_superuser
+        )

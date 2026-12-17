@@ -63,7 +63,17 @@ describe("Course Management UI (Phase 3)", () => {
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
+    const user = userEvent.setup();
     renderApp("/courses");
+
+    expect(
+      await screen.findByText("Sample Data Mode Active", {}, { timeout: 3000 })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Python Full Stack")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "View API Status (404)" })
+    );
 
     expect(
       await screen.findByText("Course Management API Not Implemented (404)")

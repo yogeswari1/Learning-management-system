@@ -12,6 +12,7 @@ import {
 import { Link, useParams } from "react-router-dom";
 
 import { CourseStatusBadge } from "@/components/courses/CourseStatusBadge";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -20,6 +21,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { PanelSkeleton } from "@/components/ui/skeleton";
 import { useCourseDetail } from "@/hooks/useCourseDetail";
 import { COURSES_ENDPOINT } from "@/lib/courses-api";
 import { formatRevenue, formatShortDate } from "@/lib/formatters";
@@ -27,49 +30,40 @@ import { cn } from "@/lib/utils";
 
 export function CourseDetailsPage() {
   const { courseId = "" } = useParams<{ courseId: string }>();
-  const { loadState, course, errorMessage, reload } = useCourseDetail(courseId);
+  const { loadState, course, isSampleData, errorMessage, reload } =
+    useCourseDetail(courseId);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
-            HRX LMS · Course Details
-          </p>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-            {course?.title ?? "Course Overview"}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Inspect full course specifications, pricing, and lifecycle status.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            to="/courses"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            <ArrowLeft className="text-teal" />
-            <span>Back to Courses</span>
-          </Link>
-          {loadState === "ready" && course && (
+      <PageHeader
+        eyebrow="HRX LMS · Course Details"
+        title={course?.title ?? "Course Overview"}
+        description="Inspect full course specifications, pricing, and lifecycle status."
+        actions={
+          <>
             <Link
-              to={`/courses/${encodeURIComponent(course.id)}/edit`}
-              className={cn(buttonVariants({ size: "sm" }))}
+              to="/courses"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
-              <Pencil />
-              <span>Edit Course</span>
+              <ArrowLeft className="text-[#6D28D9]" />
+              <span>Back to Courses</span>
             </Link>
-          )}
-        </div>
-      </div>
+            {loadState === "ready" && course && !isSampleData && (
+              <Link
+                to={`/courses/${encodeURIComponent(course.id)}/edit`}
+                className={cn(buttonVariants({ size: "sm" }))}
+              >
+                <Pencil />
+                <span>Edit Course</span>
+              </Link>
+            )}
+            {loadState === "ready" && isSampleData && <SampleDataBadge />}
+          </>
+        }
+      />
 
       {loadState === "loading" && (
-        <Card>
-          <CardContent className="flex min-h-48 items-center justify-center py-12 text-sm text-muted-foreground">
-            Loading course details...
-          </CardContent>
-        </Card>
+        <PanelSkeleton cards={2} label="Loading course details" />
       )}
 
       {loadState === "unavailable" && (
@@ -116,11 +110,12 @@ export function CourseDetailsPage() {
       {loadState === "ready" && course && (
         <div className="grid gap-6 lg:grid-cols-12">
           <Card className="gap-0 overflow-hidden py-0 lg:col-span-8">
-            <div aria-hidden="true" className="h-1 w-full bg-teal" />
-            <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border px-6 py-5">
+            <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-5">
               <div className="space-y-1">
-                <CardTitle className="text-lg">{course.title}</CardTitle>
-                <CardDescription className="font-mono text-xs">
+                <CardTitle className="text-lg font-bold text-[#171717]">
+                  {course.title}
+                </CardTitle>
+                <CardDescription className="font-mono text-xs text-[#64748B]">
                   ID: {course.id}
                 </CardDescription>
               </div>
@@ -129,40 +124,40 @@ export function CourseDetailsPage() {
 
             <CardContent className="space-y-5 px-6 py-6">
               <div>
-                <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                <h2 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
                   Description
                 </h2>
-                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground">
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#171717]">
                   {course.description || "No description provided."}
                 </p>
               </div>
 
-              <div className="grid gap-4 rounded-lg border border-border bg-background p-4 text-xs sm:grid-cols-3">
+              <div className="grid gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm sm:grid-cols-3">
                 <div className="flex items-start gap-2.5">
-                  <FolderTree className="mt-0.5 size-4 text-teal" />
+                  <FolderTree className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
-                    <p className="text-muted-foreground">Category</p>
-                    <p className="mt-0.5 font-semibold text-foreground">
+                    <p className="text-xs text-[#64748B]">Category</p>
+                    <p className="mt-0.5 font-semibold text-[#171717]">
                       {course.category}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <CreditCard className="mt-0.5 size-4 text-teal" />
+                  <CreditCard className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
-                    <p className="text-muted-foreground">Price</p>
-                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                    <p className="text-xs text-[#64748B]">Price</p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-[#171717]">
                       {formatRevenue(course.price, course.currency) ?? "—"}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <Calendar className="mt-0.5 size-4 text-teal" />
+                  <Calendar className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
-                    <p className="text-muted-foreground">Last Updated</p>
-                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                    <p className="text-xs text-[#64748B]">Last Updated</p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-[#171717]">
                       {formatShortDate(
                         course.updated_at ?? course.created_at ?? ""
                       )}
@@ -175,8 +170,10 @@ export function CourseDetailsPage() {
 
           <Card className="h-fit lg:col-span-4">
             <CardHeader>
-              <CardTitle className="text-base">Course Thumbnail</CardTitle>
-              <CardDescription className="text-xs">
+              <CardTitle className="text-base font-bold text-[#171717]">
+                Course Thumbnail
+              </CardTitle>
+              <CardDescription className="text-xs text-[#64748B]">
                 Catalog cover asset
               </CardDescription>
             </CardHeader>
@@ -185,11 +182,11 @@ export function CourseDetailsPage() {
                 <img
                   src={course.thumbnail_url}
                   alt={course.title}
-                  className="aspect-video w-full rounded-lg border border-border object-cover"
+                  className="aspect-video w-full rounded-lg border border-[#E2E8F0] object-cover"
                 />
               ) : (
-                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-background text-muted-foreground">
-                  <BookOpen className="size-6 text-teal" />
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                  <BookOpen className="size-6 text-[#6D28D9]" />
                   <span className="text-xs">No thumbnail uploaded</span>
                 </div>
               )}

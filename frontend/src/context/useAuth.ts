@@ -1,13 +1,16 @@
 import { createContext, useContext } from "react";
 
 import type { SuperAdminUser } from "@/lib/api";
+import type { PortalRole } from "@/lib/auth-storage";
 
 export interface AuthContextValue {
   user: SuperAdminUser | null;
+  portalRole: PortalRole | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
   sessionNotice: string | null;
   login: (email: string, password: string) => Promise<void>;
+  loginLearner: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   clearSessionNotice: () => void;
 }
