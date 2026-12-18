@@ -1,0 +1,48 @@
+databases:
+  - name: hrx-lms-postgres
+    plan: free
+    databaseName: enterprise_lms_admin
+    user: hrx_lms_user
+
+services:
+  - type: web
+    name: hrx-lms-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: "bash build.sh"
+    startCommand: "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: DJANGO_ENV
+        value: production
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: JWT_ACCESS_TOKEN_MINUTES
+        value: "15"
+      - key: JWT_REFRESH_TOKEN_DAYS
+        value: "7"
+      - key: POSTGRES_CONN_MAX_AGE
+        value: "60"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hrx-lms-postgres
+          property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: DEMO_SUPER_ADMIN_EMAIL
+        sync: false
+      - key: DEMO_SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_LEARNER_EMAIL
+        sync: false
+      - key: DEMO_LEARNER_PASSWORD
+        sync: false

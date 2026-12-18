@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Enterprise LMS Super Admin Portal
 
 Foundational architecture and Super Admin authentication for the Enterprise LMS Super Admin Portal.
@@ -175,6 +174,3 @@ npm run lint
 npm test
 npm run build
 ```
-=======
-# my-repo
->>>>>>> enterprise/main
