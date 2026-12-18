@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+} from "@/data/demoPlatformStore";
 import { getSampleEnrollmentById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { type EnrollmentRecord, fetchEnrollmentById } from "@/lib/enrollments-api";
@@ -39,11 +43,29 @@ export function useEnrollmentDetail(
 
     const controller = new AbortController();
 
+    if (isResourceDemoMode("enrollments")) {
+      const sample = getSampleEnrollmentById(enrollmentId);
+      if (sample) {
+        void Promise.resolve(sample).then((rec) => {
+          if (!controller.signal.aborted) {
+            setEnrollment(rec);
+            setIsSampleData(true);
+            setLoadState("ready");
+            setErrorMessage(null);
+          }
+        });
+        return () => {
+          controller.abort();
+        };
+      }
+    }
+
     fetchEnrollmentById(enrollmentId, controller.signal)
       .then((record) => {
         if (controller.signal.aborted) {
           return;
         }
+        markResourceBackendMode("enrollments", "live");
         setEnrollment(record);
         setIsSampleData(false);
         setLoadState("ready");
@@ -54,6 +76,7 @@ export function useEnrollmentDetail(
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
+          markResourceBackendMode("enrollments", "demo");
           const sample = getSampleEnrollmentById(enrollmentId);
           if (sample) {
             setEnrollment(sample);
@@ -85,6 +108,16 @@ export function useEnrollmentDetail(
   const reload = useCallback(() => {
     if (!enrollmentId) {
       return;
+    }
+    if (isResourceDemoMode("enrollments")) {
+      const sample = getSampleEnrollmentById(enrollmentId);
+      if (sample) {
+        setEnrollment(sample);
+        setIsSampleData(true);
+        setLoadState("ready");
+        setErrorMessage(null);
+        return;
+      }
     }
     setLoadState("loading");
     setErrorMessage(null);

@@ -1,22 +1,34 @@
 import { useState } from "react";
-import { Award, CheckCircle2, Download, Eye, ShieldCheck } from "lucide-react";
+import {
+  Award,
+  CheckCircle2,
+  Download,
+  Eye,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
 
 import { Modal } from "@/components/shared/Modal";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/useAuth";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import type { LearnerDemoCertificate } from "@/data/learnerDemoData";
 import { formatShortDate } from "@/lib/formatters";
 
+/** Learner Portal Certificates & Credential Verification Page. */
 export function LearnerCertificatesPage() {
   const { user } = useAuth();
   const { certificates } = useLearnerDemo();
   const [previewCert, setPreviewCert] =
     useState<LearnerDemoCertificate | null>(null);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyResult, setVerifyResult] = useState<
+    { valid: boolean; message: string } | null
+  >(null);
 
   const learnerName = user?.full_name?.trim() || user?.email || "HRX Learner";
 
@@ -42,14 +54,85 @@ export function LearnerCertificatesPage() {
     URL.revokeObjectURL(url);
   };
 
+  const handleVerifySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const needle = verifyCode.trim().toLowerCase();
+    if (!needle) {
+      setVerifyResult(null);
+      return;
+    }
+    const matched = certificates.find(
+      (c) => c.certificateCode.toLowerCase() === needle
+    );
+    if (matched) {
+      if (matched.status === "Revoked") {
+        setVerifyResult({
+          valid: false,
+          message: `Credential ${matched.certificateCode} (${matched.courseTitle}) was revoked by Super Admin.`,
+        });
+      } else if (matched.status === "Expired") {
+        setVerifyResult({
+          valid: false,
+          message: `Credential ${matched.certificateCode} (${matched.courseTitle}) has expired.`,
+        });
+      } else {
+        setVerifyResult({
+          valid: true,
+          message: `Verified credential for ${learnerName} — "${matched.courseTitle}" (${matched.status}).`,
+        });
+      }
+    } else {
+      setVerifyResult({
+        valid: false,
+        message: `No earned demo certificate matched "${verifyCode.trim()}".`,
+      });
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Learner Portal · Credentials"
         title="Certificates"
-        description="View earned demo credentials, verify credential codes, and download completion summaries."
-        actions={<SampleDataBadge />}
+        description="View earned credentials, download completion summaries, and verify certificate IDs."
       />
+
+      {/* Quick Certificate Verification Bar */}
+      <Card className="border-[#E2E8F0] bg-white py-0">
+        <CardContent className="p-4">
+          <form
+            onSubmit={handleVerifySubmit}
+            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]" />
+              <Input
+                type="text"
+                aria-label="Verify certificate ID"
+                value={verifyCode}
+                onChange={(e) => setVerifyCode(e.target.value)}
+                placeholder="Enter certificate ID to verify (e.g. HRX-CERT-2026-PY-8841)"
+                className="h-9 pl-9 text-xs sm:text-sm"
+              />
+            </div>
+            <Button type="submit" variant="outline" size="sm">
+              <ShieldCheck className="size-4 text-[#6D28D9]" />
+              <span>Verify Credential</span>
+            </Button>
+          </form>
+          {verifyResult && (
+            <p
+              className={
+                verifyResult.valid
+                  ? "mt-2 text-xs font-medium text-[#16A34A]"
+                  : "mt-2 text-xs font-medium text-[#DC2626]"
+              }
+            >
+              {verifyResult.message}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Modal
         open={Boolean(previewCert)}
@@ -119,7 +202,15 @@ export function LearnerCertificatesPage() {
             <CardContent className="space-y-4 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge variant="brand">{cert.category}</Badge>
-                <Badge variant="success">
+                <Badge
+                  variant={
+                    cert.status === "Revoked"
+                      ? "error"
+                      : cert.status === "Expired"
+                        ? "warning"
+                        : "success"
+                  }
+                >
                   <ShieldCheck className="size-3.5" />
                   <span>{cert.status}</span>
                 </Badge>

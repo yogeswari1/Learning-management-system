@@ -11,7 +11,7 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { CancelEnrollmentDialog } from "@/components/enrollments/CancelEnrollmentDialog";
 import { EnrollmentStatusBadge } from "@/components/enrollments/EnrollmentStatusBadge";
@@ -34,6 +34,9 @@ import { cn } from "@/lib/utils";
 
 export function EnrollmentDetailsPage() {
   const { enrollmentId = "" } = useParams<{ enrollmentId: string }>();
+  const location = useLocation();
+  const initialNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
   const {
     enrollment,
     setEnrollment,
@@ -43,10 +46,18 @@ export function EnrollmentDetailsPage() {
     reload,
   } = useEnrollmentDetail(enrollmentId);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    initialNotice
+  );
 
   const handleCancelled = (updated: EnrollmentRecord) => {
     setCancelOpen(false);
     setEnrollment(updated);
+    if (isSampleData) {
+      setActionMessage(
+        `Cancelled enrollment for ${updated.learner_name} in "${updated.course_title}" (Demo Mode).`
+      );
+    }
     reload();
   };
 
@@ -76,7 +87,6 @@ export function EnrollmentDetailsPage() {
 
             {loadState === "ready" &&
               enrollment &&
-              !isSampleData &&
               enrollment.status !== "cancelled" && (
                 <Button
                   type="button"
@@ -91,6 +101,15 @@ export function EnrollmentDetailsPage() {
           </>
         }
       />
+
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
+      )}
 
       {loadState === "loading" && (
         <PanelSkeleton cards={2} label="Loading enrollment details" />
@@ -114,7 +133,7 @@ export function EnrollmentDetailsPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={reload}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Retry</span>
             </Button>
           </CardContent>
@@ -134,7 +153,7 @@ export function EnrollmentDetailsPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={reload}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -147,7 +166,7 @@ export function EnrollmentDetailsPage() {
             <CardHeader className="border-b border-border/80">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <User className="size-4 text-teal" />
+                  <User className="size-4 text-[#6D28D9]" />
                   <span>Learner Profile Summary</span>
                 </CardTitle>
                 {enrollment.learner_status && (
@@ -169,7 +188,7 @@ export function EnrollmentDetailsPage() {
                   Email Address
                 </p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-foreground">
-                  <Mail className="size-3.5 text-teal" />
+                  <Mail className="size-3.5 text-[#6D28D9]" />
                   <span>{enrollment.learner_email || "—"}</span>
                 </p>
               </div>
@@ -190,7 +209,7 @@ export function EnrollmentDetailsPage() {
             <CardHeader className="border-b border-border/80">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <BookOpen className="size-4 text-teal" />
+                  <BookOpen className="size-4 text-[#6D28D9]" />
                   <span>Course Information</span>
                 </CardTitle>
                 {enrollment.course_status && (
@@ -275,7 +294,7 @@ export function EnrollmentDetailsPage() {
               <div className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-3">
                 <div className="space-y-1">
                   <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <Calendar className="size-3.5 text-teal" />
+                    <Calendar className="size-3.5 text-[#6D28D9]" />
                     <span>Enrollment Date</span>
                   </p>
                   <p className="font-medium text-foreground">
@@ -329,6 +348,7 @@ export function EnrollmentDetailsPage() {
 
       <CancelEnrollmentDialog
         enrollment={cancelOpen ? enrollment : null}
+        isDemoMode={isSampleData}
         onClose={() => setCancelOpen(false)}
         onCancelled={handleCancelled}
       />

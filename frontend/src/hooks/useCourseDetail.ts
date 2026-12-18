@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+} from "@/data/demoPlatformStore";
 import { getSampleCourseById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { fetchCourseById, type CourseRecord } from "@/lib/courses-api";
@@ -26,6 +30,7 @@ export function useCourseDetail(courseId: string) {
   const applyFailure = useCallback(
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("courses", "demo");
         const sample = getSampleCourseById(courseId);
         if (sample) {
           applySuccess(sample, true);
@@ -55,9 +60,25 @@ export function useCourseDetail(courseId: string) {
     const controller = new AbortController();
     let cancelled = false;
 
+    if (isResourceDemoMode("courses")) {
+      const sample = getSampleCourseById(courseId);
+      if (sample) {
+        void Promise.resolve(sample).then((rec) => {
+          if (!cancelled && !controller.signal.aborted) {
+            applySuccess(rec, true);
+          }
+        });
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
+    }
+
     fetchCourseById(courseId, controller.signal)
       .then((data) => {
         if (!cancelled && !controller.signal.aborted) {
+          markResourceBackendMode("courses", "live");
           applySuccess(data);
         }
       })

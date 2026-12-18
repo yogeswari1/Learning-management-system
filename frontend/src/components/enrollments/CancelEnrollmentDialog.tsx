@@ -11,6 +11,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/useAuth";
+import {
+  cancelDemoEnrollment,
+  isResourceDemoMode,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   ENROLLMENTS_ENDPOINT,
@@ -20,15 +25,18 @@ import {
 
 interface CancelEnrollmentDialogProps {
   enrollment: EnrollmentRecord | null;
+  isDemoMode?: boolean;
   onClose: () => void;
   onCancelled: (updated: EnrollmentRecord) => void;
 }
 
 export function CancelEnrollmentDialog({
   enrollment,
+  isDemoMode = false,
   onClose,
   onCancelled,
 }: CancelEnrollmentDialogProps) {
+  const { user } = useAuth();
   const [reason, setReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -56,6 +64,15 @@ export function CancelEnrollmentDialog({
     setErrorMessage(null);
     setIsCancelling(true);
     try {
+      if (isDemoMode || isResourceDemoMode("enrollments")) {
+        const updated = cancelDemoEnrollment(enrollment.id, reason, user?.email);
+        if (!updated) {
+          throw new Error("Enrollment record was not found in Demo Mode.");
+        }
+        setReason("");
+        onCancelled(updated);
+        return;
+      }
       const updated = await cancelEnrollment(enrollment.id, {
         cancellation_reason: reason,
       });

@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { AlertTriangle, BarChart3, TrendingUp } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  PieChart,
+  TrendingUp,
+} from "lucide-react";
 
+import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -9,8 +16,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import type {
+  DashboardCoursePerformanceItem,
+  DashboardLearnerActivityPoint,
+} from "@/data/sampleData/sampleDataService";
 import {
   DASHBOARD_TRENDS_ENDPOINT,
   type AnalyticsRange,
@@ -24,18 +34,15 @@ export type SectionLoadState = "loading" | "ready" | "unavailable";
 
 interface AnalyticsTrendChartsProps {
   range: AnalyticsRange;
+  rangeLabel: string;
   loadState: SectionLoadState;
   trends: DashboardTrendsResponse | null;
+  coursePerformance?: DashboardCoursePerformanceItem[];
+  learnerActivity?: DashboardLearnerActivityPoint[];
   statusCode: number | null;
   errorMessage: string | null;
   isSampleData?: boolean;
 }
-
-const RANGE_LABELS: Record<AnalyticsRange, string> = {
-  "7d": "Last 7 days",
-  "30d": "Last 30 days",
-  "90d": "Last 90 days",
-};
 
 function ChartSkeleton({ label }: { label: string }) {
   return (
@@ -138,7 +145,7 @@ function RevenueBarChart({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs">
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Period Total</span>
-          <span className="font-semibold tabular-nums text-foreground">
+          <span className="font-semibold text-foreground tabular-nums">
             {formatRevenue(totalRevenue, currency) ?? "—"}
           </span>
         </div>
@@ -168,7 +175,7 @@ function RevenueBarChart({
           viewBox={`0 0 ${width} ${height}`}
           className="h-56 w-full"
           role="img"
-          aria-label="Monthly Revenue bar chart"
+          aria-label="Revenue Overview bar chart"
           onMouseLeave={() => setHoveredIndex(null)}
         >
           {[0, 0.5, 1].map((ratio) => {
@@ -198,10 +205,11 @@ function RevenueBarChart({
           })}
 
           {data.map((point, index) => {
-            const barHeight = Math.max(4, (point.revenue / maxVal) * plotH);
+            const barHeight =
+              point.revenue <= 0 ? 0 : Math.max(4, (point.revenue / maxVal) * plotH);
             const x = padLeft + index * step + (step - barW) / 2;
             const y = padTop + plotH - barHeight;
-            const formatted = formatRevenue(point.revenue, currency) ?? "";
+            const formatted = formatRevenue(point.revenue, currency) ?? "$0";
             const isHovered = hoveredIndex === index;
             const fill = isHovered
               ? "var(--chart-2)"
@@ -222,17 +230,19 @@ function RevenueBarChart({
                   height={plotH}
                   fill="transparent"
                 />
-                <rect
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={barHeight}
-                  rx={4}
-                  fill={fill}
-                  style={{ transition: "fill 140ms ease" }}
-                >
-                  <title>{`${point.label}: ${formatted}`}</title>
-                </rect>
+                {barHeight > 0 && (
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={barHeight}
+                    rx={4}
+                    fill={fill}
+                    style={{ transition: "fill 140ms ease" }}
+                  >
+                    <title>{`${point.label}: ${formatted}`}</title>
+                  </rect>
+                )}
                 <text
                   x={x + barW / 2}
                   y={height - 10}
@@ -291,7 +301,7 @@ function EnrollmentLineChart({ data }: { data: EnrollmentTrendPoint[] }) {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs">
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Period Total</span>
-          <span className="font-semibold tabular-nums text-foreground">
+          <span className="font-semibold text-foreground tabular-nums">
             {formatCount(totalEnrollments) ?? "—"} enrollments
           </span>
         </div>
@@ -408,10 +418,150 @@ function EnrollmentLineChart({ data }: { data: EnrollmentTrendPoint[] }) {
   );
 }
 
+function LearnerActivityBarChart({
+  data,
+}: {
+  data: DashboardLearnerActivityPoint[];
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const width = 500;
+  const height = 225;
+  const padLeft = 38;
+  const padRight = 14;
+  const padTop = 22;
+  const padBottom = 34;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const maxHours = Math.max(...data.map((d) => d.hours), 1);
+  const totalHours = data.reduce((s, d) => s + d.hours, 0);
+  const totalSessions = data.reduce((s, d) => s + d.sessions, 0);
+  const step = plotW / data.length;
+  const barW = Math.max(14, Math.min(36, step * 0.54));
+  const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs">
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground">Recorded Activity</span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {totalHours.toFixed(1)}h · {totalSessions}{" "}
+            {totalSessions === 1 ? "session" : "sessions"}
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="size-2.5 rounded-xs bg-[#6D28D9]" />
+          Study Hours
+        </span>
+      </div>
+
+      <div className="relative">
+        {activePoint && (
+          <div className="pointer-events-none absolute top-1 right-2 z-10 rounded-md bg-[#171717] px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
+            {activePoint.label}:{" "}
+            <span className="font-semibold text-[#DDD6FE] tabular-nums">
+              {activePoint.hours.toFixed(1)}h ({activePoint.sessions}{" "}
+              {activePoint.sessions === 1 ? "session" : "sessions"})
+            </span>
+          </div>
+        )}
+
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-56 w-full"
+          role="img"
+          aria-label="Learner Activity bar chart"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          {[0, 0.5, 1].map((ratio) => {
+            const y = padTop + plotH * (1 - ratio);
+            return (
+              <g key={ratio}>
+                <line
+                  x1={padLeft}
+                  y1={y}
+                  x2={width - padRight}
+                  y2={y}
+                  stroke="var(--border)"
+                  strokeDasharray={ratio === 0 ? undefined : "3 3"}
+                />
+                <text
+                  x={padLeft - 8}
+                  y={y + 3}
+                  textAnchor="end"
+                  fill="var(--muted-foreground)"
+                  fontSize="10"
+                >
+                  {(maxHours * ratio).toFixed(1)}h
+                </text>
+              </g>
+            );
+          })}
+
+          {data.map((point, index) => {
+            const barH =
+              point.hours <= 0 ? 0 : Math.max(4, (point.hours / maxHours) * plotH);
+            const x = padLeft + index * step + (step - barW) / 2;
+            const y = padTop + plotH - barH;
+            const isHovered = hoveredIdx === index;
+            return (
+              <g
+                key={point.dateKey}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(index)}
+              >
+                <rect
+                  x={padLeft + index * step}
+                  y={padTop}
+                  width={step}
+                  height={plotH}
+                  fill="transparent"
+                />
+                {barH > 0 && (
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={barH}
+                    rx={5}
+                    fill={
+                      isHovered
+                        ? "#5B21B6"
+                        : index === data.length - 1
+                          ? "#6D28D9"
+                          : "#C4B5FD"
+                    }
+                  >
+                    <title>{`${point.label}: ${point.hours.toFixed(1)}h`}</title>
+                  </rect>
+                )}
+                <text
+                  x={x + barW / 2}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fill={isHovered ? "var(--foreground)" : "var(--muted-foreground)"}
+                  fontWeight={isHovered ? "600" : "400"}
+                  fontSize="11"
+                >
+                  {point.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export function AnalyticsTrendCharts({
   range,
+  rangeLabel,
   loadState,
   trends,
+  coursePerformance = [],
+  learnerActivity = [],
   statusCode,
   errorMessage,
   isSampleData = false,
@@ -421,103 +571,195 @@ export function AnalyticsTrendCharts({
   const currency = trends?.currency ?? "USD";
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {/* Monthly Revenue Chart Card */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="size-4 text-teal" />
-              Monthly Revenue
-            </CardTitle>
-            <CardDescription>{RANGE_LABELS[range]}</CardDescription>
-          </div>
-          {loadState === "ready" ? (
-            isSampleData ? (
-              <SampleDataBadge />
-            ) : (
-              <Badge variant="teal">Live</Badge>
-            )
-          ) : loadState === "loading" ? (
-            <Badge variant="secondary">Loading</Badge>
-          ) : (
-            <Badge variant="outline">Unavailable</Badge>
-          )}
-        </CardHeader>
-
-        <CardContent className="border-t border-border pt-4">
-          {loadState === "loading" && (
-            <ChartSkeleton label="Loading monthly revenue chart" />
-          )}
-
-          {loadState === "unavailable" && (
-            <UnavailableChartBody
-              range={range}
-              statusCode={statusCode}
-              errorMessage={errorMessage}
-            />
-          )}
-
-          {loadState === "ready" && revenueData.length === 0 && (
-            <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
-              No revenue data recorded for {RANGE_LABELS[range].toLowerCase()}.
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* 1. Revenue Overview Chart Card */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <BarChart3 className="size-4 text-[#6D28D9]" />
+                Revenue Overview
+              </CardTitle>
+              <CardDescription>{rangeLabel}</CardDescription>
             </div>
-          )}
-
-          {loadState === "ready" && revenueData.length > 0 && (
-            <RevenueBarChart data={revenueData} currency={currency} />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Enrollment Trends Chart Card */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="size-4 text-teal" />
-              Enrollment Trends
-            </CardTitle>
-            <CardDescription>{RANGE_LABELS[range]}</CardDescription>
-          </div>
-          {loadState === "ready" ? (
-            isSampleData ? (
-              <SampleDataBadge />
+            {loadState === "ready" ? (
+              !isSampleData && <Badge variant="brand">Live</Badge>
+            ) : loadState === "loading" ? (
+              <Badge variant="secondary">Loading</Badge>
             ) : (
-              <Badge variant="teal">Live</Badge>
-            )
-          ) : loadState === "loading" ? (
-            <Badge variant="secondary">Loading</Badge>
-          ) : (
-            <Badge variant="outline">Unavailable</Badge>
-          )}
-        </CardHeader>
+              <Badge variant="outline">Unavailable</Badge>
+            )}
+          </CardHeader>
 
-        <CardContent className="border-t border-border pt-4">
-          {loadState === "loading" && (
-            <ChartSkeleton label="Loading enrollment trends chart" />
-          )}
+          <CardContent className="border-t border-border pt-4">
+            {loadState === "loading" && (
+              <ChartSkeleton label="Loading revenue overview chart" />
+            )}
 
-          {loadState === "unavailable" && (
-            <UnavailableChartBody
-              range={range}
-              statusCode={statusCode}
-              errorMessage={errorMessage}
-            />
-          )}
+            {loadState === "unavailable" && (
+              <UnavailableChartBody
+                range={range}
+                statusCode={statusCode}
+                errorMessage={errorMessage}
+              />
+            )}
 
-          {loadState === "ready" && enrollmentData.length === 0 && (
-            <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
-              No enrollment trends recorded for{" "}
-              {RANGE_LABELS[range].toLowerCase()}.
+            {loadState === "ready" && revenueData.length === 0 && (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                No paid revenue recorded for {rangeLabel.toLowerCase()}.
+              </div>
+            )}
+
+            {loadState === "ready" && revenueData.length > 0 && (
+              <RevenueBarChart data={revenueData} currency={currency} />
+            )}
+          </CardContent>
+        </Card>
+
+        {/* 2. Enrollment Trends Chart Card */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <TrendingUp className="size-4 text-[#6D28D9]" />
+                Enrollment Trends
+              </CardTitle>
+              <CardDescription>{rangeLabel}</CardDescription>
             </div>
-          )}
+            {loadState === "ready" ? (
+              !isSampleData && <Badge variant="brand">Live</Badge>
+            ) : loadState === "loading" ? (
+              <Badge variant="secondary">Loading</Badge>
+            ) : (
+              <Badge variant="outline">Unavailable</Badge>
+            )}
+          </CardHeader>
 
-          {loadState === "ready" && enrollmentData.length > 0 && (
-            <EnrollmentLineChart data={enrollmentData} />
-          )}
-        </CardContent>
-      </Card>
+          <CardContent className="border-t border-border pt-4">
+            {loadState === "loading" && (
+              <ChartSkeleton label="Loading enrollment trends chart" />
+            )}
+
+            {loadState === "unavailable" && (
+              <UnavailableChartBody
+                range={range}
+                statusCode={statusCode}
+                errorMessage={errorMessage}
+              />
+            )}
+
+            {loadState === "ready" && enrollmentData.length === 0 && (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                No enrollment trends recorded for {rangeLabel.toLowerCase()}.
+              </div>
+            )}
+
+            {loadState === "ready" && enrollmentData.length > 0 && (
+              <EnrollmentLineChart data={enrollmentData} />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 3 & 4: Course Performance & Learner Activity */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <PieChart className="size-4 text-[#6D28D9]" />
+                Course Performance
+              </CardTitle>
+              <CardDescription>
+                Average learner progress and completed tracks per course
+              </CardDescription>
+            </div>
+            {loadState === "loading" && (
+              <Badge variant="secondary">Loading</Badge>
+            )}
+          </CardHeader>
+
+          <CardContent className="border-t border-border pt-4">
+            {loadState === "loading" ? (
+              <ChartSkeleton label="Loading course performance chart" />
+            ) : isSampleData && coursePerformance.length > 0 ? (
+              <div
+                className="space-y-3"
+                role="img"
+                aria-label="Course Performance chart"
+              >
+                {coursePerformance.map((course) => (
+                  <div key={course.courseId} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-semibold text-[#171717]">
+                        {course.courseTitle}
+                      </span>
+                      <span className="shrink-0 font-bold text-[#171717] tabular-nums">
+                        {course.avgProgress}% avg · {course.enrolled} enrolled
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={course.avgProgress}
+                      showLabel={false}
+                      tone={
+                        course.avgProgress >= 75
+                          ? "success"
+                          : course.avgProgress >= 50
+                            ? "brand"
+                            : "warning"
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : isSampleData ? (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                No active course enrollments recorded yet.
+              </div>
+            ) : (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                Course-level completion telemetry will appear once the backend
+                course analytics endpoint is connected.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Activity className="size-4 text-[#6D28D9]" />
+                Learner Activity
+              </CardTitle>
+              <CardDescription>
+                Recorded learning hours &amp; sessions ({rangeLabel})
+              </CardDescription>
+            </div>
+            {loadState === "loading" && (
+              <Badge variant="secondary">Loading</Badge>
+            )}
+          </CardHeader>
+
+          <CardContent className="border-t border-border pt-4">
+            {loadState === "loading" ? (
+              <ChartSkeleton label="Loading learner activity chart" />
+            ) : isSampleData && learnerActivity.length > 0 ? (
+              <LearnerActivityBarChart data={learnerActivity} />
+            ) : isSampleData ? (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                No learning sessions recorded for {rangeLabel.toLowerCase()}.
+              </div>
+            ) : (
+              <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-border bg-background/60 px-4 text-center text-xs text-muted-foreground">
+                Learner session telemetry will appear once the backend
+                activity stream endpoint is connected.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

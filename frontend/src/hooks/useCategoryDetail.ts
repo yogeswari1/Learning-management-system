@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+} from "@/data/demoPlatformStore";
 import { getSampleCategoryById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { fetchCategoryById, type CategoryRecord } from "@/lib/categories-api";
@@ -30,6 +34,7 @@ export function useCategoryDetail(categoryId: string) {
   const applyFailure = useCallback(
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("categories", "demo");
         const sample = getSampleCategoryById(categoryId);
         if (sample) {
           applySuccess(sample, true);
@@ -59,9 +64,25 @@ export function useCategoryDetail(categoryId: string) {
     const controller = new AbortController();
     let cancelled = false;
 
+    if (isResourceDemoMode("categories")) {
+      const sample = getSampleCategoryById(categoryId);
+      if (sample) {
+        void Promise.resolve(sample).then((rec) => {
+          if (!cancelled && !controller.signal.aborted) {
+            applySuccess(rec, true);
+          }
+        });
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
+    }
+
     fetchCategoryById(categoryId, controller.signal)
       .then((data) => {
         if (!cancelled && !controller.signal.aborted) {
+          markResourceBackendMode("categories", "live");
           applySuccess(data);
         }
       })

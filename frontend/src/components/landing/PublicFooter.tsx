@@ -4,17 +4,17 @@ import { BrandLogo } from "@/components/BrandLogo";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
-/** Shared HRX LMS public footer with brand summary, categories, support, and legal links. */
+/** Shared HRX LMS dark editorial footer preserving brand summary, categories, support, and legal links. */
 export function PublicFooter() {
   return (
-    <footer className="border-t border-[#E2E8F0] bg-white">
+    <footer className="border-t border-white/10 bg-[#171717] text-white">
       <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-12">
           <div className="space-y-3 md:col-span-4">
             <Link to="/welcome" className="inline-flex">
-              <BrandLogo subtitle="Learning Marketplace" />
+              <BrandLogo tone="dark" subtitle="Learning Marketplace" />
             </Link>
-            <p className="max-w-sm text-sm leading-relaxed text-[#64748B]">
+            <p className="max-w-sm text-sm leading-relaxed text-slate-300">
               HRX LMS connects structured skill tracks, hands-on assessments,
               and verifiable certifications across an enterprise-ready Super
               Admin and Learner dual-portal platform.
@@ -23,27 +23,39 @@ export function PublicFooter() {
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 md:col-span-8">
             <div className="space-y-3">
-              <h3 className="text-xs font-bold tracking-wider text-[#171717] uppercase">
+              <h3 className="font-editorial text-sm font-semibold text-white">
                 Explore Courses
               </h3>
-              <ul className="space-y-2 text-sm text-[#64748B]">
+              <ul className="space-y-2.5 text-sm text-slate-400">
                 <li>
-                  <Link to="/explore" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/explore"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     All Courses
                   </Link>
                 </li>
                 <li>
-                  <a href="/welcome#trending" className="hover:text-[#6D28D9]">
+                  <a
+                    href="/welcome#trending"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Trending Courses
                   </a>
                 </li>
                 <li>
-                  <a href="/welcome#top-rated" className="hover:text-[#6D28D9]">
+                  <a
+                    href="/welcome#top-rated"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Top-Rated Courses
                   </a>
                 </li>
                 <li>
-                  <a href="/welcome#newly-added" className="hover:text-[#6D28D9]">
+                  <a
+                    href="/welcome#newly-added"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Newly Added
                   </a>
                 </li>
@@ -51,14 +63,14 @@ export function PublicFooter() {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-bold tracking-wider text-[#171717] uppercase">
+              <h3 className="font-editorial text-sm font-semibold text-white">
                 Course Categories
               </h3>
-              <ul className="space-y-2 text-sm text-[#64748B]">
+              <ul className="space-y-2.5 text-sm text-slate-400">
                 <li>
                   <Link
                     to="/explore?category=Python%20Programming"
-                    className="hover:text-[#6D28D9]"
+                    className="transition-colors hover:text-[#C4B5FD]"
                   >
                     Python Programming
                   </Link>
@@ -66,7 +78,7 @@ export function PublicFooter() {
                 <li>
                   <Link
                     to="/explore?category=Full%20Stack%20Web%20Development"
-                    className="hover:text-[#6D28D9]"
+                    className="transition-colors hover:text-[#C4B5FD]"
                   >
                     Full Stack Web Development
                   </Link>
@@ -74,7 +86,7 @@ export function PublicFooter() {
                 <li>
                   <Link
                     to="/explore?category=Cloud%20Computing"
-                    className="hover:text-[#6D28D9]"
+                    className="transition-colors hover:text-[#C4B5FD]"
                   >
                     Cloud Computing
                   </Link>
@@ -82,7 +94,7 @@ export function PublicFooter() {
                 <li>
                   <Link
                     to="/explore?category=Artificial%20Intelligence"
-                    className="hover:text-[#6D28D9]"
+                    className="transition-colors hover:text-[#C4B5FD]"
                   >
                     Artificial Intelligence
                   </Link>
@@ -91,27 +103,39 @@ export function PublicFooter() {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-bold tracking-wider text-[#171717] uppercase">
+              <h3 className="font-editorial text-sm font-semibold text-white">
                 About HRX
               </h3>
-              <ul className="space-y-2 text-sm text-[#64748B]">
+              <ul className="space-y-2.5 text-sm text-slate-400">
                 <li>
-                  <Link to="/about" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/about"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     About Us
                   </Link>
                 </li>
                 <li>
-                  <Link to="/contact" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/contact"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Contact Us
                   </Link>
                 </li>
                 <li>
-                  <Link to="/login" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/login"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Portal Login
                   </Link>
                 </li>
                 <li>
-                  <Link to="/learn/register" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/learn/register"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Learner Registration
                   </Link>
                 </li>
@@ -119,21 +143,27 @@ export function PublicFooter() {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-bold tracking-wider text-[#171717] uppercase">
+              <h3 className="font-editorial text-sm font-semibold text-white">
                 Legal &amp; Support
               </h3>
-              <ul className="space-y-2 text-sm text-[#64748B]">
+              <ul className="space-y-2.5 text-sm text-slate-400">
                 <li>
-                  <Link to="/privacy" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/privacy"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Privacy Policy
                   </Link>
                 </li>
                 <li>
-                  <Link to="/terms" className="hover:text-[#6D28D9]">
+                  <Link
+                    to="/terms"
+                    className="transition-colors hover:text-[#C4B5FD]"
+                  >
                     Terms and Conditions
                   </Link>
                 </li>
-                <li className="pt-1 text-xs text-[#64748B]">
+                <li className="pt-1 text-xs text-slate-400">
                   Support: Contact Organization Admin
                 </li>
               </ul>
@@ -141,7 +171,7 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[#E2E8F0] pt-6 text-xs text-[#64748B] sm:flex-row sm:items-center">
+        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
           <p>&copy; {CURRENT_YEAR} HRX LMS. All rights reserved.</p>
           <p>Built exclusively with Super Admin &amp; Learner Portals</p>
         </div>

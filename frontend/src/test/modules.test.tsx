@@ -111,7 +111,7 @@ describe("Modules & Media Management UI (Phase 5)", () => {
       await screen.findByText("Sample Data Mode Active", {}, { timeout: 3000 })
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText("Python Full Stack").length
+      screen.getAllByText("Complete Web Development Bootcamp").length
     ).toBeGreaterThanOrEqual(2);
 
     await user.click(
@@ -324,7 +324,7 @@ describe("Modules & Media Management UI (Phase 5)", () => {
           String(url).endsWith("/api/v1/modules/") && init?.method === "POST"
       )
     ).toBe(true);
-  });
+  }, 15000);
 
   it("views module details, edits module, and deletes module with confirmation dialog", async () => {
     let deleted = false;

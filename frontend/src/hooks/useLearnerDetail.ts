@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+} from "@/data/demoPlatformStore";
 import { getSampleLearnerById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import {
@@ -75,6 +79,7 @@ export function useLearnerDetail(learnerId: string) {
   const applyFailure = useCallback(
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("learners", "demo");
         const sample = getSampleLearnerById(learnerId);
         if (sample) {
           void resolveWithEnrollments(sample, undefined, true);
@@ -106,9 +111,25 @@ export function useLearnerDetail(learnerId: string) {
     const controller = new AbortController();
     let cancelled = false;
 
+    if (isResourceDemoMode("learners")) {
+      const sample = getSampleLearnerById(learnerId);
+      if (sample) {
+        void Promise.resolve(sample).then((rec) => {
+          if (!cancelled && !controller.signal.aborted) {
+            void resolveWithEnrollments(rec, controller.signal, true);
+          }
+        });
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
+    }
+
     fetchLearnerById(learnerId, controller.signal)
       .then((data) => {
         if (!cancelled && !controller.signal.aborted) {
+          markResourceBackendMode("learners", "live");
           return resolveWithEnrollments(data, controller.signal);
         }
       })
@@ -132,6 +153,14 @@ export function useLearnerDetail(learnerId: string) {
       setLoadState("error");
       setErrorMessage("Missing learner ID.");
       return;
+    }
+
+    if (isResourceDemoMode("learners")) {
+      const sample = getSampleLearnerById(learnerId);
+      if (sample) {
+        await resolveWithEnrollments(sample, undefined, true);
+        return;
+      }
     }
 
     setLoadState("loading");

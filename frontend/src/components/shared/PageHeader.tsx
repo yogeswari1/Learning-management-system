@@ -7,7 +7,7 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-/** Consistent top page title block shared across Super Admin and Learner pages. */
+/** Compact, clean page header shared across Super Admin and Learner horizontal portal views. */
 export function PageHeader({
   eyebrow,
   title,
@@ -15,21 +15,23 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div className="space-y-1">
+    <div className="flex flex-col justify-between gap-3 border-b border-[#E2E8F0] pb-4 sm:flex-row sm:items-center">
+      <div className="min-w-0 space-y-0.5">
         {eyebrow && (
-          <p className="text-[11px] font-bold tracking-[0.12em] text-[#6D28D9] uppercase">
+          <p className="text-[11px] font-semibold tracking-wider text-[#6D28D9] uppercase">
             {eyebrow}
           </p>
         )}
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#171717] sm:text-[28px]">
+        <h1 className="text-xl font-bold tracking-tight text-[#171717] sm:text-[22px]">
           {title}
         </h1>
-        <p className="text-sm text-[#64748B]">{description}</p>
+        <p className="max-w-2xl text-[13px] text-[#64748B]">{description}</p>
       </div>
 
       {actions && (
-        <div className="flex flex-wrap items-center gap-2.5">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {actions}
+        </div>
       )}
     </div>
   );

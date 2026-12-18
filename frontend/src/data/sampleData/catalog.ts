@@ -64,7 +64,7 @@ export const SAMPLE_CATEGORIES: CategoryRecord[] = [
 export const SAMPLE_COURSES: CourseRecord[] = [
   {
     id: "sample-crs-python-fullstack",
-    title: "Python Full Stack",
+    title: "Complete Web Development Bootcamp",
     description:
       "End-to-end enterprise engineering with Python 3.12, Django REST services, React TypeScript UIs, automated testing, and containerized deployments.",
     category: "Programming",
@@ -78,7 +78,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
   },
   {
     id: "sample-crs-java",
-    title: "Java Programming",
+    title: "Java Programming and Advanced Concepts",
     description:
       "Production Java 21 fundamentals, concurrency patterns, clean domain design, and Spring Boot microservices for enterprise workloads.",
     category: "Programming",
@@ -92,7 +92,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
   },
   {
     id: "sample-crs-react",
-    title: "React Development",
+    title: "Modern JavaScript & React Architecture",
     description:
       "Component architecture, TypeScript strictness, accessible design systems, client-side routing, and Vitest verification for SaaS portals.",
     category: "Web Development",
@@ -106,7 +106,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
   },
   {
     id: "sample-crs-django",
-    title: "Django Backend",
+    title: "Backend Web Development with Django",
     description:
       "Scalable Django 5 and DRF API engineering, custom user models, SimpleJWT token rotation, PostgreSQL migrations, and permission boundaries.",
     category: "Web Development",
@@ -134,7 +134,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
   },
   {
     id: "sample-crs-devops",
-    title: "DevOps Engineering",
+    title: "DevOps Engineering Fundamentals",
     description:
       "Automated CI/CD pipelines, Docker multi-stage builds, Terraform infrastructure modules, blue-green releases, and incident telemetry.",
     category: "DevOps",
@@ -152,7 +152,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-py-1",
     course_id: "sample-crs-python-fullstack",
-    course_title: "Python Full Stack",
+    course_title: "Complete Web Development Bootcamp",
     title: "Python Core & Service Architecture",
     description:
       "Typed Python 3.12 foundations, virtual environments, dependency governance, and structured service boundaries.",
@@ -182,7 +182,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-py-2",
     course_id: "sample-crs-python-fullstack",
-    course_title: "Python Full Stack",
+    course_title: "Complete Web Development Bootcamp",
     title: "REST API Integration & React State",
     description:
       "Connecting Django REST endpoints with strongly typed frontend clients, token refresh flows, and Vitest test suites.",
@@ -204,7 +204,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-java-1",
     course_id: "sample-crs-java",
-    course_title: "Java Programming",
+    course_title: "Java Programming and Advanced Concepts",
     title: "JVM Memory Model & Virtual Threads",
     description:
       "High-throughput concurrency with Java 21 virtual threads, structured concurrency, and GC diagnostics.",
@@ -226,7 +226,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-java-2",
     course_id: "sample-crs-java",
-    course_title: "Java Programming",
+    course_title: "Java Programming and Advanced Concepts",
     title: "Spring Boot Production Patterns",
     description:
       "Transactional boundaries, repository tuning, and Spring Security integration.",
@@ -248,7 +248,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-react-1",
     course_id: "sample-crs-react",
-    course_title: "React Development",
+    course_title: "Modern JavaScript & React Architecture",
     title: "Design Systems with Tailwind & shadcn/ui",
     description:
       "Building reusable accessible UI primitives, semantic color tokens, and responsive layouts.",
@@ -270,7 +270,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-react-2",
     course_id: "sample-crs-react",
-    course_title: "React Development",
+    course_title: "Modern JavaScript & React Architecture",
     title: "Routing, Hooks & Testing Strategy",
     description:
       "Protected route composition, custom hooks for async resources, and Testing Library coverage.",
@@ -292,7 +292,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-django-1",
     course_id: "sample-crs-django",
-    course_title: "Django Backend",
+    course_title: "Backend Web Development with Django",
     title: "Custom User Models & JWT Security",
     description:
       "Implementing email-based authentication, Super Admin permission guards, and refresh token blacklisting.",
@@ -314,7 +314,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-django-2",
     course_id: "sample-crs-django",
-    course_title: "Django Backend",
+    course_title: "Backend Web Development with Django",
     title: "PostgreSQL Migrations & Query Tuning",
     description:
       "Designing indexed schemas, avoiding N+1 queries with select_related/prefetch_related, and safe rollouts.",
@@ -358,7 +358,7 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
   {
     id: "sample-mod-devops-1",
     course_id: "sample-crs-devops",
-    course_title: "DevOps Engineering",
+    course_title: "DevOps Engineering Fundamentals",
     title: "CI/CD Pipelines & Terraform Modules",
     description:
       "Declarative infrastructure provisioning, artifact signing, and automated smoke gates.",

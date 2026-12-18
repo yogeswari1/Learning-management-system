@@ -1,5 +1,4 @@
 import type {
-  AnalyticsRange,
   DashboardOverviewMetrics,
   DashboardTrendsResponse,
   RecentEnrollmentRecord,
@@ -24,7 +23,7 @@ export const SAMPLE_DASHBOARD_OVERVIEW: DashboardOverviewMetrics = {
 };
 
 export const SAMPLE_DASHBOARD_TRENDS: Record<
-  AnalyticsRange,
+  "7d" | "30d" | "90d",
   DashboardTrendsResponse
 > = {
   "7d": {
@@ -98,7 +97,7 @@ export const SAMPLE_RECENT_ENROLLMENTS: RecentEnrollmentRecord[] = [
     id: "sample-enr-2",
     learner_name: "Ananya Sharma",
     learner_email: "ananya.sharma@northstar-tech.example",
-    course_title: "Django Backend",
+    course_title: "Backend Web Development with Django",
     status: "active",
     enrolled_at: "2026-11-28T09:30:00Z",
   },
@@ -106,7 +105,7 @@ export const SAMPLE_RECENT_ENROLLMENTS: RecentEnrollmentRecord[] = [
     id: "sample-enr-10",
     learner_name: "Nadia Al-Mansoor",
     learner_email: "nadia.mansoor@solaris-energy.example",
-    course_title: "Python Full Stack",
+    course_title: "Complete Web Development Bootcamp",
     status: "active",
     enrolled_at: "2026-11-14T11:20:00Z",
   },
@@ -114,7 +113,7 @@ export const SAMPLE_RECENT_ENROLLMENTS: RecentEnrollmentRecord[] = [
     id: "sample-enr-6",
     learner_name: "Marcus Chen",
     learner_email: "marcus.chen@northstar-tech.example",
-    course_title: "DevOps Engineering",
+    course_title: "DevOps Engineering Fundamentals",
     status: "completed",
     enrolled_at: "2026-10-25T10:15:00Z",
   },
@@ -125,7 +124,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     id: "sample-ord-1",
     order_number: "ORD-2026-1048",
     learner_name: "Ananya Sharma",
-    course_title: "Django Backend",
+    course_title: "Backend Web Development with Django",
     amount: 429,
     currency: "USD",
     status: "paid",
@@ -155,7 +154,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     id: "sample-ord-4",
     order_number: "ORD-2026-1045",
     learner_name: "Priya Krishnan",
-    course_title: "Django Backend",
+    course_title: "Backend Web Development with Django",
     amount: 429,
     currency: "USD",
     status: "paid",
@@ -165,7 +164,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     id: "sample-ord-5",
     order_number: "ORD-2026-1044",
     learner_name: "Nadia Al-Mansoor",
-    course_title: "Python Full Stack",
+    course_title: "Complete Web Development Bootcamp",
     amount: 499,
     currency: "USD",
     status: "paid",
@@ -195,28 +194,28 @@ export interface SampleCoursePerformanceRow {
 
 export const SAMPLE_COURSE_PERFORMANCE: SampleCoursePerformanceRow[] = [
   {
-    courseTitle: "Python Full Stack",
+    courseTitle: "Complete Web Development Bootcamp",
     enrolled: 2,
     completed: 1,
     completionRate: 50,
     revenue: 998,
   },
   {
-    courseTitle: "Django Backend",
+    courseTitle: "Backend Web Development with Django",
     enrolled: 2,
     completed: 0,
     completionRate: 81,
     revenue: 858,
   },
   {
-    courseTitle: "React Development",
+    courseTitle: "Modern JavaScript & React Architecture",
     enrolled: 2,
     completed: 1,
     completionRate: 77,
     revenue: 798,
   },
   {
-    courseTitle: "Java Programming",
+    courseTitle: "Java Programming and Advanced Concepts",
     enrolled: 2,
     completed: 1,
     completionRate: 61,
@@ -230,7 +229,7 @@ export const SAMPLE_COURSE_PERFORMANCE: SampleCoursePerformanceRow[] = [
     revenue: 549,
   },
   {
-    courseTitle: "DevOps Engineering",
+    courseTitle: "DevOps Engineering Fundamentals",
     enrolled: 2,
     completed: 1,
     completionRate: 58,
@@ -381,10 +380,10 @@ export const SAMPLE_REPORT_ROWS: Record<
   enrollments: [
     {
       id: "rep-enr-1",
-      courseTitle: "Python Full Stack",
+      courseTitle: "Complete Web Development Bootcamp",
       cells: [
         "Ananya Sharma",
-        "Python Full Stack",
+        "Complete Web Development Bootcamp",
         "Programming",
         "100%",
         "Completed",
@@ -393,10 +392,10 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-enr-2",
-      courseTitle: "Django Backend",
+      courseTitle: "Backend Web Development with Django",
       cells: [
         "Priya Krishnan",
-        "Django Backend",
+        "Backend Web Development with Django",
         "Web Development",
         "84%",
         "Active",
@@ -417,10 +416,10 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-enr-4",
-      courseTitle: "React Development",
+      courseTitle: "Modern JavaScript & React Architecture",
       cells: [
         "Sofia Alvarez",
-        "React Development",
+        "Modern JavaScript & React Architecture",
         "Web Development",
         "100%",
         "Completed",
@@ -443,10 +442,10 @@ export const SAMPLE_REPORT_ROWS: Record<
   revenue: [
     {
       id: "rep-rev-1",
-      courseTitle: "Python Full Stack",
+      courseTitle: "Complete Web Development Bootcamp",
       cells: [
         "ORD-2026-1037",
-        "Python Full Stack",
+        "Complete Web Development Bootcamp",
         "2",
         "$998",
         "$0",
@@ -455,10 +454,10 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-rev-2",
-      courseTitle: "Django Backend",
+      courseTitle: "Backend Web Development with Django",
       cells: [
         "ORD-2026-1048",
-        "Django Backend",
+        "Backend Web Development with Django",
         "2",
         "$858",
         "$0",
@@ -467,10 +466,10 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-rev-3",
-      courseTitle: "React Development",
+      courseTitle: "Modern JavaScript & React Architecture",
       cells: [
         "ORD-2026-1043",
-        "React Development",
+        "Modern JavaScript & React Architecture",
         "2",
         "$798",
         "$0",
@@ -479,10 +478,10 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-rev-4",
-      courseTitle: "DevOps Engineering",
+      courseTitle: "DevOps Engineering Fundamentals",
       cells: [
         "ORD-2026-1042",
-        "DevOps Engineering",
+        "DevOps Engineering Fundamentals",
         "2",
         "$998",
         "$499",
@@ -493,7 +492,7 @@ export const SAMPLE_REPORT_ROWS: Record<
   learners: [
     {
       id: "rep-lrn-1",
-      courseTitle: "Python Full Stack",
+      courseTitle: "Complete Web Development Bootcamp",
       cells: [
         "Ananya Sharma",
         "Northstar Systems",
@@ -505,7 +504,7 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-lrn-2",
-      courseTitle: "Java Programming",
+      courseTitle: "Java Programming and Advanced Concepts",
       cells: [
         "Daniel Brooks",
         "Meridian Financial",
@@ -517,7 +516,7 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-lrn-3",
-      courseTitle: "DevOps Engineering",
+      courseTitle: "DevOps Engineering Fundamentals",
       cells: [
         "Marcus Chen",
         "Northstar Systems",
@@ -529,7 +528,7 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-lrn-4",
-      courseTitle: "React Development",
+      courseTitle: "Modern JavaScript & React Architecture",
       cells: [
         "Sofia Alvarez",
         "Veridian Health",
@@ -543,12 +542,12 @@ export const SAMPLE_REPORT_ROWS: Record<
   audit: [
     {
       id: "rep-aud-1",
-      courseTitle: "Django Backend",
+      courseTitle: "Backend Web Development with Django",
       cells: [
         "Dec 15, 2026",
         "Super Admin",
         "course.published",
-        "Django Backend",
+        "Backend Web Development with Django",
         "127.0.0.1",
         "Allowed",
       ],
@@ -567,7 +566,7 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
     {
       id: "rep-aud-3",
-      courseTitle: "DevOps Engineering",
+      courseTitle: "DevOps Engineering Fundamentals",
       cells: [
         "Dec 01, 2026",
         "Super Admin",

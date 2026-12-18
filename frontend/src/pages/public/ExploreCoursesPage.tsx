@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Info, Search, X } from "lucide-react";
+import { BookOpen, Search, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import {
@@ -13,39 +13,79 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
-  DEMO_PUBLIC_COURSES,
-  PUBLIC_MARKETPLACE_CATEGORIES,
-} from "@/data/demoPublicCourses";
-import {
-  COURSES_ENDPOINT,
-  fetchPublicCourses,
-  type CourseRecord,
-} from "@/lib/courses-api";
+  doesCourseMatchDomainSelection,
+  findDomainBySlug,
+  findSubcategoryBySlug,
+  findTopicBySlug,
+} from "@/data/domainCategories";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import { PUBLIC_MARKETPLACE_CATEGORIES } from "@/data/demoPublicCourses";
+import { fetchPublicCourses, type CourseRecord } from "@/lib/courses-api";
 import { formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 type LoadState = "loading" | "ready" | "unavailable";
-type CourseSortOption = "newest" | "popular" | "highest_rated";
+type CourseSortOption =
+  | "newest"
+  | "popular"
+  | "highest_rated"
+  | "price_asc"
+  | "price_desc";
+type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
 
 /** Public course catalog explorer prioritizing live PostgreSQL courses with separate demo catalog preview when unavailable. */
 export function ExploreCoursesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSearch = searchParams.get("search") ?? "";
   const initialCategory = searchParams.get("category") ?? "all";
+  const urlDomain = searchParams.get("domain") ?? "";
+  const urlSubcategory = searchParams.get("subcategory") ?? "";
+  const urlTopic = searchParams.get("topic") ?? "";
   const initialSortParam = searchParams.get("sort");
   const initialSort: CourseSortOption =
-    initialSortParam === "popular" || initialSortParam === "highest_rated"
+    initialSortParam === "popular" ||
+    initialSortParam === "highest_rated" ||
+    initialSortParam === "price_asc" ||
+    initialSortParam === "price_desc"
       ? initialSortParam
       : "newest";
 
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch.trim());
   const [categoryFilter, setCategoryFilter] = useState(initialCategory);
+  const [levelFilter, setLevelFilter] = useState("all");
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [sortBy, setSortBy] = useState<CourseSortOption>(initialSort);
+
+  // Synchronize search & category state cleanly whenever URL parameters change (e.g., via header search/DomainCategoryBar)
+  const [prevSearchParam, setPrevSearchParam] = useState(initialSearch);
+  const [prevCatParam, setPrevCatParam] = useState(initialCategory);
+  if (initialSearch !== prevSearchParam) {
+    setPrevSearchParam(initialSearch);
+    setSearchInput(initialSearch);
+    setDebouncedSearch(initialSearch.trim());
+  }
+  if (initialCategory !== prevCatParam) {
+    setPrevCatParam(initialCategory);
+    setCategoryFilter(initialCategory);
+  }
+
+  const activeDomainObj = useMemo(
+    () => findDomainBySlug(urlDomain),
+    [urlDomain]
+  );
+  const activeSubObj = useMemo(
+    () => findSubcategoryBySlug(activeDomainObj, urlSubcategory),
+    [activeDomainObj, urlSubcategory]
+  );
+  const activeTopicObj = useMemo(
+    () => findTopicBySlug(activeSubObj, urlTopic),
+    [activeSubObj, urlTopic]
+  );
+  const hasHierarchyFilter = Boolean(urlDomain || urlSubcategory || urlTopic);
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [courses, setCourses] = useState<CourseRecord[]>([]);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -64,24 +104,26 @@ export function ExploreCoursesPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setCourses(res.results);
-          setStatusMessage(null);
           setLoadState("ready");
         }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (!controller.signal.aborted) {
           setCourses([]);
-          setStatusMessage(
-            err instanceof Error
-              ? err.message
-              : "Live course catalog endpoint is unavailable."
-          );
           setLoadState("unavailable");
         }
       });
 
     return () => controller.abort();
   }, [debouncedSearch]);
+
+  const { courses: demoStoreCourses, categories: demoStoreCategories } =
+    useDemoPlatformStore();
+
+  const publishedDemoCourses = useMemo(
+    () => demoStoreCourses.filter((c) => c.status === "published"),
+    [demoStoreCourses]
+  );
 
   const hasLiveCatalog = loadState === "ready" && courses.length > 0;
   const isDemoMode = loadState !== "loading" && !hasLiveCatalog;
@@ -91,29 +133,57 @@ export function ExploreCoursesPage() {
       hasLiveCatalog
         ? courses
         : isDemoMode
-          ? DEMO_PUBLIC_COURSES
+          ? publishedDemoCourses
           : [],
-    [courses, hasLiveCatalog, isDemoMode]
+    [courses, hasLiveCatalog, isDemoMode, publishedDemoCourses]
   );
 
   const categoryOptions = useMemo(() => {
     const set = new Set<string>(PUBLIC_MARKETPLACE_CATEGORIES);
+    demoStoreCategories
+      .filter((c) => c.status === "active")
+      .forEach((c) => set.add(c.name));
     catalogCourses.forEach((c) => {
       if (c.category && c.category !== "—") {
         set.add(c.category);
       }
     });
     return Array.from(set);
-  }, [catalogCourses]);
+  }, [catalogCourses, demoStoreCategories]);
 
   const visibleCourses = useMemo(() => {
     const needle = debouncedSearch.trim().toLowerCase();
     const filtered = catalogCourses.filter((course) => {
+      if (
+        hasHierarchyFilter &&
+        !doesCourseMatchDomainSelection(course, {
+          domain: urlDomain || undefined,
+          subcategory: urlSubcategory || undefined,
+          topic: urlTopic || undefined,
+        })
+      ) {
+        return false;
+      }
       const matchesCategory =
         categoryFilter === "all" ||
         course.category.trim().toLowerCase() ===
           categoryFilter.trim().toLowerCase();
       if (!matchesCategory) return false;
+      if (
+        levelFilter !== "all" &&
+        (course.level ?? "").toLowerCase() !== levelFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (priceFilter === "free" && course.price !== 0) return false;
+      if (priceFilter === "under_100" && course.price >= 100) return false;
+      if (
+        priceFilter === "100_to_150" &&
+        (course.price < 100 || course.price > 150)
+      ) {
+        return false;
+      }
+      if (priceFilter === "over_150" && course.price <= 150) return false;
       if (!hasLiveCatalog && needle) {
         return (
           course.title.toLowerCase().includes(needle) ||
@@ -134,6 +204,10 @@ export function ExploreCoursesPage() {
           (b.enrollments_count ?? (b.is_trending ? 1 : 0)) -
           (a.enrollments_count ?? (a.is_trending ? 1 : 0))
       );
+    } else if (sortBy === "price_asc") {
+      sorted.sort((a, b) => a.price - b.price);
+    } else if (sortBy === "price_desc") {
+      sorted.sort((a, b) => b.price - a.price);
     } else {
       sorted.sort((a, b) => {
         const aTime = Date.parse(a.created_at ?? a.updated_at ?? "") || 0;
@@ -142,7 +216,42 @@ export function ExploreCoursesPage() {
       });
     }
     return sorted;
-  }, [catalogCourses, categoryFilter, debouncedSearch, hasLiveCatalog, sortBy]);
+  }, [
+    catalogCourses,
+    hasHierarchyFilter,
+    urlDomain,
+    urlSubcategory,
+    urlTopic,
+    categoryFilter,
+    levelFilter,
+    priceFilter,
+    debouncedSearch,
+    hasLiveCatalog,
+    sortBy,
+  ]);
+
+  const handleClearHierarchy = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("domain");
+    next.delete("subcategory");
+    next.delete("topic");
+    setSearchParams(next, { replace: true });
+  };
+
+  const clearAllFilters = () => {
+    setSearchInput("");
+    setDebouncedSearch("");
+    setCategoryFilter("all");
+    setLevelFilter("all");
+    setPriceFilter("all");
+    const next = new URLSearchParams(searchParams);
+    next.delete("search");
+    next.delete("category");
+    next.delete("domain");
+    next.delete("subcategory");
+    next.delete("topic");
+    setSearchParams(next, { replace: true });
+  };
 
   const selectedCourseId = searchParams.get("course");
   const selectedCourse = selectedCourseId
@@ -188,6 +297,70 @@ export function ExploreCoursesPage() {
         </div>
       </div>
 
+      {hasHierarchyFilter && (
+        <div
+          aria-label="Active domain filter"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-4 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 text-[#171717]">
+            <span className="font-semibold text-[#6D28D9]">Domain filter:</span>
+            {activeDomainObj ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.set("domain", activeDomainObj.slug);
+                  next.delete("subcategory");
+                  next.delete("topic");
+                  setSearchParams(next, { replace: true });
+                }}
+                className="font-semibold hover:text-[#6D28D9] hover:underline"
+              >
+                {activeDomainObj.label}
+              </button>
+            ) : (
+              urlDomain && <span className="font-semibold">{urlDomain}</span>
+            )}
+            {(activeSubObj || urlSubcategory) && (
+              <>
+                <span className="text-[#64748B]">/</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!activeDomainObj || !activeSubObj) return;
+                    const next = new URLSearchParams(searchParams);
+                    next.set("domain", activeDomainObj.slug);
+                    next.set("subcategory", activeSubObj.slug);
+                    next.delete("topic");
+                    setSearchParams(next, { replace: true });
+                  }}
+                  className="font-semibold hover:text-[#6D28D9] hover:underline"
+                >
+                  {activeSubObj?.label ?? urlSubcategory}
+                </button>
+              </>
+            )}
+            {(activeTopicObj || urlTopic) && (
+              <>
+                <span className="text-[#64748B]">/</span>
+                <Badge variant="brand">
+                  {activeTopicObj?.label ?? urlTopic}
+                </Badge>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClearHierarchy}
+            className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#5B21B6]"
+          >
+            <X className="size-3.5" />
+            <span>Clear domain filter</span>
+          </button>
+        </div>
+      )}
+
       <Card className="py-0">
         <CardContent className="grid gap-3 p-4 md:grid-cols-12">
           <div className="relative md:col-span-5">
@@ -215,11 +388,24 @@ export function ExploreCoursesPage() {
             )}
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <Select
               aria-label="Filter catalog by category"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                const nextCat = e.target.value;
+                setCategoryFilter(nextCat);
+                const next = new URLSearchParams(searchParams);
+                next.delete("domain");
+                next.delete("subcategory");
+                next.delete("topic");
+                if (nextCat === "all") {
+                  next.delete("category");
+                } else {
+                  next.set("category", nextCat);
+                }
+                setSearchParams(next, { replace: true });
+              }}
             >
               <option value="all">All Categories</option>
               {categoryOptions.map((cat) => (
@@ -230,19 +416,58 @@ export function ExploreCoursesPage() {
             </Select>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select
-              aria-label="Sort catalog courses"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as CourseSortOption)}
+              aria-label="Filter catalog by level"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
             >
-              <option value="newest">Sort: Newest</option>
-              <option value="popular">Sort: Popular</option>
-              <option value="highest_rated">Sort: Highest Rated</option>
+              <option value="all">All Levels</option>
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </Select>
+          </div>
+
+          <div className="md:col-span-2">
+            <Select
+              aria-label="Filter catalog by price"
+              value={priceFilter}
+              onChange={(e) => setPriceFilter(e.target.value as PriceFilter)}
+            >
+              <option value="all">All Prices</option>
+              <option value="free">Free</option>
+              <option value="under_100">Under $100</option>
+              <option value="100_to_150">$100 – $150</option>
+              <option value="over_150">Over $150</option>
             </Select>
           </div>
         </CardContent>
       </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs text-[#64748B]">
+          <span className="font-semibold text-[#171717]">
+            {visibleCourses.length}{" "}
+            {visibleCourses.length === 1 ? "course" : "courses"}
+          </span>
+          {isDemoMode && <Badge variant="brand">Sample Demo Catalog</Badge>}
+        </div>
+
+        <div className="w-48">
+          <Select
+            aria-label="Sort catalog courses"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as CourseSortOption)}
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="popular">Sort: Popular</option>
+            <option value="highest_rated">Sort: Highest Rated</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+          </Select>
+        </div>
+      </div>
 
       <SlideOverDrawer
         open={Boolean(selectedCourse)}
@@ -271,6 +496,14 @@ export function ExploreCoursesPage() {
                 className="aspect-video w-full rounded-xl border border-[#E2E8F0] object-cover"
               />
             )}
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedCourse.level && (
+                <Badge variant="outline">{selectedCourse.level}</Badge>
+              )}
+              {selectedCourse.duration_label && (
+                <Badge variant="outline">{selectedCourse.duration_label}</Badge>
+              )}
+            </div>
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <p className="text-xs font-semibold text-[#64748B]">Description</p>
               <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#171717]">
@@ -301,20 +534,6 @@ export function ExploreCoursesPage() {
         )}
       </SlideOverDrawer>
 
-      {isDemoMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-4 py-3 text-xs text-[#5B21B6]">
-          <div className="flex items-center gap-2">
-            <Info className="size-4 shrink-0 text-[#6D28D9]" />
-            <span>
-              <strong>Sample Demo Catalog:</strong>{" "}
-              {statusMessage ??
-                `Live catalog (${COURSES_ENDPOINT}) is unavailable or empty. Showing frontend sample demo courses (never stored in PostgreSQL).`}
-            </span>
-          </div>
-          <Badge variant="brand">Demo Data Only</Badge>
-        </div>
-      )}
-
       {loadState === "loading" && (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, idx) => (
@@ -339,25 +558,29 @@ export function ExploreCoursesPage() {
               <BookOpen className="size-5" />
             </div>
             <h2 className="text-base font-bold text-[#171717]">
-              {debouncedSearch || categoryFilter !== "all"
+              {debouncedSearch ||
+              hasHierarchyFilter ||
+              categoryFilter !== "all" ||
+              levelFilter !== "all" ||
+              priceFilter !== "all"
                 ? "No courses match your filters"
                 : "No courses available yet"}
             </h2>
             <p className="max-w-md text-xs text-[#64748B]">
-              {debouncedSearch || categoryFilter !== "all"
-                ? "Try adjusting your search keywords or selected category."
+              {debouncedSearch ||
+              hasHierarchyFilter ||
+              categoryFilter !== "all" ||
+              levelFilter !== "all" ||
+              priceFilter !== "all"
+                ? "Try adjusting your search keywords, domain/category, level, or price filters."
                 : "Published courses created by a Super Admin will appear here automatically."}
             </p>
-            {(debouncedSearch || categoryFilter !== "all") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchInput("");
-                  setDebouncedSearch("");
-                  setCategoryFilter("all");
-                }}
-              >
+            {(debouncedSearch ||
+              hasHierarchyFilter ||
+              categoryFilter !== "all" ||
+              levelFilter !== "all" ||
+              priceFilter !== "all") && (
+              <Button variant="outline" size="sm" onClick={clearAllFilters}>
                 Clear Filters
               </Button>
             )}

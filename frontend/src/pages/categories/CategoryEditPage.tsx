@@ -15,7 +15,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useAuth } from "@/context/useAuth";
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+  updateDemoCategory,
+} from "@/data/demoPlatformStore";
 import { useCategoryDetail } from "@/hooks/useCategoryDetail";
+import { ApiError } from "@/lib/api";
 import {
   CATEGORIES_ENDPOINT,
   updateCategory,
@@ -26,19 +33,50 @@ import { cn } from "@/lib/utils";
 export function CategoryEditPage() {
   const { categoryId = "" } = useParams<{ categoryId: string }>();
   const navigate = useNavigate();
-  const { loadState, category, errorMessage, reload } =
+  const { user } = useAuth();
+  const { loadState, category, isSampleData, errorMessage, reload } =
     useCategoryDetail(categoryId);
 
   const handleUpdate = async (payload: CategoryMutationPayload) => {
-    await updateCategory(categoryId, payload);
-    navigate("/categories", { replace: true });
+    if (isSampleData || isResourceDemoMode("categories")) {
+      const updated = updateDemoCategory(categoryId, payload, user?.email);
+      if (!updated) {
+        throw new Error("Category record was not found in Demo Mode.");
+      }
+      navigate("/categories", {
+        replace: true,
+        state: { demoNotice: `Updated category "${updated.name}" in Demo Mode.` },
+      });
+      return;
+    }
+
+    try {
+      await updateCategory(categoryId, payload);
+      markResourceBackendMode("categories", "live");
+      navigate("/categories", { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("categories", "demo");
+        const updated = updateDemoCategory(categoryId, payload, user?.email);
+        if (updated) {
+          navigate("/categories", {
+            replace: true,
+            state: {
+              demoNotice: `Updated category "${updated.name}" in Demo Mode.`,
+            },
+          });
+          return;
+        }
+      }
+      throw err;
+    }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-[#6D28D9] uppercase">
             HRX LMS · Categories
           </p>
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
@@ -56,7 +94,7 @@ export function CategoryEditPage() {
             "w-fit"
           )}
         >
-          <ArrowLeft className="text-teal" />
+          <ArrowLeft className="text-[#6D28D9]" />
           <span>Back to Categories</span>
         </Link>
       </div>
@@ -103,7 +141,7 @@ export function CategoryEditPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Retry</span>
             </Button>
           </CardContent>

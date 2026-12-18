@@ -16,10 +16,6 @@ import { SlideOverDrawer } from "@/components/shared/SlideOverDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import type {
   SampleAssessmentRecord,
@@ -155,11 +151,6 @@ export function AssessmentsPage() {
         showInlineBadges={false}
       />
 
-      <SampleDataNotice
-        endpoint="/api/v1/assessments/"
-        summaryText="Displaying sample quizzes, exams, question counts, and attempt averages in frontend memory only — never written to Django or PostgreSQL."
-      />
-
       <FilterToolbar
         searchValue={searchInput}
         onSearchChange={(val) => {
@@ -206,7 +197,6 @@ export function AssessmentsPage() {
             ? `${selectedAssessment.course_title} · ${selectedAssessment.assessment_type}`
             : undefined
         }
-        headerBadge={<SampleDataBadge />}
       >
         {selectedAssessment && (
           <div className="space-y-4 text-sm">
@@ -266,7 +256,6 @@ export function AssessmentsPage() {
         description={`${pageData.count} ${
           pageData.count === 1 ? "assessment" : "assessments"
         } matching filters`}
-        headerBadge={<SampleDataBadge />}
         page={page}
         totalPages={totalPages}
         totalCount={pageData.count}
@@ -277,8 +266,8 @@ export function AssessmentsPage() {
         onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
         onNextPage={() => setPage((p) => p + 1)}
       >
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+        <table className="block w-full text-left text-sm lg:table">
+          <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
             <tr>
               <th className="px-5 py-3">Assessment</th>
               <th className="px-4 py-3">Course</th>
@@ -290,10 +279,10 @@ export function AssessmentsPage() {
               <th className="px-5 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] bg-white">
+          <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
             {pageData.results.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-5 py-14 text-center">
+              <tr className="block rounded-xl border border-[#E2E8F0] bg-white lg:table-row lg:rounded-none lg:border-0">
+                <td colSpan={8} className="block px-5 py-14 text-center lg:table-cell">
                   <div className="mx-auto flex max-w-md flex-col items-center space-y-2.5">
                     <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                       <FileCheck2 className="size-5" />
@@ -323,9 +312,9 @@ export function AssessmentsPage() {
                 return (
                   <tr
                     key={item.id}
-                    className="transition-colors hover:bg-[#F8FAFC]"
+                    className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="block pb-2 lg:table-cell lg:px-5 lg:py-3.5">
                       <p className="font-semibold text-[#171717]">
                         {item.title}
                       </p>
@@ -333,35 +322,57 @@ export function AssessmentsPage() {
                         {item.assessment_type}
                       </p>
                     </td>
-                    <td className="px-4 py-3.5 font-medium text-[#171717]">
-                      {item.course_title}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs font-medium text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Course
+                      </span>
+                      <span className="truncate">{item.course_title}</span>
                     </td>
-                    <td className="px-4 py-3.5 tabular-nums text-[#171717]">
-                      {item.questions_count}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Questions
+                      </span>
+                      <span>{item.questions_count}</span>
                     </td>
-                    <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
-                      {item.passing_score_percent}% ·{" "}
-                      {item.time_limit_minutes
-                        ? `${item.time_limit_minutes}m`
-                        : "Untimed"}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Pass / Time
+                      </span>
+                      <span>
+                        {item.passing_score_percent}% ·{" "}
+                        {item.time_limit_minutes
+                          ? `${item.time_limit_minutes}m`
+                          : "Untimed"}
+                      </span>
                     </td>
-                    <td className="px-4 py-3.5 tabular-nums text-[#171717]">
-                      {item.attempts_count}
-                      {item.avg_score_percent !== null && (
-                        <span className="ml-1.5 text-xs text-[#64748B]">
-                          ({item.avg_score_percent}% avg)
-                        </span>
-                      )}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Attempts
+                      </span>
+                      <span>
+                        {item.attempts_count}
+                        {item.avg_score_percent !== null && (
+                          <span className="ml-1.5 text-xs text-[#64748B]">
+                            ({item.avg_score_percent}% avg)
+                          </span>
+                        )}
+                      </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Status
+                      </span>
                       <Badge variant={statusMeta.variant}>
                         {statusMeta.label}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
-                      {formatShortDate(item.updated_at)}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Updated
+                      </span>
+                      <span>{formatShortDate(item.updated_at)}</span>
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
                       <Button
                         type="button"
                         variant="outline"

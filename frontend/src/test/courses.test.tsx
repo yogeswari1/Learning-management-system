@@ -69,7 +69,9 @@ describe("Course Management UI (Phase 3)", () => {
     expect(
       await screen.findByText("Sample Data Mode Active", {}, { timeout: 3000 })
     ).toBeInTheDocument();
-    expect(screen.getByText("Python Full Stack")).toBeInTheDocument();
+    expect(
+      screen.getByText("Complete Web Development Bootcamp")
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "View API Status (404)" })

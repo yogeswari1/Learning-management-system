@@ -476,7 +476,47 @@ describe("Enrollments Management UI (Phase 7)", () => {
     expect(screen.getByText("Data Privacy Governance")).toBeInTheDocument();
   });
 
-  it("supports manual learner and course ID fallback when directory endpoints return 404", async () => {
+  it("enrolls via Demo Mode store without hitting POST /api/v1/enrollments/ when directory endpoints return 404, and surfaces 404 POST errors on live directories", async () => {
+    let postCallCount = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/v1/auth/me/")) {
+        return jsonResponse(mockUser, 200);
+      }
+      if (url.endsWith("/api/v1/enrollments/") && method === "POST") {
+        postCallCount += 1;
+        return jsonResponse(
+          { detail: "Enrollments endpoint not implemented yet." },
+          404
+        );
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+
+    const user = userEvent.setup();
+    renderApp("/enrollments/new");
+
+    const learnerSelect = await screen.findByLabelText(/Learner/);
+    const courseSelect = await screen.findByLabelText(/Course/);
+
+    await user.selectOptions(learnerSelect, "sample-lrn-2");
+    await user.selectOptions(courseSelect, "sample-crs-python-fullstack");
+    await user.click(screen.getByRole("button", { name: "Enroll Learner" }));
+
+    expect(
+      await screen.findByText("Learner Profile Summary")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Daniel Brooks")).toBeInTheDocument();
+    expect(
+      screen.getByText("Complete Web Development Bootcamp")
+    ).toBeInTheDocument();
+    expect(postCallCount).toBe(0);
+  });
+
+  it("displays 404 endpoint unavailable feedback when live directory endpoints return 200 but enrollment POST returns 404", async () => {
     let createdPayload: Record<string, unknown> | null = null;
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -485,6 +525,18 @@ describe("Enrollments Management UI (Phase 7)", () => {
 
       if (url.endsWith("/api/v1/auth/me/")) {
         return jsonResponse(mockUser, 200);
+      }
+      if (url.includes("/api/v1/learners/")) {
+        return jsonResponse(
+          { count: sampleLearners.length, results: sampleLearners },
+          200
+        );
+      }
+      if (url.includes("/api/v1/courses/")) {
+        return jsonResponse(
+          { count: sampleCourses.length, results: sampleCourses },
+          200
+        );
       }
       if (url.endsWith("/api/v1/enrollments/") && method === "POST") {
         createdPayload = JSON.parse(String(init?.body ?? "{}")) as Record<
@@ -502,21 +554,17 @@ describe("Enrollments Management UI (Phase 7)", () => {
     const user = userEvent.setup();
     renderApp("/enrollments/new");
 
-    const learnerInput = await screen.findByPlaceholderText(
-      "Enter existing Learner ID"
-    );
-    const courseInput = await screen.findByPlaceholderText(
-      "Enter existing Course ID"
-    );
+    const learnerSelect = await screen.findByLabelText(/Learner/);
+    const courseSelect = await screen.findByLabelText(/Course/);
 
-    await user.type(learnerInput, "lrn-manual-1");
-    await user.type(courseInput, "crs-manual-1");
+    await user.selectOptions(learnerSelect, "lrn-2");
+    await user.selectOptions(courseSelect, "crs-2");
     await user.click(screen.getByRole("button", { name: "Enroll Learner" }));
 
     await waitFor(() => {
       expect(createdPayload).toEqual({
-        learner_id: "lrn-manual-1",
-        course_id: "crs-manual-1",
+        learner_id: "lrn-2",
+        course_id: "crs-2",
         status: "active",
       });
     });

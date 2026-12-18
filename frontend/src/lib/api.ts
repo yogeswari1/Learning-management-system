@@ -57,13 +57,27 @@ export const DASHBOARD_TRENDS_ENDPOINT = "/api/v1/dashboard/trends/";
 export const RECENT_ENROLLMENTS_ENDPOINT = "/api/v1/enrollments/recent/";
 export const RECENT_TRANSACTIONS_ENDPOINT = "/api/v1/orders/recent/";
 
-export type AnalyticsRange = "7d" | "30d" | "90d";
+export type AnalyticsRange =
+  | "today"
+  | "7d"
+  | "30d"
+  | "90d"
+  | "year"
+  | "custom";
+
+export interface AnalyticsRangeQuery {
+  range: AnalyticsRange;
+  customStart?: string;
+  customEnd?: string;
+}
 
 export interface DashboardOverviewMetrics {
   total_courses: number | null;
   total_learners: number | null;
   total_enrollments: number | null;
   total_revenue: number | null;
+  active_learners?: number | null;
+  completion_rate?: number | null;
   currency?: string;
   updated_at?: string;
 }
@@ -394,6 +408,8 @@ export async function fetchDashboardOverviewMetrics(
       total_learners: toNullableNumber(payload.total_learners),
       total_enrollments: toNullableNumber(payload.total_enrollments),
       total_revenue: toNullableNumber(payload.total_revenue),
+      active_learners: toNullableNumber(payload.active_learners),
+      completion_rate: toNullableNumber(payload.completion_rate),
       currency:
         typeof payload.currency === "string" && payload.currency.trim()
           ? payload.currency.trim()
@@ -465,11 +481,26 @@ function extractList<T>(payload: unknown): T[] {
   return [];
 }
 
+function formatRangeQuery(
+  range: AnalyticsRange,
+  customStart?: string,
+  customEnd?: string
+): string {
+  const params = new URLSearchParams({ range });
+  if (range === "custom" && customStart && customEnd) {
+    params.set("start_date", customStart);
+    params.set("end_date", customEnd);
+  }
+  return params.toString();
+}
+
 export async function fetchDashboardTrends(
   range: AnalyticsRange,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  customStart?: string,
+  customEnd?: string
 ): Promise<DashboardTrendsResponse> {
-  const path = `${DASHBOARD_TRENDS_ENDPOINT}?range=${encodeURIComponent(range)}`;
+  const path = `${DASHBOARD_TRENDS_ENDPOINT}?${formatRangeQuery(range, customStart, customEnd)}`;
   const payload = await fetchAuthenticatedJson<Record<string, unknown>>(
     path,
     `Dashboard trends endpoint (${DASHBOARD_TRENDS_ENDPOINT}) is not implemented on the backend.`,
@@ -513,9 +544,11 @@ export async function fetchDashboardTrends(
 
 export async function fetchRecentEnrollments(
   range: AnalyticsRange,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  customStart?: string,
+  customEnd?: string
 ): Promise<RecentEnrollmentRecord[]> {
-  const path = `${RECENT_ENROLLMENTS_ENDPOINT}?range=${encodeURIComponent(range)}&limit=10`;
+  const path = `${RECENT_ENROLLMENTS_ENDPOINT}?${formatRangeQuery(range, customStart, customEnd)}&limit=10`;
   const payload = await fetchAuthenticatedJson<unknown>(
     path,
     `Recent enrollments endpoint (${RECENT_ENROLLMENTS_ENDPOINT}) is not implemented on the backend.`,
@@ -537,9 +570,11 @@ export async function fetchRecentEnrollments(
 
 export async function fetchRecentTransactions(
   range: AnalyticsRange,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  customStart?: string,
+  customEnd?: string
 ): Promise<RecentTransactionRecord[]> {
-  const path = `${RECENT_TRANSACTIONS_ENDPOINT}?range=${encodeURIComponent(range)}&limit=10`;
+  const path = `${RECENT_TRANSACTIONS_ENDPOINT}?${formatRangeQuery(range, customStart, customEnd)}&limit=10`;
   const payload = await fetchAuthenticatedJson<unknown>(
     path,
     `Recent transactions endpoint (${RECENT_TRANSACTIONS_ENDPOINT}) is not implemented on the backend.`,

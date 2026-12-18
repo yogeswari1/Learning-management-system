@@ -1,0 +1,353 @@
+import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  ClipboardList,
+  Clock,
+  FileCheck2,
+  Pause,
+  Play,
+  PlayCircle,
+} from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ProgressBar } from "@/components/shared/ProgressBar";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useLearnerDemo } from "@/context/useLearnerDemo";
+import {
+  appendDemoAttendance,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
+import { computeEnrollmentStats } from "@/data/learnerDemoData";
+import { cn } from "@/lib/utils";
+
+/** Udemy-style focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
+export function LearnerCoursePlayerPage() {
+  const { courseId = "" } = useParams();
+  const { enrollments, toggleModuleComplete, enrollCourse } = useLearnerDemo();
+  const { courses: demoStoreCourses } = useDemoPlatformStore();
+
+  const course = demoStoreCourses.find((c) => c.id === courseId);
+  const enrollment = enrollments.find((e) => e.courseId === courseId);
+
+  const [selectedLessonIndex, setSelectedLessonIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [curriculumExpanded, setCurriculumExpanded] = useState(true);
+
+  if (!course) {
+    return (
+      <EmptyState
+        icon={BookOpen}
+        title="Course not found"
+        description="The requested course could not be found in the demo catalog."
+        action={
+          <Link
+            to="/learn/my-learning"
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            Back to My Learning
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (!enrollment) {
+    return (
+      <EmptyState
+        icon={PlayCircle}
+        title={`Enroll in ${course.title} to start learning`}
+        description="Enroll in Demo Mode to unlock interactive lesson playback and module progress tracking."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => enrollCourse(course.id)}
+            >
+              Enroll Now
+            </Button>
+            <Link
+              to={`/learn/courses/${encodeURIComponent(course.id)}`}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              View Course Details
+            </Link>
+          </div>
+        }
+      />
+    );
+  }
+
+  const stats = computeEnrollmentStats(enrollment);
+  const safeIndex = Math.min(
+    selectedLessonIndex,
+    Math.max(0, enrollment.modules.length - 1)
+  );
+  const activeLesson = enrollment.modules[safeIndex];
+
+  const handleToggleLessonComplete = (moduleId: string) => {
+    const target = enrollment.modules.find((m) => m.id === moduleId);
+    const becomingComplete = target ? !target.completed : true;
+    toggleModuleComplete(course.id, moduleId);
+    if (becomingComplete) {
+      appendDemoAttendance({
+        courseTitle: course.title,
+        activityType: "Lesson Completed",
+        durationMinutes: 35,
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Focused Theater Top Bar */}
+      <div className="flex flex-col justify-between gap-3 rounded-xl bg-[#171717] px-5 py-4 text-white sm:flex-row sm:items-center">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Link
+              to="/learn/my-learning"
+              className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD] hover:text-white"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>My Learning</span>
+            </Link>
+            <span className="text-slate-500">/</span>
+            <Badge variant="brand">{course.category}</Badge>
+          </div>
+          <h1 className="truncate text-lg font-bold text-white sm:text-xl">
+            {course.title}
+          </h1>
+        </div>
+
+        <div className="w-full space-y-1.5 sm:w-56">
+          <div className="flex items-center justify-between text-xs text-slate-300">
+            <span>Course Progress</span>
+            <span className="font-semibold text-white tabular-nums">
+              {stats.completedModules}/{stats.totalModules} lessons ({stats.progressPct}%)
+            </span>
+          </div>
+          <ProgressBar
+            value={stats.progressPct}
+            showLabel={false}
+            tone={stats.progressPct === 100 ? "success" : "brand"}
+          />
+        </div>
+      </div>
+
+      {/* Main Split Stage: Lesson Player + Expandable Curriculum Sidebar */}
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12">
+        {/* Video / Lesson Stage */}
+        <div className="min-w-0 space-y-4 lg:col-span-8">
+          <Card className="overflow-hidden border-[#E2E8F0] bg-white py-0">
+            <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-[#171717] via-[#2E1065] to-[#4C1D95] text-white">
+              <div className="flex size-full flex-col items-center justify-center p-4 text-center sm:p-6">
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying((prev) => !prev)}
+                  aria-label={isPlaying ? "Pause demo lesson" : "Play demo lesson"}
+                  className="mb-3 flex h-14 w-14 shrink-0 aspect-square items-center justify-center rounded-full bg-[#6D28D9] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#5B21B6] sm:mb-4 sm:h-16 sm:w-16"
+                >
+                  {isPlaying ? (
+                    <Pause className="size-6 sm:size-7" />
+                  ) : (
+                    <Play className="ml-0.5 size-6 sm:size-7" />
+                  )}
+                </button>
+                <p className="text-[11px] font-bold tracking-wider text-[#DDD6FE] uppercase">
+                  Lesson {safeIndex + 1} of {enrollment.modules.length} ·{" "}
+                  {activeLesson.durationLabel}
+                </p>
+                <h2 className="mt-1.5 max-w-xl text-base font-bold sm:text-xl">
+                  {activeLesson.title}
+                </h2>
+                <p className="mt-1.5 text-xs text-slate-300">
+                  {isPlaying
+                    ? "Playing demo lesson stream (simulated video stage)"
+                    : "Click play to preview lesson controls in Demo Mode"}
+                </p>
+              </div>
+            </div>
+
+            <CardContent className="space-y-4 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#171717]">
+                    {safeIndex + 1}. {activeLesson.title}
+                  </h3>
+                  <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                    <Clock className="size-3.5 text-[#6D28D9]" />
+                    <span>Estimated duration: {activeLesson.durationLabel}</span>
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeLesson.completed ? "outline" : "default"}
+                  onClick={() => handleToggleLessonComplete(activeLesson.id)}
+                >
+                  <CheckCircle2 className="size-4" />
+                  <span>
+                    {activeLesson.completed
+                      ? "Completed (Undo)"
+                      : "Mark Lesson Complete"}
+                  </span>
+                </Button>
+              </div>
+
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs leading-relaxed text-[#64748B]">
+                <p className="font-bold text-[#171717]">Lesson Overview</p>
+                <p className="mt-1">{course.description}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={safeIndex === 0}
+                  onClick={() => {
+                    setSelectedLessonIndex((i) => Math.max(0, i - 1));
+                    setIsPlaying(false);
+                  }}
+                >
+                  <ArrowLeft className="size-3.5" />
+                  <span>Previous Lesson</span>
+                </Button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/learn/assignments"
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "xs" })
+                    )}
+                  >
+                    <ClipboardList className="size-3.5" />
+                    <span>Course Assignments</span>
+                  </Link>
+                  <Link
+                    to="/learn/assessments"
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "xs" })
+                    )}
+                  >
+                    <FileCheck2 className="size-3.5" />
+                    <span>Quizzes</span>
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={safeIndex >= enrollment.modules.length - 1}
+                    onClick={() => {
+                      setSelectedLessonIndex((i) =>
+                        Math.min(enrollment.modules.length - 1, i + 1)
+                      );
+                      setIsPlaying(false);
+                    }}
+                  >
+                    <span>Next Lesson</span>
+                    <ArrowRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Expandable Curriculum Modules & Lessons List */}
+        <div className="min-w-0 lg:col-span-4">
+          <Card className="border-[#E2E8F0] bg-white">
+            <CardHeader className="border-b border-[#E2E8F0] pb-3">
+              <button
+                type="button"
+                onClick={() => setCurriculumExpanded((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-2 text-left"
+              >
+                <CardTitle className="text-sm font-bold text-[#171717]">
+                  Course Content ({enrollment.modules.length} Lessons)
+                </CardTitle>
+                {curriculumExpanded ? (
+                  <ChevronDown className="size-4 text-[#64748B]" />
+                ) : (
+                  <ChevronRight className="size-4 text-[#64748B]" />
+                )}
+              </button>
+            </CardHeader>
+            {curriculumExpanded && (
+              <CardContent className="space-y-2 p-3">
+                {enrollment.modules.map((mod, idx) => {
+                  const isActive = idx === safeIndex;
+                  return (
+                    <div
+                      key={mod.id}
+                      className={cn(
+                        "flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors",
+                        isActive
+                          ? "border-[#DDD6FE] bg-[#F5F3FF]"
+                          : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLessonIndex(idx);
+                          setIsPlaying(false);
+                        }}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                      >
+                        <span className="mt-0.5 shrink-0">
+                          {mod.completed ? (
+                            <CheckCircle2 className="size-4 text-[#16A34A]" />
+                          ) : (
+                            <Circle
+                              className={cn(
+                                "size-4",
+                                isActive ? "text-[#6D28D9]" : "text-[#94A3B8]"
+                              )}
+                            />
+                          )}
+                        </span>
+                        <span className="min-w-0">
+                          <span
+                            className={cn(
+                              "block truncate font-semibold",
+                              isActive ? "text-[#6D28D9]" : "text-[#171717]"
+                            )}
+                          >
+                            {idx + 1}. {mod.title}
+                          </span>
+                          <span className="text-[11px] text-[#64748B]">
+                            {mod.durationLabel}
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLessonComplete(mod.id)}
+                        aria-label={`Toggle completion for ${mod.title}`}
+                        className="shrink-0 rounded border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#64748B] hover:border-[#6D28D9] hover:text-[#6D28D9]"
+                      >
+                        {mod.completed ? "Done" : "Mark"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

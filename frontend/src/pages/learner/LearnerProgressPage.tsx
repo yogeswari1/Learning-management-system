@@ -1,24 +1,23 @@
 import { CheckCircle2, Circle, Layers, TrendingUp } from "lucide-react";
 
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KpiCard, type KpiMetricItem } from "@/components/ui/kpi-card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
-import {
-  computeEnrollmentStats,
-  getCourseMetaById,
-} from "@/data/learnerDemoData";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import { computeEnrollmentStats } from "@/data/learnerDemoData";
 import { cn } from "@/lib/utils";
 
 export function LearnerProgressPage() {
   const { enrollments, kpis, toggleModuleComplete } = useLearnerDemo();
+  const { courses: demoStoreCourses } = useDemoPlatformStore();
 
   const rows = enrollments
     .map((enrollment) => {
-      const course = getCourseMetaById(enrollment.courseId);
+      const course = demoStoreCourses.find((c) => c.id === enrollment.courseId);
       const stats = computeEnrollmentStats(enrollment);
       return course ? { enrollment, course, stats } : null;
     })
@@ -72,17 +71,16 @@ export function LearnerProgressPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Learner Portal · Analytics"
         title="Learning Progress"
         description="Monitor overall curriculum mastery, course-wise completion rates, and module checkpoints."
-        actions={<SampleDataBadge />}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {summaryKpis.map((item) => (
-          <KpiCard key={item.id} item={item} />
+          <KpiCard key={item.id} item={item} showInlineBadge={false} />
         ))}
       </div>
 
@@ -112,10 +110,11 @@ export function LearnerProgressPage() {
             <CardContent className="space-y-4 p-5">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3.5">
-                  <img
-                    src={course.thumbnail_url ?? ""}
+                  <CourseThumbnail
+                    src={course.thumbnail_url}
                     alt={course.title}
-                    className="h-14 w-24 shrink-0 rounded-lg border border-[#E2E8F0] object-cover"
+                    className="h-14 w-24 shrink-0 rounded-lg border border-[#E2E8F0]"
+                    iconClassName="size-4"
                   />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

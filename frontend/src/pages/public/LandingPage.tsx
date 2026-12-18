@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -6,6 +6,8 @@ import {
   BookOpen,
   BrainCircuit,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   Cloud,
   Code2,
@@ -21,7 +23,6 @@ import {
   Search,
   Shield,
   Sparkles,
-  Star,
   Terminal,
   TrendingUp,
   Trophy,
@@ -29,22 +30,21 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import {
   PublicCourseCard,
   type PublicCourseCardCourse,
 } from "@/components/landing/PublicCourseCard";
+import { CourseCarousel } from "@/components/shared/CourseCarousel";
 import { SlideOverDrawer } from "@/components/shared/SlideOverDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import {
-  DEMO_LEARNING_TRACKS,
-  DEMO_PUBLIC_COURSES,
-} from "@/data/demoPublicCourses";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import { DEMO_LEARNING_TRACKS } from "@/data/demoPublicCourses";
 import {
   fetchPublicCategories,
   type CategoryRecord,
@@ -60,18 +60,86 @@ type CatalogLoadState = "loading" | "ready" | "unavailable";
 type CourseSortOption = "newest" | "popular" | "highest_rated";
 
 const CORE_CATEGORIES = [
-  { name: "Python Programming", icon: Terminal },
-  { name: "Full Stack Web Development", icon: Globe },
-  { name: "Java Development", icon: Cpu },
-  { name: "React.js", icon: Code2 },
-  { name: "Data Science", icon: Database },
-  { name: "Artificial Intelligence", icon: BrainCircuit },
-  { name: "Machine Learning", icon: Compass },
-  { name: "Cloud Computing", icon: Cloud },
-  { name: "AWS", icon: Layers },
-  { name: "DevOps", icon: Workflow },
-  { name: "Cybersecurity", icon: Shield },
-  { name: "UI/UX Design", icon: Sparkles },
+  {
+    name: "Python Programming",
+    icon: Terminal,
+    tileBg: "bg-[#F5F3FF]",
+    iconBg: "bg-white text-[#6D28D9]",
+  },
+  {
+    name: "Full Stack Web Development",
+    icon: Globe,
+    tileBg: "bg-[#EEF2FF]",
+    iconBg: "bg-white text-[#4F46E5]",
+  },
+  {
+    name: "Java Development",
+    icon: Cpu,
+    tileBg: "bg-[#F1F5F9]",
+    iconBg: "bg-white text-[#171717]",
+  },
+  {
+    name: "React.js",
+    icon: Code2,
+    tileBg: "bg-[#EDE9FE]",
+    iconBg: "bg-white text-[#6D28D9]",
+  },
+  {
+    name: "Data Science",
+    icon: Database,
+    tileBg: "bg-[#F0FDF4]",
+    iconBg: "bg-white text-[#15803D]",
+  },
+  {
+    name: "Artificial Intelligence",
+    icon: BrainCircuit,
+    tileBg: "bg-[#F5F3FF]",
+    iconBg: "bg-white text-[#6D28D9]",
+  },
+  {
+    name: "Machine Learning",
+    icon: Compass,
+    tileBg: "bg-[#EEF2FF]",
+    iconBg: "bg-white text-[#4F46E5]",
+  },
+  {
+    name: "Cloud Computing",
+    icon: Cloud,
+    tileBg: "bg-[#F1F5F9]",
+    iconBg: "bg-white text-[#171717]",
+  },
+  {
+    name: "AWS",
+    icon: Layers,
+    tileBg: "bg-[#FFFBEB]",
+    iconBg: "bg-white text-[#B45309]",
+  },
+  {
+    name: "DevOps",
+    icon: Workflow,
+    tileBg: "bg-[#EDE9FE]",
+    iconBg: "bg-white text-[#6D28D9]",
+  },
+  {
+    name: "Cybersecurity",
+    icon: Shield,
+    tileBg: "bg-[#F0FDF4]",
+    iconBg: "bg-white text-[#15803D]",
+  },
+  {
+    name: "UI/UX Design",
+    icon: Sparkles,
+    tileBg: "bg-[#F5F3FF]",
+    iconBg: "bg-white text-[#6D28D9]",
+  },
+] as const;
+
+const FEATURE_STRIP_ITEMS = [
+  { label: "Structured Modules", icon: Layers },
+  { label: "Focused Video Lessons", icon: Video },
+  { label: "Graded Assessments", icon: ClipboardCheck },
+  { label: "Applied Assignments", icon: FileText },
+  { label: "Verified Certificates", icon: Award },
 ] as const;
 
 const WHY_LEARN_PILLARS = [
@@ -120,6 +188,8 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Explore published skill tracks by category, curriculum depth, and learning goals.",
     icon: Compass,
+    tint: "bg-[#F5F3FF]",
+    offset: "lg:ml-0",
   },
   {
     number: "02",
@@ -127,6 +197,8 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Register as a learner or join an assigned track to unlock structured modules.",
     icon: GraduationCap,
+    tint: "bg-[#EEF2FF]",
+    offset: "lg:ml-5",
   },
   {
     number: "03",
@@ -134,6 +206,8 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Complete video lessons and structured resources inside an uncluttered workspace.",
     icon: PlayCircle,
+    tint: "bg-[#F1F5F9]",
+    offset: "lg:ml-9",
   },
   {
     number: "04",
@@ -141,6 +215,8 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Test applied mastery through assessments, graded assignments, and checkpoints.",
     icon: ClipboardCheck,
+    tint: "bg-[#EDE9FE]",
+    offset: "lg:ml-5",
   },
   {
     number: "05",
@@ -148,6 +224,8 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Meet completion thresholds and receive verifiable HRX LMS completion credentials.",
     icon: Award,
+    tint: "bg-[#F0FDF4]",
+    offset: "lg:ml-0",
   },
 ] as const;
 
@@ -168,7 +246,9 @@ function EmptySectionNotice({
         <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
           <BookOpen className="size-5" />
         </div>
-        <h3 className="text-sm font-bold text-[#171717]">{title}</h3>
+        <h3 className="font-editorial text-sm font-bold text-[#171717]">
+          {title}
+        </h3>
         <p className="max-w-lg text-xs leading-relaxed text-[#64748B]">
           {description}
         </p>
@@ -190,14 +270,14 @@ function EmptySectionNotice({
 
 function CourseCardsSkeleton({ count = 3 }: { count?: number }) {
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white"
+          className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-3"
         >
-          <div className="aspect-video w-full animate-pulse bg-slate-100" />
-          <div className="space-y-3 p-5">
+          <div className="aspect-video w-full animate-pulse rounded-lg bg-slate-100" />
+          <div className="space-y-3 p-3 pt-4">
             <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
             <div className="h-5 w-4/5 animate-pulse rounded bg-slate-100" />
             <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
@@ -209,23 +289,22 @@ function CourseCardsSkeleton({ count = 3 }: { count?: number }) {
 }
 
 /**
- * Original HRX LMS Public Marketplace Landing Page.
- * Designed independently from Vertex Learn with daylight editorial split hero,
- * architectural studio mosaic, category marketplace explorer, and zero fabricated course data.
+ * HRX LMS Editorial Public Landing Page.
+ * Pairs modern editorial typography and crisp offset framing with HRX Deep Violet & Cloud Slate color psychology.
  */
 export function LandingPage() {
-  const navigate = useNavigate();
-
-  const [heroSearch, setHeroSearch] = useState("");
   const [catalogSearch, setCatalogSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState<CourseSortOption>("newest");
+  const [showAllExplore, setShowAllExplore] = useState(false);
   const [selectedCourse, setSelectedCourse] =
     useState<PublicCourseCardCourse | null>(null);
 
   const [coursesState, setCoursesState] = useState<CatalogLoadState>("loading");
   const [courses, setCourses] = useState<CourseRecord[]>([]);
   const [apiCategories, setApiCategories] = useState<CategoryRecord[]>([]);
+
+  const categoriesTrackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -257,6 +336,13 @@ export function LandingPage() {
     return () => controller.abort();
   }, []);
 
+  const { courses: demoStoreCourses } = useDemoPlatformStore();
+
+  const publishedDemoCourses = useMemo(
+    () => demoStoreCourses.filter((c) => c.status === "published"),
+    [demoStoreCourses]
+  );
+
   const hasLiveCatalog = coursesState === "ready" && courses.length > 0;
   const isDemoCatalog = coursesState !== "loading" && !hasLiveCatalog;
 
@@ -265,9 +351,9 @@ export function LandingPage() {
       hasLiveCatalog
         ? courses
         : isDemoCatalog
-          ? DEMO_PUBLIC_COURSES
+          ? publishedDemoCourses
           : [],
-    [courses, hasLiveCatalog, isDemoCatalog]
+    [courses, hasLiveCatalog, isDemoCatalog, publishedDemoCourses]
   );
 
   const categoryDirectory = useMemo(() => {
@@ -276,6 +362,8 @@ export function LandingPage() {
       name: string;
       courseCount: number | null;
       icon: typeof Code2;
+      tileBg: string;
+      iconBg: string;
     }[] = [];
 
     for (const core of CORE_CATEGORIES) {
@@ -284,7 +372,7 @@ export function LandingPage() {
         (cat) => cat.name.trim().toLowerCase() === core.name.toLowerCase()
       );
       const demoCount = isDemoCatalog
-        ? DEMO_PUBLIC_COURSES.filter(
+        ? publishedDemoCourses.filter(
             (course) => course.category.toLowerCase() === core.name.toLowerCase()
           ).length
         : null;
@@ -294,6 +382,8 @@ export function LandingPage() {
           ? (liveMatch?.course_count ?? null)
           : demoCount,
         icon: core.icon,
+        tileBg: core.tileBg,
+        iconBg: core.iconBg,
       });
     }
 
@@ -306,13 +396,15 @@ export function LandingPage() {
             name: extra.name,
             courseCount: extra.course_count ?? null,
             icon: Layers,
+            tileBg: "bg-[#F5F3FF]",
+            iconBg: "bg-white text-[#6D28D9]",
           });
         }
       }
     }
 
     return combined;
-  }, [apiCategories, hasLiveCatalog, isDemoCatalog]);
+  }, [apiCategories, hasLiveCatalog, isDemoCatalog, publishedDemoCourses]);
 
   const filteredExploreCourses = useMemo(() => {
     const needle = catalogSearch.trim().toLowerCase();
@@ -383,22 +475,47 @@ export function LandingPage() {
         })
   ).slice(0, 4);
 
-  const handleHeroSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = heroSearch.trim();
-    if (!trimmed) {
-      navigate("/explore");
-      return;
-    }
-    navigate(`/explore?search=${encodeURIComponent(trimmed)}`);
-  };
+  const hasActiveFilters =
+    Boolean(catalogSearch.trim()) ||
+    selectedCategory !== "all" ||
+    sortBy !== "newest";
+
+  const visibleExploreCourses =
+    showAllExplore || hasActiveFilters
+      ? filteredExploreCourses
+      : filteredExploreCourses.slice(0, 6);
 
   const handleCategoryPick = (categoryName: string) => {
     setSelectedCategory(categoryName);
     const el = document.getElementById("explore-all");
     if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth" });
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+  };
+
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const scrollCategoriesTrack = (direction: "prev" | "next") => {
+    const track = categoriesTrackRef.current;
+    if (!track) {
+      return;
+    }
+    const distance = Math.max(260, Math.round(track.clientWidth * 0.72));
+    track.scrollBy({
+      left: direction === "next" ? distance : -distance,
+      behavior: "smooth",
+    });
+  };
+
+  const handleResetFilters = () => {
+    setCatalogSearch("");
+    setSelectedCategory("all");
+    setSortBy("newest");
   };
 
   return (
@@ -489,7 +606,7 @@ export function LandingPage() {
                 to="/learn/register"
                 className={cn(
                   buttonVariants({ variant: "default", size: "sm" }),
-                  "w-full"
+                  "w-full border border-[#171717] shadow-[0_2px_0_#171717]"
                 )}
               >
                 Register as Learner to Enroll
@@ -508,194 +625,111 @@ export function LandingPage() {
         )}
       </SlideOverDrawer>
 
-      {/* 1. Signature Daylight Split Hero + Learning Studio Mosaic */}
-      <section className="relative overflow-hidden border-b border-[#E2E8F0] bg-gradient-to-b from-white via-[#F8FAFC] to-white">
+      {/* Section 1: Editorial Hero Section matching uploaded reference composition */}
+      <section
+        id="hero"
+        className="relative overflow-hidden bg-[#F8FAFC] pt-10 pb-14 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-20"
+      >
+        {/* Subtle architectural soft-violet corner shape on top right */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 right-0 size-[520px] rounded-full bg-[radial-gradient(circle,rgba(109,40,217,0.11)_0%,rgba(109,40,217,0)_70%)]"
+          className="pointer-events-none absolute top-0 right-0 hidden h-[86%] w-[36%] rounded-bl-[4rem] bg-[#EDE9FE]/70 lg:block"
         />
 
-        <div className="relative mx-auto max-w-[1440px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Left: Editorial Value Prop + Search + CTAs */}
+            {/* Hero Left Column */}
             <div className="space-y-6 lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-1.5 text-xs font-semibold text-[#6D28D9]">
-                <span className="size-2 rounded-full bg-[#6D28D9]" />
-                <span>Career-Ready Enterprise Learning Marketplace</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-1.5 text-xs font-medium text-[#6D28D9]">
+                <Sparkles className="size-3.5" />
+                <span>Enterprise Learning Platform</span>
               </div>
 
-              <h1 className="text-3xl leading-[1.12] font-extrabold tracking-tight text-[#171717] sm:text-5xl">
-                Build real engineering &amp; business mastery that{" "}
-                <span className="text-[#6D28D9]">accelerates your career.</span>
+              <h1 className="font-editorial text-4xl leading-[1.1] font-bold tracking-[-0.03em] text-[#171717] sm:text-[2.95rem] lg:text-[3.4rem]">
+                Find suitable courses from the{" "}
+                <span className="inline-flex items-center align-middle">
+                  <span className="inline-flex -space-x-1.5 rounded-full border border-[#171717] bg-[#F5F3FF] px-1.5 py-0.5 shadow-[0_2px_0_#171717]">
+                    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#6D28D9] text-white">
+                      <Code2 className="size-3.5" />
+                    </span>
+                    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#171717] text-white">
+                      <Award className="size-3.5" />
+                    </span>
+                  </span>
+                </span>{" "}
+                best mentors
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-[#64748B]">
-                HRX LMS combines structured video modules, evaluated assessments,
-                applied assignments, and verifiable certificates inside a clean
-                dual-portal platform.
+              <p className="max-w-lg text-base leading-relaxed text-[#64748B]">
+                Build durable engineering and business capabilities with
+                structured modules, interactive assessments, practical
+                assignments, and verifiable completion certificates.
               </p>
 
-              {/* Prominent Hero Course Search Bar */}
-              <form
-                onSubmit={handleHeroSearchSubmit}
-                className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-sm sm:flex-row sm:items-center"
-              >
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]" />
-                  <Input
-                    type="search"
-                    value={heroSearch}
-                    onChange={(e) => setHeroSearch(e.target.value)}
-                    placeholder="What skill do you want to master next?"
-                    aria-label="Hero search courses"
-                    className="h-10 border-transparent bg-transparent pl-9 shadow-none focus-visible:ring-0"
-                  />
-                </div>
+              <div className="flex flex-wrap items-center gap-4 pt-1">
                 <button
-                  type="submit"
-                  className={cn(
-                    buttonVariants({ variant: "default", size: "lg" }),
-                    "shrink-0"
-                  )}
+                  type="button"
+                  onClick={() => scrollToSection("explore-all")}
+                  className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-[#6D28D9] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#5B21B6]"
                 >
-                  <Search className="size-4" />
-                  <span>Search Courses</span>
-                </button>
-              </form>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  to="/explore"
-                  className={cn(
-                    buttonVariants({ variant: "default", size: "lg" })
-                  )}
-                >
-                  <span>Explore Courses</span>
+                  <span>Start learning</span>
                   <ArrowRight className="size-4" />
-                </Link>
-                <Link
-                  to="/learn/register"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" }),
-                    "bg-white"
-                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollToSection("platform-spotlight")}
+                  className="group inline-flex items-center gap-2.5 text-sm font-semibold text-[#171717] transition-colors hover:text-[#6D28D9]"
                 >
-                  Get Started Free
-                </Link>
-                <Link
-                  to="/login"
-                  className="px-2 text-sm font-semibold text-[#64748B] transition-colors hover:text-[#6D28D9]"
-                >
-                  Portal Login &rarr;
-                </Link>
+                  <span>Explore overview</span>
+                  <span className="inline-flex size-8 items-center justify-center rounded-full border border-[#171717]/25 bg-white text-[#171717] transition-all group-hover:border-[#171717] group-hover:bg-[#F5F3FF] group-hover:text-[#6D28D9]">
+                    <PlayCircle className="size-4" />
+                  </span>
+                </button>
               </div>
             </div>
 
-            {/* Right: Original Layered HRX Learning Studio Visual Composition */}
-            <div className="lg:col-span-6">
-              <div className="relative mx-auto max-w-xl rounded-3xl border border-[#E2E8F0] bg-gradient-to-br from-[#F5F3FF] via-white to-[#EEF2FF] p-6 shadow-lg sm:p-8">
-                {/* Main Studio Blueprint Card */}
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-9 items-center justify-center rounded-lg bg-[#6D28D9] text-white">
-                        <PlayCircle className="size-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-[#171717]">
-                          HRX Learning Track Blueprint
-                        </p>
-                        <p className="text-[11px] text-[#64748B]">
-                          Curriculum &bull; Practice &bull; Verification
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant="brand">2-Portal Sync</Badge>
+            {/* Hero Right Column — Crisp Layered Portrait Frame */}
+            <div className="relative lg:col-span-6">
+              <div className="relative mx-auto max-w-[460px]">
+                {/* Floating top-left portal indicator badge */}
+                <div className="absolute -top-4 -left-4 z-10 hidden items-center gap-2.5 rounded-xl border-[1.5px] border-[#171717] bg-white px-3.5 py-2 shadow-[0_3px_0_#171717] sm:flex">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#6D28D9]">
+                    <GraduationCap className="size-4" />
                   </div>
-
-                  {/* Visual Stage Preview SVG + Track Milestones */}
-                  <div className="mt-4 grid gap-4 sm:grid-cols-12">
-                    <div className="flex flex-col items-center justify-center rounded-xl border border-[#DDD6FE] bg-gradient-to-br from-[#6D28D9] to-[#4C1D95] p-5 text-white sm:col-span-5">
-                      <svg
-                        viewBox="0 0 120 90"
-                        className="h-20 w-28"
-                        fill="none"
-                        aria-hidden="true"
-                      >
-                        <rect
-                          x="8"
-                          y="10"
-                          width="104"
-                          height="70"
-                          rx="10"
-                          fill="rgba(255,255,255,0.12)"
-                          stroke="rgba(255,255,255,0.35)"
-                          strokeWidth="2"
-                        />
-                        <circle
-                          cx="60"
-                          cy="45"
-                          r="16"
-                          fill="rgba(255,255,255,0.22)"
-                        />
-                        <path d="M55 37L70 45L55 53V37Z" fill="#FFFFFF" />
-                      </svg>
-                      <span className="mt-2 text-[11px] font-semibold tracking-wide text-[#EDE9FE]">
-                        Modular Video Player
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5 sm:col-span-7">
-                      <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
-                        <CheckCircle2 className="size-4 shrink-0 text-[#16A34A]" />
-                        <span className="font-semibold text-[#171717]">
-                          1. Sequenced Video &amp; PDF Modules
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
-                        <ClipboardCheck className="size-4 shrink-0 text-[#6D28D9]" />
-                        <span className="font-semibold text-[#171717]">
-                          2. Timed Quizzes &amp; Assignments
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
-                        <Award className="size-4 shrink-0 text-[#6D28D9]" />
-                        <span className="font-semibold text-[#171717]">
-                          3. Verifiable Completion Certificate
-                        </span>
-                      </div>
-                    </div>
+                  <div className="leading-tight">
+                    <p className="font-editorial text-xs font-bold text-[#171717]">
+                      Dual-Portal LMS
+                    </p>
+                    <p className="text-[11px] text-[#64748B]">
+                      Super Admin &amp; Learner
+                    </p>
                   </div>
                 </div>
 
-                {/* Bottom Architectural Split Pills */}
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-2xs">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#6D28D9]">
-                      <Shield className="size-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#171717]">
-                        Super Admin Portal
-                      </p>
-                      <p className="text-[11px] text-[#64748B]">
-                        Catalog, learners &amp; governance
-                      </p>
-                    </div>
-                  </div>
+                {/* Main Mentor Studio Visual */}
+                <div className="overflow-hidden rounded-2xl border-[1.5px] border-[#171717] bg-white p-2 shadow-[0_6px_0_#171717]">
+                  <img
+                    src="/images/hero-mentor.jpg"
+                    alt="HRX LMS structured mentorship and guided technical workshop"
+                    className="aspect-[4/4.3] w-full rounded-xl object-cover object-top"
+                  />
+                </div>
 
-                  <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-2xs">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#6D28D9]">
-                      <GraduationCap className="size-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#171717]">
-                        Learner Portal
-                      </p>
-                      <p className="text-[11px] text-[#64748B]">
-                        Enrolled courses &amp; progress
-                      </p>
-                    </div>
+                {/* Floating bottom-left workshop info pill */}
+                <div className="mt-4 flex items-center gap-3 rounded-xl border-[1.5px] border-[#171717] bg-white px-4 py-3 shadow-[0_4px_0_#171717] sm:absolute sm:-bottom-5 sm:-left-6 sm:mt-0 sm:max-w-[270px]">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-xs font-bold text-white">
+                    <Award className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-editorial truncate text-xs font-bold text-[#171717]">
+                      {isDemoCatalog
+                        ? `${displayCourses.length} Sample Tracks Ready`
+                        : "Structured Role Tracks"}
+                    </p>
+                    <p className="truncate text-[11px] text-[#64748B]">
+                      Modules, quizzes &amp; certificates
+                    </p>
                   </div>
                 </div>
               </div>
@@ -704,124 +738,257 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 2. Browse by Category */}
-      <section
-        id="categories"
-        className="border-b border-[#E2E8F0] bg-[#F8FAFC] py-14"
-      >
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
-                Subject Tracks
-              </p>
-              <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
-                Browse by Category
-              </h2>
-              <p className="text-sm text-[#64748B]">
-                Select any of the {categoryDirectory.length} specialized technology
-                tracks to filter the catalog below.
-              </p>
-            </div>
-            {selectedCategory !== "all" && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => setSelectedCategory("all")}
-              >
-                Show All Categories
-              </Button>
-            )}
-          </div>
-
-          <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {categoryDirectory.map((item) => {
+      {/* Section 2: Compact Editorial Feature Ribbon */}
+      <section className="border-y border-[#E2E8F0] bg-white py-5">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 sm:gap-6">
+            {FEATURE_STRIP_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isSelected =
-                selectedCategory.toLowerCase() === item.name.toLowerCase();
               return (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => handleCategoryPick(item.name)}
-                  aria-pressed={isSelected}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-xl border p-4 text-left transition-all",
-                    isSelected
-                      ? "border-[#6D28D9] bg-[#F5F3FF] shadow-xs"
-                      : "border-[#E2E8F0] bg-white hover:border-[#DDD6FE] hover:shadow-xs"
-                  )}
+                <div
+                  key={item.label}
+                  className="flex items-center gap-2.5 text-sm font-medium text-[#171717]"
                 >
-                  <div
-                    className={cn(
-                      "flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors",
-                      isSelected
-                        ? "border-[#6D28D9] bg-[#6D28D9] text-white"
-                        : "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9] group-hover:bg-[#6D28D9] group-hover:text-white"
-                    )}
-                  >
+                  <span className="inline-flex size-8 items-center justify-center rounded-full border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                     <Icon className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm leading-snug font-bold text-[#171717]">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-[#64748B]">
-                      {item.courseCount !== null
-                        ? `${item.courseCount} ${isDemoCatalog ? "demo " : ""}${
-                            item.courseCount === 1 ? "course" : "courses"
-                          }`
-                        : "Explore track"}
-                    </p>
-                  </div>
-                </button>
+                  </span>
+                  <span className="font-editorial text-sm font-semibold">
+                    {item.label}
+                  </span>
+                </div>
               );
             })}
           </div>
         </div>
       </section>
 
-      {/* Section 1: Explore All Courses */}
+      {/* Section 3: Explore Course Categories — Pastel Editorial Tiles + Controls */}
+      <section id="categories" className="bg-[#F8FAFC] py-14 sm:py-16">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="grid items-start gap-8 lg:grid-cols-12">
+            <div className="min-w-0 space-y-4 lg:col-span-4">
+              <h2 className="font-editorial text-2xl leading-tight font-bold tracking-[-0.025em] text-[#171717] sm:text-[2rem]">
+                Explore course categories
+              </h2>
+              <p className="text-sm leading-relaxed text-[#64748B]">
+                Pick any of the {categoryDirectory.length} specialized tracks to
+                filter courses below.
+              </p>
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => scrollCategoriesTrack("prev")}
+                  aria-label="Scroll course categories left"
+                  className="inline-flex size-9 items-center justify-center rounded-full border border-[#171717]/25 bg-white text-[#171717] transition-all hover:border-[#171717] hover:bg-[#F5F3FF] hover:shadow-[0_2px_0_#171717]"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollCategoriesTrack("next")}
+                  aria-label="Scroll course categories right"
+                  className="inline-flex size-9 items-center justify-center rounded-full border border-[#171717]/25 bg-white text-[#171717] transition-all hover:border-[#171717] hover:bg-[#F5F3FF] hover:shadow-[0_2px_0_#171717]"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+                {selectedCategory !== "all" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setSelectedCategory("all")}
+                    className="ml-1"
+                  >
+                    Show All Categories
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="min-w-0 lg:col-span-8">
+              <div
+                ref={categoriesTrackRef}
+                className="no-scrollbar flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2"
+              >
+                {categoryDirectory.map((item, idx) => {
+                  const Icon = item.icon;
+                  const isSelected =
+                    selectedCategory.toLowerCase() === item.name.toLowerCase();
+                  const isLeadTile =
+                    selectedCategory === "all" && idx === 0;
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => handleCategoryPick(item.name)}
+                      aria-pressed={isSelected}
+                      className={cn(
+                        "group flex h-[154px] w-[178px] shrink-0 snap-start flex-col justify-between rounded-xl border p-4 text-left transition-all duration-200",
+                        item.tileBg,
+                        isSelected || isLeadTile
+                          ? "border-[1.5px] border-[#171717] shadow-[0_4px_0_#171717]"
+                          : "border-[#E2E8F0] hover:-translate-y-0.5 hover:border-[#171717] hover:shadow-[0_4px_0_#171717]"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "inline-flex size-9 items-center justify-center rounded-full border border-[#E2E8F0] shadow-2xs transition-colors",
+                          isSelected
+                            ? "border-[#171717] bg-[#6D28D9] text-white"
+                            : item.iconBg
+                        )}
+                      >
+                        <Icon className="size-4" />
+                      </span>
+
+                      <div className="space-y-0.5">
+                        <p className="font-editorial line-clamp-2 text-sm leading-snug font-bold text-[#171717]">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#64748B]">
+                          {item.courseCount !== null
+                            ? `${item.courseCount} ${isDemoCatalog ? "demo " : ""}${
+                                item.courseCount === 1 ? "course" : "courses"
+                              }`
+                            : "Explore track"}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 4: Platform Learning Spotlight — Editorial Layered Media Showcase */}
+      <section id="platform-spotlight" className="bg-[#F8FAFC] py-10 sm:py-14">
+        <div className="mx-auto max-w-[1120px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mb-8 max-w-2xl space-y-2 text-center">
+            <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717] sm:text-[2.15rem]">
+              Inside the HRX learning workspace
+            </h2>
+            <p className="text-sm leading-relaxed text-[#64748B]">
+              Experience structured course navigation, focused lesson viewing,
+              and clean progress milestones built for teams and independent
+              learners.
+            </p>
+          </div>
+
+          <div className="relative">
+            {/* Layered top workspace photo */}
+            <div className="relative z-10 mx-auto max-w-[780px] overflow-hidden rounded-2xl border-[1.5px] border-[#171717] bg-white p-1.5 shadow-[0_6px_0_#171717]">
+              <img
+                src="/images/demo-workspace.jpg"
+                alt="Learner engaging with interactive engineering coursework on laptop"
+                className="aspect-video w-full rounded-xl object-cover"
+              />
+            </div>
+
+            {/* Layered soft-violet summary band directly underneath */}
+            <div className="-mt-12 rounded-2xl border border-[#DDD6FE] bg-[#EDE9FE]/85 px-6 pt-20 pb-8 sm:px-10">
+              <div className="grid items-center gap-6 md:grid-cols-12">
+                <div className="space-y-3 md:col-span-6">
+                  <p className="font-editorial text-xl leading-snug font-bold text-[#171717]">
+                    Structured skill tracks built for real-world mastery across
+                    two focused portals.
+                  </p>
+                  <div className="pt-1">
+                    <Link
+                      to="/learn/register"
+                      className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-[#6D28D9] px-4 py-2 text-xs font-semibold text-white shadow-[0_3px_0_#171717] transition-all hover:bg-[#5B21B6]"
+                    >
+                      <span>Start as a Learner</span>
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="space-y-4 md:col-span-6">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="rounded-xl border border-[#DDD6FE] bg-white/90 p-3.5">
+                      <p className="font-editorial text-2xl font-bold text-[#171717] tabular-nums">
+                        {displayCourses.length}
+                      </p>
+                      <p className="text-xs font-medium text-[#64748B]">
+                        {isDemoCatalog
+                          ? "Sample demo courses"
+                          : "Published courses"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#DDD6FE] bg-white/90 p-3.5">
+                      <p className="font-editorial text-2xl font-bold text-[#171717] tabular-nums">
+                        {categoryDirectory.length}
+                      </p>
+                      <p className="text-xs font-medium text-[#64748B]">
+                        Specialized domain tracks
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#171717]/15 bg-white px-4 py-2 text-xs font-medium text-[#171717] shadow-2xs">
+                    <CheckCircle2 className="size-3.5 shrink-0 text-[#6D28D9]" />
+                    <span>
+                      Modules, timed assessments &amp; verifiable certificates
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 5: Browse Our Courses / Explore All Courses — 3-Column Editorial Grid */}
       <section
         id="explore-all"
-        className="border-b border-[#E2E8F0] bg-white py-14"
+        className="border-y border-[#E2E8F0] bg-[#F8FAFC] py-14 sm:py-16"
       >
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
-                  Complete Catalog
-                </p>
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717] sm:text-[2.1rem]">
+                  Explore All Courses
+                </h2>
                 {isDemoCatalog && (
                   <Badge variant="brand">Sample Demo Catalog</Badge>
                 )}
                 {hasLiveCatalog && <Badge variant="brand">Live Catalog</Badge>}
               </div>
-              <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
-                Explore All Courses
-              </h2>
               <p className="text-sm text-[#64748B]">
                 {isDemoCatalog
                   ? `Showing ${filteredExploreCourses.length} of ${displayCourses.length} frontend sample demo courses across 12 categories.`
-                  : "Search, filter by category, and sort live published courses."}
+                  : "Search, filter by category, and sort published courses across teams."}
               </p>
             </div>
 
-            <Link
-              to="/explore"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "shrink-0 border-[#DDD6FE] text-[#6D28D9] hover:bg-[#F5F3FF]"
+            <div className="flex flex-wrap items-center gap-2.5">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="text-xs font-semibold text-[#64748B] hover:text-[#171717]"
+                >
+                  <X className="size-3.5" />
+                  <span>Reset Filters</span>
+                </Button>
               )}
-            >
-              <span>View All Courses</span>
-              <ArrowRight className="size-4" />
-            </Link>
+              <Link
+                to="/explore"
+                className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-[#171717] px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-[#6D28D9]"
+              >
+                <span>View All Courses</span>
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
           </div>
 
-          <div className="mb-6 grid gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 md:grid-cols-12">
+          <div className="mb-7 grid gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 md:grid-cols-12">
             <div className="relative md:col-span-5">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]" />
               <Input
@@ -830,7 +997,7 @@ export function LandingPage() {
                 placeholder="Search by course title, skill, level, or category..."
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
-                className="bg-white pr-9 pl-9"
+                className="bg-[#F8FAFC] pr-9 pl-9 focus-visible:bg-white"
               />
               {catalogSearch && (
                 <button
@@ -873,8 +1040,8 @@ export function LandingPage() {
           </div>
 
           {coursesState === "loading" ? (
-            <CourseCardsSkeleton count={4} />
-          ) : filteredExploreCourses.length === 0 ? (
+            <CourseCardsSkeleton count={6} />
+          ) : visibleExploreCourses.length === 0 ? (
             <EmptySectionNotice
               title={
                 catalogSearch || selectedCategory !== "all"
@@ -888,30 +1055,188 @@ export function LandingPage() {
               }
             />
           ) : (
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredExploreCourses.map((course) => (
-                <PublicCourseCard
-                  key={course.id}
-                  course={course}
-                  onSelectCourse={setSelectedCourse}
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {visibleExploreCourses.map((course) => (
+                  <PublicCourseCard
+                    key={course.id}
+                    course={course}
+                    onSelectCourse={setSelectedCourse}
+                  />
+                ))}
+              </div>
+
+              {!hasActiveFilters && filteredExploreCourses.length > 6 && (
+                <div className="mt-8 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllExplore((prev) => !prev)}
+                    className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-white px-5 py-2.5 text-xs font-semibold text-[#171717] shadow-[0_3px_0_#171717] transition-all hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+                  >
+                    <span>
+                      {showAllExplore
+                        ? "Show Featured 6 Courses"
+                        : `Show All ${filteredExploreCourses.length} Courses`}
+                    </span>
+                    <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>
 
-      {/* Section 2: Trending Now Across Teams */}
+      {/* Section 6: Why Learn with HRX LMS? — Soft Violet Band with Crisp White Cards */}
+      <section
+        id="why-learn"
+        className="border-b border-[#DDD6FE]/70 bg-[#F5F3FF] py-14 sm:py-16"
+      >
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mb-10 max-w-2xl space-y-2.5 text-center">
+            <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717] sm:text-[2.15rem]">
+              Built for deep mastery across teams
+            </h2>
+            <p className="text-sm leading-relaxed text-[#64748B]">
+              Every course is organized around clear learning outcomes:
+              sequenced modules, media lessons, assessments, and verifiable
+              credentials.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {WHY_LEARN_PILLARS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-xl border border-[#DDD6FE] bg-white p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#171717] hover:shadow-[0_4px_0_#171717]"
+                >
+                  <div className="mb-4 inline-flex size-10 items-center justify-center rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
+                    <Icon className="size-5" />
+                  </div>
+                  <h3 className="font-editorial text-base font-bold text-[#171717]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
+                    {item.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 7: How It Works — Circular Studio Portrait + Staggered Pastel Steps */}
+      <section
+        id="how-it-works"
+        className="border-b border-[#E2E8F0] bg-white py-14 sm:py-16"
+      >
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-12 lg:grid-cols-12">
+            {/* Left Circular Studio Composition */}
+            <div className="relative lg:col-span-5">
+              <div className="relative mx-auto max-w-[360px]">
+                {/* Dashed subtle orbit ring */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-4 rounded-full border border-dashed border-[#DDD6FE]"
+                />
+
+                <div className="overflow-hidden rounded-full border-[1.5px] border-[#171717] bg-[#F5F3FF] p-2 shadow-[0_5px_0_#171717]">
+                  <img
+                    src="/images/how-it-works-learner.jpg"
+                    alt="Engineer completing structured modules and certifications in HRX LMS"
+                    className="aspect-square w-full rounded-full object-cover"
+                  />
+                </div>
+
+                {/* Top-right floating milestone badge */}
+                <div className="mt-4 flex items-center gap-2 rounded-xl border-[1.5px] border-[#171717] bg-white px-3.5 py-2 shadow-[0_3px_0_#171717] sm:absolute sm:top-4 sm:-right-6 sm:mt-0">
+                  <span className="inline-flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <CheckCircle2 className="size-3.5" />
+                  </span>
+                  <div className="leading-tight">
+                    <p className="font-editorial text-xs font-bold text-[#171717]">
+                      Track Completed
+                    </p>
+                    <p className="text-[10px] text-[#64748B]">
+                      Certificate ready
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bottom-right floating track pill */}
+                <div className="mt-3 rounded-xl border-[1.5px] border-[#171717] bg-white px-4 py-2.5 shadow-[0_3px_0_#171717] sm:absolute sm:-right-4 sm:bottom-4 sm:mt-0">
+                  <p className="font-editorial text-xs font-bold text-[#171717]">
+                    5-Stage Workflow
+                  </p>
+                  <p className="text-[11px] text-[#64748B]">
+                    Discover to certified credential
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Staggered Pastel Steps */}
+            <div className="space-y-5 lg:col-span-7">
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717] sm:text-[2.1rem]">
+                  How it works in 5 simple steps
+                </h2>
+                <p className="text-sm text-[#64748B]">
+                  A straightforward journey taking learners from course
+                  discovery to verified completion credentials.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {HOW_IT_WORKS_STEPS.map((step) => {
+                  const Icon = step.icon;
+                  return (
+                    <div
+                      key={step.number}
+                      className={cn(
+                        "flex items-start gap-3.5 rounded-xl border border-[#171717]/15 p-4 transition-all hover:border-[#171717] hover:shadow-[0_3px_0_#171717]",
+                        step.tint,
+                        step.offset
+                      )}
+                    >
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-[#171717]/15 bg-white text-xs font-bold text-[#6D28D9] tabular-nums">
+                        {step.number}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-editorial text-sm font-bold text-[#171717]">
+                            {step.title}
+                          </h3>
+                          <Icon className="size-4 text-[#6D28D9]" />
+                        </div>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[#64748B]">
+                          {step.description}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 8: Trending, Highest Rated & Freshly Published Carousels */}
       <section
         id="trending"
-        className="border-b border-[#E2E8F0] bg-[#F8FAFC] py-14"
+        className="border-b border-[#E2E8F0] bg-[#F8FAFC] py-14 sm:py-16"
       >
-        <div className="mx-auto max-w-[1440px] space-y-14 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1280px] space-y-14 px-4 sm:px-6 lg:px-8">
           <div>
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
                     <Flame className="size-3.5" />
                     <span>Trending Courses</span>
                   </span>
@@ -919,7 +1244,7 @@ export function LandingPage() {
                     <Badge variant="outline">Demo Engagement Metrics</Badge>
                   )}
                 </div>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
                   Trending Now Across Teams
                 </h2>
                 <p className="text-sm text-[#64748B]">
@@ -938,9 +1263,12 @@ export function LandingPage() {
             </div>
 
             {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={4} />
+              <CourseCardsSkeleton count={3} />
             ) : trendingCourses.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+              <CourseCarousel
+                title="Featured Trending Row"
+                ariaLabel="Trending courses carousel"
+              >
                 {trendingCourses.map((course) => (
                   <PublicCourseCard
                     key={course.id}
@@ -950,7 +1278,7 @@ export function LandingPage() {
                     onSelectCourse={setSelectedCourse}
                   />
                 ))}
-              </div>
+              </CourseCarousel>
             ) : (
               <EmptySectionNotice
                 title="No trending courses available yet"
@@ -959,12 +1287,11 @@ export function LandingPage() {
             )}
           </div>
 
-          {/* Section 3: Highest Rated by Verified Reviews */}
           <div id="top-rated">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
                     <Trophy className="size-3.5" />
                     <span>Top-Rated Selection</span>
                   </span>
@@ -972,7 +1299,7 @@ export function LandingPage() {
                     <Badge variant="outline">Sample / Demo Ratings</Badge>
                   )}
                 </div>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
                   Highest Rated by Verified Reviews
                 </h2>
               </div>
@@ -986,9 +1313,12 @@ export function LandingPage() {
             </div>
 
             {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={4} />
+              <CourseCardsSkeleton count={3} />
             ) : topRatedCourses.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+              <CourseCarousel
+                title="Top-Rated Picks"
+                ariaLabel="Top-rated courses carousel"
+              >
                 {topRatedCourses.map((course, idx) => (
                   <PublicCourseCard
                     key={course.id}
@@ -998,7 +1328,7 @@ export function LandingPage() {
                     onSelectCourse={setSelectedCourse}
                   />
                 ))}
-              </div>
+              </CourseCarousel>
             ) : (
               <EmptySectionNotice
                 title="No course ratings or reviews recorded yet"
@@ -1006,17 +1336,71 @@ export function LandingPage() {
               />
             )}
           </div>
+
+          <div id="newly-added">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
+                    <Sparkles className="size-3.5" />
+                    <span>New Catalog Additions</span>
+                  </span>
+                  {isDemoCatalog && (
+                    <Badge variant="outline">Sample Release Labels</Badge>
+                  )}
+                </div>
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
+                  Freshly Published Releases
+                </h2>
+                <p className="text-sm text-[#64748B]">
+                  {isDemoCatalog
+                    ? "Recently added sample courses featuring New badges and demo release timestamps."
+                    : "Most recently published courses across the platform."}
+                </p>
+              </div>
+              <Link
+                to="/explore?sort=newest"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#6D28D9] hover:underline"
+              >
+                <span>See newest courses</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            </div>
+
+            {coursesState === "loading" ? (
+              <CourseCardsSkeleton count={3} />
+            ) : newlyAddedCourses.length > 0 ? (
+              <CourseCarousel
+                title="Latest Releases"
+                ariaLabel="Freshly published courses carousel"
+              >
+                {newlyAddedCourses.map((course) => (
+                  <PublicCourseCard
+                    key={course.id}
+                    course={course}
+                    showNewBadge
+                    onSelectCourse={setSelectedCourse}
+                  />
+                ))}
+              </CourseCarousel>
+            ) : (
+              <EmptySectionNotice
+                title="No newly published courses yet"
+                description="Recently published courses appear here as soon as they are created and published."
+              />
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Section 4 & 5: Recommended Starting Tracks & Freshly Published Releases */}
-      <section className="border-b border-[#E2E8F0] bg-white py-14">
-        <div className="mx-auto max-w-[1440px] space-y-14 px-4 sm:px-6 lg:px-8">
+      {/* Section 9: Recommended Starting Tracks & Popular Learning Topics — Crisp Offset Editorial Cards */}
+      <section className="bg-white py-14 sm:py-16">
+        <div className="mx-auto max-w-[1280px] space-y-14 px-4 sm:px-6 lg:px-8">
           <div id="recommended">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
                     <TrendingUp className="size-3.5" />
                     <span>Structured Pathways</span>
                   </span>
@@ -1024,7 +1408,7 @@ export function LandingPage() {
                     <Badge variant="brand">Demo Starting Tracks</Badge>
                   )}
                 </div>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
+                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
                   Recommended Starting Tracks
                 </h2>
                 <p className="text-sm text-[#64748B]">
@@ -1038,7 +1422,7 @@ export function LandingPage() {
             {coursesState === "loading" ? (
               <CourseCardsSkeleton count={2} />
             ) : hasLiveCatalog && recommendedCourses.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {recommendedCourses.map((course) => (
                   <PublicCourseCard
                     key={course.id}
@@ -1048,26 +1432,26 @@ export function LandingPage() {
                 ))}
               </div>
             ) : isDemoCatalog ? (
-              <div className="grid gap-5 md:grid-cols-2">
+              <div className="grid gap-6 md:grid-cols-2">
                 {DEMO_LEARNING_TRACKS.map((track) => {
                   const trackCourses = track.course_ids
-                    .map((id) => DEMO_PUBLIC_COURSES.find((c) => c.id === id))
+                    .map((id) => publishedDemoCourses.find((c) => c.id === id))
                     .filter((c): c is NonNullable<typeof c> => Boolean(c));
                   return (
-                    <Card
+                    <div
                       key={track.id}
-                      className="overflow-hidden border-[#E2E8F0] bg-[#F8FAFC] transition-all hover:border-[#DDD6FE] hover:bg-white hover:shadow-md"
+                      className="overflow-hidden rounded-xl border-[1.5px] border-[#171717] bg-white p-6 shadow-[0_4px_0_#171717] transition-all hover:-translate-y-0.5"
                     >
-                      <CardContent className="space-y-4 p-6">
+                      <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Badge variant="brand">Demo Starter Track</Badge>
-                          <span className="text-xs font-semibold text-[#64748B]">
+                          <span className="text-xs font-medium text-[#64748B]">
                             {track.level_range} • {track.total_duration_label}
                           </span>
                         </div>
 
                         <div className="space-y-1">
-                          <h3 className="text-lg font-extrabold text-[#171717]">
+                          <h3 className="font-editorial text-lg font-bold text-[#171717]">
                             {track.title}
                           </h3>
                           <p className="text-xs leading-relaxed text-[#64748B]">
@@ -1075,8 +1459,8 @@ export function LandingPage() {
                           </p>
                         </div>
 
-                        <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-3.5">
-                          <p className="text-[11px] font-bold tracking-wide text-[#6D28D9] uppercase">
+                        <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                          <p className="text-[11px] font-bold text-[#6D28D9]">
                             Included Courses ({trackCourses.length})
                           </p>
                           <ul className="space-y-2">
@@ -1085,7 +1469,7 @@ export function LandingPage() {
                                 <button
                                   type="button"
                                   onClick={() => setSelectedCourse(course)}
-                                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left transition-colors hover:border-[#DDD6FE] hover:bg-[#F5F3FF]"
+                                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-left transition-colors hover:border-[#171717] hover:bg-[#F5F3FF]"
                                 >
                                   <div className="flex min-w-0 items-center gap-2.5">
                                     <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
@@ -1112,8 +1496,8 @@ export function LandingPage() {
                           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
                           <span>{track.target_outcome}</span>
                         </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -1125,208 +1509,90 @@ export function LandingPage() {
             )}
           </div>
 
-          {/* Section 5: Freshly Published Releases */}
-          <div id="newly-added">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <div
+            id="popular-topics"
+            className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 sm:p-8"
+          >
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
-                    <Sparkles className="size-3.5" />
-                    <span>Freshly Published Releases</span>
-                  </span>
-                  {isDemoCatalog && (
-                    <Badge variant="outline">Sample Release Labels</Badge>
-                  )}
-                </div>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[#171717]">
-                  Freshly Published Releases
+                <h2 className="font-editorial text-xl font-bold tracking-[-0.02em] text-[#171717]">
+                  Popular Learning Topics
                 </h2>
-                <p className="text-sm text-[#64748B]">
-                  {isDemoCatalog
-                    ? "Recently added sample courses featuring New badges and demo release timestamps."
-                    : "Most recently published courses across the platform."}
+                <p className="text-xs text-[#64748B]">
+                  Jump directly into high-demand engineering and product skills.
                 </p>
               </div>
               <Link
-                to="/explore?sort=newest"
-                className="inline-flex items-center gap-1 text-sm font-semibold text-[#6D28D9] hover:underline"
+                to="/explore"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#6D28D9] hover:underline"
               >
-                <span>See newest courses</span>
-                <ArrowRight className="size-4" />
+                <span>Browse full catalog</span>
+                <ArrowRight className="size-3.5" />
               </Link>
             </div>
 
-            {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={4} />
-            ) : newlyAddedCourses.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-                {newlyAddedCourses.map((course) => (
-                  <PublicCourseCard
-                    key={course.id}
-                    course={course}
-                    showNewBadge
-                    onSelectCourse={setSelectedCourse}
-                  />
-                ))}
-              </div>
-            ) : (
-              <EmptySectionNotice
-                title="No newly published courses yet"
-                description="Recently published courses appear here as soon as they are created and published."
-              />
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Why Learn with HRX LMS? — Asymmetric Editorial + Bento Grid */}
-      <section
-        id="why-learn"
-        className="border-b border-[#E2E8F0] bg-[#F8FAFC] py-16"
-      >
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-4">
-              <p className="text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
-                Why Learn with HRX LMS?
-              </p>
-              <h2 className="text-3xl leading-tight font-extrabold tracking-tight text-[#171717]">
-                Built for deep mastery, not passive playlists.
-              </h2>
-              <p className="text-sm leading-relaxed text-[#64748B]">
-                Every course is governed around clear learning outcomes:
-                sequenced modules, media assets, knowledge validation, and
-                verifiable completion certificates.
-              </p>
-              <div className="pt-2">
+            <div className="flex flex-wrap gap-2.5">
+              {[
+                "Python",
+                "React.js",
+                "TypeScript",
+                "Django",
+                "AWS",
+                "Kubernetes",
+                "LLM Engineering",
+                "Machine Learning",
+                "Data Science",
+                "Cybersecurity",
+                "UI/UX Design",
+                "Java Spring",
+              ].map((topic) => (
                 <Link
-                  to="/learn/register"
-                  className={cn(
-                    buttonVariants({ variant: "default", size: "sm" })
-                  )}
+                  key={topic}
+                  to={`/explore?search=${encodeURIComponent(topic)}`}
+                  className="inline-flex items-center rounded-full border border-[#171717]/20 bg-white px-4 py-2 text-xs font-semibold text-[#171717] transition-all hover:border-[#171717] hover:bg-[#F5F3FF] hover:text-[#6D28D9] hover:shadow-[0_2px_0_#171717]"
                 >
-                  <span>Start as a Learner</span>
-                  <ArrowRight className="size-4" />
+                  {topic}
                 </Link>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-3">
-              {WHY_LEARN_PILLARS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Card
-                    key={item.title}
-                    className="border-[#E2E8F0] bg-white py-5 transition-all hover:border-[#DDD6FE] hover:shadow-sm"
-                  >
-                    <CardContent className="space-y-3 px-5 py-0">
-                      <div className="flex size-10 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
-                        <Icon className="size-5" />
-                      </div>
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-bold text-[#171717]">
-                          {item.title}
-                        </h3>
-                        <p className="text-xs leading-relaxed text-[#64748B]">
-                          {item.description}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 8. How It Works — Stepped Timeline */}
-      <section id="how-it-works" className="bg-white py-16">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto mb-10 max-w-2xl space-y-2 text-center">
-            <p className="text-xs font-bold tracking-wider text-[#6D28D9] uppercase">
-              Learning Workflow
-            </p>
-            <h2 className="text-3xl font-extrabold tracking-tight text-[#171717]">
-              How It Works
-            </h2>
-            <p className="text-sm text-[#64748B]">
-              Five transparent stages taking learners from discovery to verified
-              credential achievement.
-            </p>
+      {/* Section 10: Pre-Footer Editorial CTA Band */}
+      <section className="border-t border-[#DDD6FE] bg-[#EDE9FE]/70 py-14 sm:py-16">
+        <div className="mx-auto max-w-[900px] px-4 text-center sm:px-6 lg:px-8">
+          <div className="mx-auto mb-4 inline-flex size-11 items-center justify-center rounded-full border-[1.5px] border-[#171717] bg-white text-[#6D28D9] shadow-[0_2px_0_#171717]">
+            <Sparkles className="size-5" />
           </div>
+          <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717] sm:text-[2.2rem]">
+            Unlock your potential with HRX LMS
+          </h2>
+          <p className="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-[#64748B]">
+            Explore published tracks, monitor milestone mastery, and earn
+            verifiable certifications in one focused enterprise platform.
+          </p>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {HOW_IT_WORKS_STEPS.map((step) => {
-              const Icon = step.icon;
-              return (
-                <div
-                  key={step.number}
-                  className="relative flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 transition-all hover:border-[#DDD6FE] hover:bg-white hover:shadow-xs"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#6D28D9] text-xs font-extrabold text-white tabular-nums">
-                        {step.number}
-                      </span>
-                      <Icon className="size-5 text-[#6D28D9]" />
-                    </div>
-                    <h3 className="text-base font-bold text-[#171717]">
-                      {step.title}
-                    </h3>
-                    <p className="text-xs leading-relaxed text-[#64748B]">
-                      {step.description}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 9. Strong Final CTA — Deep Violet Gradient Centerpiece */}
-      <section className="bg-white pb-16">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#6D28D9] via-[#5B21B6] to-[#4C1D95] px-6 py-10 text-white shadow-lg sm:px-12 sm:py-14">
-            <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-              <div className="max-w-2xl space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold tracking-wider text-white uppercase">
-                  <Star className="size-3.5 fill-white" />
-                  <span>Start Learning Today</span>
-                </span>
-                <h2 className="text-2xl leading-tight font-extrabold tracking-tight sm:text-4xl">
-                  Ready to launch structured learning across your career?
-                </h2>
-                <p className="text-sm leading-relaxed text-[#EDE9FE] sm:text-base">
-                  Explore available catalog programs or create your Learner
-                  account to unlock sequenced modules, assessments, and verified
-                  certificates.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  to="/explore"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" }),
-                    "border-white bg-white font-bold text-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#5B21B6]"
-                  )}
-                >
-                  <span>Explore Courses</span>
-                  <ArrowRight className="size-4" />
-                </Link>
-                <Link
-                  to="/learn/register"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "lg" }),
-                    "border-white/50 bg-transparent font-semibold text-white hover:bg-white/15 hover:text-white"
-                  )}
-                >
-                  Get Started
-                </Link>
-              </div>
-            </div>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/learn/register"
+              className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#171717] bg-[#6D28D9] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#5B21B6]"
+            >
+              <span>Create Learner Account</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
+            <Link
+              to="/explore"
+              className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#171717] bg-white px-5 py-2.5 text-xs font-semibold text-[#171717] shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#F5F3FF]"
+            >
+              <span>Browse Catalog</span>
+            </Link>
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#171717] bg-white px-5 py-2.5 text-xs font-semibold text-[#171717] shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#F5F3FF]"
+            >
+              <span>Portal Login</span>
+            </Link>
           </div>
         </div>
       </section>

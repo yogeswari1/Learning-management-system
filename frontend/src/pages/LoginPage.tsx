@@ -159,8 +159,6 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     demoEmail: string,
     demoPassword: string
   ) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
     setEmailError(null);
     setPasswordError(null);
     setSubmitError(null);
@@ -187,6 +185,15 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
       setIsSubmitting(false);
       setDemoLoadingRole(null);
     }
+  };
+
+  const handleMissingDemoConfig = (role: "super_admin" | "learner") => {
+    clearSessionNotice();
+    setSubmitError(
+      role === "learner"
+        ? "Demo Learner account is not configured in this environment."
+        : "Demo Super Admin account is not configured in this environment."
+    );
   };
 
   return (
@@ -220,8 +227,8 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div className="w-full max-w-2xl space-y-6">
-          <div className="mx-auto w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-7 shadow-sm space-y-6">
+        <div className="w-full max-w-md space-y-5">
+          <div className="w-full rounded-xl border border-[#E2E8F0] bg-white p-7 shadow-sm space-y-6">
             <div className="space-y-2 text-center">
               <div className="mx-auto flex size-11 items-center justify-center rounded-lg bg-[#6D28D9] text-white shadow-xs">
                 <ShieldCheck className="size-6" />
@@ -380,6 +387,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
             onLoginAsLearner={(demoEmail, demoPassword) =>
               void handleDemoLogin("learner", demoEmail, demoPassword)
             }
+            onMissingConfig={handleMissingDemoConfig}
           />
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-[#64748B]">

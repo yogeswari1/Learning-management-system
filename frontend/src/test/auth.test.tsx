@@ -4,7 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "@/App";
-import { SIDEBAR_NAV_ITEMS } from "@/config/navigation";
+import {
+  ADMIN_MORE_NAV_ITEMS,
+  ADMIN_PRIMARY_NAV_ITEMS,
+} from "@/config/navigation";
 import { AuthProvider } from "@/context/AuthContext";
 import { setTokens } from "@/lib/auth-storage";
 
@@ -174,7 +177,7 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     await user.click(screen.getByRole("button", { name: "Sign In to Portal" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Super Admin Dashboard" })
+      await screen.findByRole("heading", { level: 1, name: "Dashboard" })
     ).toBeInTheDocument();
     expect(screen.getAllByText(mockUser.email).length).toBeGreaterThanOrEqual(1);
     expect(
@@ -224,7 +227,7 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     renderApp("/");
 
     expect(
-      await screen.findByRole("heading", { name: "Super Admin Dashboard" })
+      await screen.findByRole("heading", { level: 1, name: "Dashboard" })
     ).toBeInTheDocument();
     expect(
       window.sessionStorage.getItem("lms_super_admin_access_token")
@@ -264,21 +267,35 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     ).toBeNull();
   });
 
-  it("renders all 11 sidebar navigation items, updates breadcrumbs, and toggles mobile drawer", async () => {
+  it("renders horizontal top navigation without a left sidebar, opens More menu, updates breadcrumbs, and toggles mobile menu", async () => {
     setTokens({ access: "valid-access", refresh: "valid-refresh" });
     mockAuthenticatedSession();
 
-    renderApp("/");
+    const { container } = renderApp("/");
     const user = userEvent.setup();
 
     const nav = await screen.findByRole("navigation", {
       name: "Super Admin Navigation",
     });
-    for (const item of SIDEBAR_NAV_ITEMS) {
+    expect(container.querySelector("aside")).toBeNull();
+
+    for (const item of ADMIN_PRIMARY_NAV_ITEMS) {
       expect(within(nav).getByRole("link", { name: item.label })).toBeInTheDocument();
     }
 
-    await user.click(within(nav).getByRole("link", { name: "Settings" }));
+    await user.click(
+      within(nav).getByRole("button", { name: "More admin tools" })
+    );
+    const moreMenu = await screen.findByRole("menu", {
+      name: "Additional admin links",
+    });
+    for (const item of ADMIN_MORE_NAV_ITEMS) {
+      expect(
+        within(moreMenu).getByRole("link", { name: item.label })
+      ).toBeInTheDocument();
+    }
+
+    await user.click(within(moreMenu).getByRole("link", { name: "Settings" }));
     expect(
       await screen.findByRole("heading", { name: "Settings" })
     ).toBeInTheDocument();
@@ -288,21 +305,21 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
 
     await user.click(screen.getByRole("link", { name: "Back to Dashboard" }));
     expect(
-      await screen.findByRole("heading", { name: "Super Admin Dashboard" })
+      await screen.findByRole("heading", { level: 1, name: "Dashboard" })
     ).toBeInTheDocument();
 
-    // Open and close mobile drawer
+    // Open and close top-anchored mobile menu
     await user.click(
       screen.getByRole("button", { name: "Open navigation menu" })
     );
     expect(
-      screen.getByRole("dialog", { name: "Super Admin Sidebar Drawer" })
+      screen.getByRole("dialog", { name: "Super Admin Top Navigation Menu" })
     ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Close navigation menu" })
     );
     expect(
-      screen.queryByRole("dialog", { name: "Super Admin Sidebar Drawer" })
+      screen.queryByRole("dialog", { name: "Super Admin Top Navigation Menu" })
     ).not.toBeInTheDocument();
   });
 
@@ -441,7 +458,7 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     const user = userEvent.setup();
 
     expect(
-      await screen.findByRole("img", { name: "Monthly Revenue bar chart" })
+      await screen.findByRole("img", { name: "Revenue Overview bar chart" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("img", { name: "Enrollment Trends line chart" })
@@ -452,8 +469,8 @@ describe("HRX LMS Super Admin Authentication & Dashboard Shell", () => {
     expect(screen.getByText("INV-9041")).toBeInTheDocument();
     expect(screen.getByText("$499")).toBeInTheDocument();
 
-    // Switch date filter to 7 days and verify query param updates
-    await user.click(screen.getByRole("button", { name: "7 days" }));
+    // Switch date filter to Last 7 Days and verify query param updates
+    await user.click(screen.getByRole("button", { name: "Last 7 Days" }));
     await waitFor(() => {
       const trendCall7d = fetchMock.mock.calls.find(([url]) =>
         String(url).includes("/api/v1/dashboard/trends/?range=7d")

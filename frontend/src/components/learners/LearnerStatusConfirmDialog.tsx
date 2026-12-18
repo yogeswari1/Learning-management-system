@@ -10,6 +10,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useAuth } from "@/context/useAuth";
+import {
+  isResourceDemoMode,
+  updateDemoLearnerStatus,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   LEARNERS_ENDPOINT,
@@ -25,6 +30,7 @@ export interface LearnerStatusActionTarget {
 
 interface LearnerStatusConfirmDialogProps {
   target: LearnerStatusActionTarget | null;
+  isDemoMode?: boolean;
   onClose: () => void;
   onUpdated: (updated: LearnerRecord) => void;
 }
@@ -67,9 +73,11 @@ const ACTION_CONFIG: Record<
 
 export function LearnerStatusConfirmDialog({
   target,
+  isDemoMode = false,
   onClose,
   onUpdated,
 }: LearnerStatusConfirmDialogProps) {
+  const { user } = useAuth();
   const [isUpdating, setIsUpdating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -105,6 +113,18 @@ export function LearnerStatusConfirmDialog({
     setErrorMessage(null);
     setIsUpdating(true);
     try {
+      if (isDemoMode || isResourceDemoMode("learners")) {
+        const updated = updateDemoLearnerStatus(
+          learner.id,
+          nextStatus,
+          user?.email
+        );
+        if (!updated) {
+          throw new Error("Learner record was not found in Demo Mode.");
+        }
+        onUpdated(updated);
+        return;
+      }
       const updated = await updateLearnerStatus(learner.id, nextStatus);
       onUpdated(updated);
     } catch (err) {
@@ -144,7 +164,7 @@ export function LearnerStatusConfirmDialog({
               id="learner-status-dialog-title"
               className="flex items-center gap-2 text-base"
             >
-              <ActionIcon className="size-4 text-teal" />
+              <ActionIcon className="size-4 text-[#6D28D9]" />
               <span>{config.title}</span>
             </CardTitle>
             <CardDescription className="text-xs">

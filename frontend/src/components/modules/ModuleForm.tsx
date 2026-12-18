@@ -22,6 +22,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  isResourceDemoMode,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   COURSES_ENDPOINT,
@@ -113,9 +117,16 @@ export function ModuleForm({
       : [createEmptyMediaDraft()]
   );
 
-  const [courses, setCourses] = useState<CourseRecord[]>([]);
+  const { courses: demoStoreCourses } = useDemoPlatformStore();
+  const [courses, setCourses] = useState<CourseRecord[]>(() =>
+    isResourceDemoMode("courses") || isResourceDemoMode("modules")
+      ? demoStoreCourses
+      : []
+  );
   const [coursesAvailable, setCoursesAvailable] = useState(false);
-  const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const [coursesLoaded, setCoursesLoaded] = useState(
+    () => isResourceDemoMode("courses") || isResourceDemoMode("modules")
+  );
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -123,6 +134,9 @@ export function ModuleForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    if (isResourceDemoMode("courses") || isResourceDemoMode("modules")) {
+      return;
+    }
     const controller = new AbortController();
     fetchCourses({ page: 1, pageSize: 100 }, controller.signal)
       .then((res) => {
@@ -134,13 +148,13 @@ export function ModuleForm({
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setCourses([]);
+          setCourses(demoStoreCourses);
           setCoursesAvailable(false);
           setCoursesLoaded(true);
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [demoStoreCourses]);
 
   const updateMediaField = (
     index: number,
@@ -327,12 +341,12 @@ export function ModuleForm({
                 <Label htmlFor="module-course">Course</Label>
                 <Link
                   to="/courses"
-                  className="text-[11px] font-medium text-teal hover:underline"
+                  className="text-[11px] font-medium text-[#6D28D9] hover:underline"
                 >
                   View Courses
                 </Link>
               </div>
-              {coursesAvailable && courses.length > 0 ? (
+              {courses.length > 0 ? (
                 <Select
                   id="module-course"
                   name="course_id"

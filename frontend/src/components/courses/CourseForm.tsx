@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   COURSE_CATEGORIES_ENDPOINT,
@@ -79,6 +80,7 @@ export function CourseForm({
     initialValues?.status ?? "draft"
   );
 
+  const { categories: demoStoreCategories } = useDemoPlatformStore();
   const [categoriesAvailable, setCategoriesAvailable] = useState(false);
   const [categories, setCategories] = useState<CourseCategoryOption[]>([]);
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
@@ -92,13 +94,42 @@ export function CourseForm({
     const controller = new AbortController();
     fetchCourseCategories(controller.signal).then((result) => {
       if (!controller.signal.aborted) {
-        setCategoriesAvailable(result.available);
-        setCategories(result.categories);
+        if (result.available) {
+          setCategoriesAvailable(true);
+          setCategories(result.categories);
+        } else {
+          setCategoriesAvailable(false);
+          const demoOptions: CourseCategoryOption[] = demoStoreCategories
+            .filter(
+              (c) => c.status !== "inactive" || c.id === initialValues?.category_id
+            )
+            .map((c) => ({
+              id: c.id,
+              name: c.name,
+              slug: c.slug,
+              status: c.status,
+            }));
+          if (
+            initialValues?.category &&
+            initialValues.category !== "—" &&
+            !demoOptions.some(
+              (opt) =>
+                opt.name.toLowerCase() === initialValues.category.toLowerCase()
+            )
+          ) {
+            demoOptions.unshift({
+              id: initialValues.category_id ?? initialValues.category,
+              name: initialValues.category,
+              status: "active",
+            });
+          }
+          setCategories(demoOptions);
+        }
         setCategoriesLoaded(true);
       }
     });
     return () => controller.abort();
-  }, []);
+  }, [demoStoreCategories, initialValues?.category, initialValues?.category_id]);
 
   useEffect(() => {
     return () => {
@@ -145,7 +176,10 @@ export function CourseForm({
     }
 
     const trimmedThumb = thumbnailUrl.trim();
-    if (trimmedThumb && !/^https?:\/\/.+/i.test(trimmedThumb)) {
+    if (
+      trimmedThumb &&
+      !/^(https?:\/\/.+|data:image\/.+|\/.+)/i.test(trimmedThumb)
+    ) {
       next.thumbnail_url = "Thumbnail URL must start with http:// or https://.";
     }
 
@@ -318,20 +352,28 @@ export function CourseForm({
                 <Label htmlFor="course-category">Category</Label>
                 <Link
                   to="/categories"
-                  className="text-[11px] font-medium text-teal hover:underline"
+                  className="text-[11px] font-medium text-[#6D28D9] hover:underline"
                 >
                   Manage Categories
                 </Link>
               </div>
-              {categoriesAvailable &&
-              categories.some(
+              {categories.some(
                 (cat) =>
-                  cat.status !== "inactive" || cat.id === initialValues?.category_id
+                  cat.status !== "inactive" ||
+                  cat.id === initialValues?.category_id ||
+                  cat.name === initialValues?.category
               ) ? (
                 <Select
                   id="course-category"
                   name="category"
-                  value={categoryId}
+                  value={
+                    categoryId ||
+                    categories.find(
+                      (c) =>
+                        c.name.toLowerCase() === category.trim().toLowerCase()
+                    )?.id ||
+                    ""
+                  }
                   onChange={(e) => {
                     const nextId = e.target.value;
                     setCategoryId(nextId);

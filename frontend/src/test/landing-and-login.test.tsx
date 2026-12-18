@@ -31,7 +31,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     window.sessionStorage.clear();
   });
 
-  it("renders all 5 marketplace sections in exact order, 12 categories, >=15 demo courses, and 4 starter tracks when API returns 404", async () => {
+  it("renders the editorial hero, course categories, platform spotlight, catalog search, and marketplace sections", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse({ detail: "Not found" }, 404)
     );
@@ -39,19 +39,27 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     const user = userEvent.setup();
     renderApp("/");
 
+    const heroHeading = await screen.findByRole("heading", {
+      level: 1,
+      name: /Find suitable courses from the/i,
+    });
+    expect(heroHeading).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", {
-        name: /Build real engineering & business mastery/i,
-      })
+      screen.getByRole("heading", { name: "Explore All Courses" })
     ).toBeInTheDocument();
 
-    // Navbar & Hero CTAs
+    // Verify editorial hero sits directly below navigation inside <main>
+    const main = screen.getByRole("main");
+    const firstSection = main.querySelector("section");
+    expect(firstSection?.id).toBe("hero");
+
+    // Top navigation remains intact
     expect(
       screen.getAllByRole("link", { name: "Home" }).length
     ).toBeGreaterThanOrEqual(1);
     expect(
       screen.getAllByRole("link", { name: /Explore Courses/i }).length
-    ).toBeGreaterThanOrEqual(2);
+    ).toBeGreaterThanOrEqual(1);
     expect(
       screen.getAllByRole("link", { name: "Categories" }).length
     ).toBeGreaterThanOrEqual(1);
@@ -68,9 +76,8 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     const getStartedLinks = screen.getAllByRole("link", {
       name: "Get Started",
     });
-    expect(getStartedLinks.length).toBeGreaterThanOrEqual(2);
+    expect(getStartedLinks.length).toBeGreaterThanOrEqual(1);
     expect(getStartedLinks[0]).toHaveAttribute("href", "/learn/register");
-    expect(screen.getByLabelText("Hero search courses")).toBeInTheDocument();
 
     // Clearly labeled Sample Demo Catalog notice and section ordering
     expect(
@@ -78,13 +85,25 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     ).toBeInTheDocument();
 
     const orderedHeadings = [
+      heroHeading,
+      screen.getByRole("heading", { name: "Explore course categories" }),
+      screen.getByRole("heading", {
+        name: "Inside the HRX learning workspace",
+      }),
       screen.getByRole("heading", { name: "Explore All Courses" }),
+      screen.getByRole("heading", {
+        name: "Built for deep mastery across teams",
+      }),
+      screen.getByRole("heading", { name: "How it works in 5 simple steps" }),
       screen.getByRole("heading", { name: "Trending Now Across Teams" }),
       screen.getByRole("heading", {
         name: "Highest Rated by Verified Reviews",
       }),
-      screen.getByRole("heading", { name: "Recommended Starting Tracks" }),
       screen.getByRole("heading", { name: "Freshly Published Releases" }),
+      screen.getByRole("heading", { name: "Recommended Starting Tracks" }),
+      screen.getByRole("heading", {
+        name: "Unlock your potential with HRX LMS",
+      }),
     ];
     for (let i = 0; i < orderedHeadings.length - 1; i += 1) {
       expect(
@@ -95,7 +114,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
 
     // All 12 Marketplace Categories
     const categoriesSection = screen
-      .getByRole("heading", { name: "Browse by Category" })
+      .getByRole("heading", { name: "Explore course categories" })
       .closest("section");
     expect(categoriesSection).not.toBeNull();
     for (const category of [
@@ -127,7 +146,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
       screen.queryByText(/Demo Preview Active/i)
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Showing 16 of 16 frontend sample demo courses/i)
+      screen.getByText(/Showing 20 of 20 frontend sample demo courses/i)
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /View All Courses/i })
@@ -155,7 +174,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     await user.click(catalogSearchInput);
     await user.paste("Kubernetes");
     expect(
-      screen.getByText(/Showing 1 of 16 frontend sample demo courses/i)
+      screen.getByText(/Showing 1 of 20 frontend sample demo courses/i)
     ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Clear catalog search" })
@@ -165,8 +184,16 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
       "UI/UX Design"
     );
     expect(
-      screen.getByText(/Showing 1 of 16 frontend sample demo courses/i)
+      screen.getByText(/Showing 1 of 20 frontend sample demo courses/i)
     ).toBeInTheDocument();
+
+    // Popular Learning Topics quick-discovery section
+    expect(
+      screen.getByRole("heading", { name: "Popular Learning Topics" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Kubernetes" })
+    ).toHaveAttribute("href", "/explore?search=Kubernetes");
 
     // Why Learn with HRX LMS?
     expect(screen.getByText("Structured Learning")).toBeInTheDocument();
@@ -291,7 +318,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     expect(await screen.findByText("Course Summary")).toBeInTheDocument();
   });
 
-  it("navigates via Hero Search to /explore, Learner Register, and Footer legal/info routes", async () => {
+  it("navigates via Header Course Search to /explore, Learner Register, and Footer legal/info routes", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse({ detail: "Not found" }, 404)
     );
@@ -299,8 +326,8 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     const user = userEvent.setup();
     renderApp("/");
 
-    await user.type(screen.getByLabelText("Hero search courses"), "Python");
-    await user.click(screen.getByRole("button", { name: "Search Courses" }));
+    const headerSearch = screen.getByLabelText("Global public course search");
+    await user.type(headerSearch, "Python{Enter}");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Explore Courses" })
@@ -338,7 +365,8 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     ).toBeInTheDocument();
   });
 
-  it("shows honest unconfigured notices on /login when no verified demo accounts are configured", async () => {
+  it("hides demo credentials and displays a clear error if Try Demo Account buttons are unconfigured", async () => {
+    const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/login"]}>
         <AuthProvider>
@@ -350,27 +378,25 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     );
 
     expect(
-      await screen.findByText("Demo Login Credentials")
-    ).toBeInTheDocument();
-    expect(screen.getByText("Super Admin Demo")).toBeInTheDocument();
-    expect(screen.getByText("Learner Demo")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Demo credentials are not configured for Super Admin/i)
+      await screen.findByRole("heading", { name: "Try Demo Account" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Demo credentials are not configured for Learner accounts/i
-      )
+      screen.getByRole("button", { name: "Demo Learner" })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Demo Super Admin" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Copy/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Demo Login Credentials/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Demo Learner" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Demo Learner account is not configured in this environment."
+    );
   });
 
-  it("supports copy-to-clipboard and one-click Super Admin demo login", async () => {
+  it("never exposes credentials in the UI and authenticates via Demo Super Admin button", async () => {
     const user = userEvent.setup();
-    const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: writeTextMock },
-      configurable: true,
-    });
 
     const overrideConfig: DemoCredentialsConfig = {
       superAdmin: {
@@ -418,19 +444,15 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
       </MemoryRouter>
     );
 
-    await user.click(
-      screen.getByRole("button", { name: "Copy Super Admin email" })
-    );
-    expect(writeTextMock).toHaveBeenCalledWith("demo-admin@hrx.test");
+    // Ensure no credentials appear anywhere in DOM or inputs
+    expect(screen.queryByText("demo-admin@hrx.test")).not.toBeInTheDocument();
+    expect(screen.queryByText("DemoAdmin!Pass1")).not.toBeInTheDocument();
+    expect(screen.queryByText("demo-learner@hrx.test")).not.toBeInTheDocument();
+    expect(screen.queryByText("DemoLearner!Pass1")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Work Email")).toHaveValue("");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
 
-    await user.click(
-      screen.getByRole("button", { name: "Copy Learner password" })
-    );
-    expect(writeTextMock).toHaveBeenCalledWith("DemoLearner!Pass1");
-
-    await user.click(
-      screen.getByRole("button", { name: "Login as Super Admin" })
-    );
+    await user.click(screen.getByRole("button", { name: "Demo Super Admin" }));
 
     await waitFor(() => {
       expect(
@@ -443,7 +465,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
     );
   });
 
-  it("authenticates Learner via one-click demo button, opens Learner Dashboard, isolates roles, and logs out", async () => {
+  it("authenticates Learner via Demo Learner button, opens Learner Dashboard, isolates roles, and logs out", async () => {
     const user = userEvent.setup();
     const overrideConfig: DemoCredentialsConfig = {
       superAdmin: {
@@ -504,8 +526,8 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
       </MemoryRouter>
     );
 
-    // Clicking Login as Learner authenticates cleanly via /api/v1/learner/auth/login/
-    await user.click(screen.getByRole("button", { name: "Login as Learner" }));
+    // Clicking Demo Learner authenticates cleanly via /api/v1/learner/auth/login/
+    await user.click(screen.getByRole("button", { name: "Demo Learner" }));
 
     expect(
       await screen.findByRole("heading", { name: "Learner Dashboard" })
@@ -584,7 +606,7 @@ describe("HRX LMS Redesigned Public Landing Page, Marketplace & Demo Login Panel
       </MemoryRouter>
     );
 
-    await user.click(screen.getByRole("button", { name: "Login as Learner" }));
+    await user.click(screen.getByRole("button", { name: "Demo Learner" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Invalid email or password."
     );

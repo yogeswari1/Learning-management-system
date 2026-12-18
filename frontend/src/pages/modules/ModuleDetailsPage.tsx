@@ -9,7 +9,7 @@ import {
   RefreshCw,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { MediaTypeBadge } from "@/components/modules/MediaTypeBadge";
 import { ModuleStatusBadge } from "@/components/modules/ModuleStatusBadge";
@@ -35,6 +35,9 @@ import { cn } from "@/lib/utils";
 
 export function ModuleDetailsPage() {
   const { moduleId = "" } = useParams<{ moduleId: string }>();
+  const location = useLocation();
+  const demoNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
   const { loadState, moduleRecord, isSampleData, errorMessage, reload } =
     useModuleDetail(moduleId);
 
@@ -53,7 +56,7 @@ export function ModuleDetailsPage() {
               <ArrowLeft className="text-[#6D28D9]" />
               <span>Back to Modules &amp; Media</span>
             </Link>
-            {loadState === "ready" && moduleRecord && !isSampleData && (
+            {loadState === "ready" && moduleRecord && (
               <Link
                 to={`/modules-media/${encodeURIComponent(moduleRecord.id)}/edit`}
                 className={cn(buttonVariants({ size: "sm" }))}
@@ -66,6 +69,15 @@ export function ModuleDetailsPage() {
           </>
         }
       />
+
+      {demoNotice && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {demoNotice}
+        </div>
+      )}
 
       {loadState === "loading" && (
         <PanelSkeleton cards={2} label="Loading module details" />
@@ -105,7 +117,7 @@ export function ModuleDetailsPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Retry</span>
             </Button>
           </CardContent>
@@ -137,13 +149,13 @@ export function ModuleDetailsPage() {
 
               <div className="grid gap-4 rounded-lg border border-border bg-background p-4 text-xs sm:grid-cols-3">
                 <div className="flex items-start gap-2.5">
-                  <BookOpen className="mt-0.5 size-4 text-teal" />
+                  <BookOpen className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
                     <p className="text-muted-foreground">Parent Course</p>
                     {moduleRecord.course_id ? (
                       <Link
                         to={`/courses/${encodeURIComponent(moduleRecord.course_id)}`}
-                        className="mt-0.5 block font-semibold text-foreground hover:text-teal"
+                        className="mt-0.5 block font-semibold text-foreground hover:text-[#6D28D9]"
                       >
                         {moduleRecord.course_title}
                       </Link>
@@ -156,7 +168,7 @@ export function ModuleDetailsPage() {
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <Hash className="mt-0.5 size-4 text-teal" />
+                  <Hash className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
                     <p className="text-muted-foreground">Module Order</p>
                     <p className="mt-0.5 font-semibold tabular-nums text-foreground">
@@ -166,7 +178,7 @@ export function ModuleDetailsPage() {
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <Calendar className="mt-0.5 size-4 text-teal" />
+                  <Calendar className="mt-0.5 size-4 text-[#6D28D9]" />
                   <div>
                     <p className="text-muted-foreground">Last Updated</p>
                     <p className="mt-0.5 font-semibold tabular-nums text-foreground">
@@ -227,7 +239,7 @@ export function ModuleDetailsPage() {
                                 href={item.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-teal hover:underline"
+                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#6D28D9] hover:underline"
                               >
                                 <span className="max-w-[200px] truncate">
                                   {item.url}

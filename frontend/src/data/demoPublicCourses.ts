@@ -83,14 +83,14 @@ function buildMarketplaceThumbnailSvg(
 export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   {
     id: "demo-crs-python-masterclass",
-    title: "Python Programming Masterclass",
+    title: "Python Programming for Beginners",
     description:
       "Master clean Python 3.12 syntax, data structures, OOP architecture, testing with pytest, and automation scripts.",
     category: "Python Programming",
     category_id: "demo-cat-python",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "PYTHON PROGRAMMING",
-      "Python 3.12 Masterclass",
+      "Python for Beginners",
       "Core Syntax, OOP, Pytest & Production Tooling",
       "#4C1D95",
       "#1E1B4B",
@@ -116,15 +116,15 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-fastapi-python",
-    title: "Async Python & Backend APIs",
+    title: "Data Structures and Algorithms Using Python",
     description:
-      "Design high-throughput REST APIs with Django & FastAPI, async background queues, and PostgreSQL indexing.",
+      "Master trees, graphs, dynamic programming, async Python backend APIs, and PostgreSQL algorithmic problem solving.",
     category: "Python Programming",
     category_id: "demo-cat-python",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "PYTHON PROGRAMMING",
-      "Async Python & APIs",
-      "DRF, FastAPI, PostgreSQL & JWT Security",
+      "DSA Using Python",
+      "Algorithms, Data Structures & Backend Performance",
       "#5B21B6",
       "#312E81",
       "#C4B5FD"
@@ -148,14 +148,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-fullstack-django-react",
-    title: "Full Stack TypeScript & Django",
+    title: "Full Stack Development with React and Django",
     description:
       "Architect complete enterprise web platforms uniting React TypeScript frontends with secure Django REST backends.",
     category: "Full Stack Web Development",
     category_id: "demo-cat-fullstack",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "FULL STACK WEB",
-      "TypeScript & Django Stack",
+      "React & Django Full Stack",
       "End-to-End APIs, Auth & Production Cloud Deploy",
       "#6D28D9",
       "#1E293B",
@@ -181,15 +181,15 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-fullstack-microservices",
-    title: "Modern Full Stack Web Systems",
+    title: "Node.js Backend Development",
     description:
-      "Build resilient web applications with clean REST contracts, PostgreSQL transactions, caching, and CI workflows.",
+      "Build resilient Node.js and TypeScript web applications with clean REST contracts, PostgreSQL transactions, caching, and CI workflows.",
     category: "Full Stack Web Development",
     category_id: "demo-cat-fullstack",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "FULL STACK WEB",
-      "Modern Web Systems",
-      "API Contracts, PostgreSQL & Caching Architecture",
+      "Node.js Backend Systems",
+      "REST Contracts, PostgreSQL & Caching Architecture",
       "#3730A3",
       "#0F172A",
       "#818CF8"
@@ -213,14 +213,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-java-spring",
-    title: "Java 21 & Spring Boot Enterprise",
+    title: "Enterprise Java & Spring Boot Development",
     description:
       "Develop scalable enterprise services using Java 21 virtual threads, Spring Security, JPA, and Clean Architecture.",
     category: "Java Development",
     category_id: "demo-cat-java",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "JAVA DEVELOPMENT",
-      "Java 21 & Spring Boot",
+      "Enterprise Java & Spring",
       "Microservices, JVM Tuning & Domain Modeling",
       "#7C2D12",
       "#1E293B",
@@ -246,14 +246,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-react-architecture",
-    title: "React.js & Enterprise Design Systems",
+    title: "React.js Frontend Development",
     description:
       "Craft accessible, responsive React 19 interfaces with TypeScript, Tailwind CSS, routing, and Vitest test coverage.",
     category: "React.js",
     category_id: "demo-cat-react",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "REACT.JS",
-      "React 19 Architecture",
+      "React.js Frontend Dev",
       "Hooks, State Patterns, Accessibility & Vitest",
       "#1D4ED8",
       "#0F172A",
@@ -279,14 +279,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-data-science-analytics",
-    title: "Data Science & Applied Analytics",
+    title: "Data Science with Python",
     description:
-      "Transform raw enterprise datasets into actionable forecasts with pandas, NumPy, SQL window analytics, and charts.",
+      "Transform raw enterprise datasets into actionable forecasts with Python, pandas, NumPy, SQL window analytics, and charts.",
     category: "Data Science",
     category_id: "demo-cat-ds",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "DATA SCIENCE",
-      "Applied Data Science",
+      "Data Science with Python",
       "Pandas, Statistical Modeling & Executive Insights",
       "#0F766E",
       "#134E4A",
@@ -311,14 +311,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-ai-llm-systems",
-    title: "Artificial Intelligence & LLM Systems",
+    title: "Artificial Intelligence Essentials",
     description:
       "Design retrieval-augmented AI workflows, prompt evaluation harnesses, guardrails, and structured tool agents.",
     category: "Artificial Intelligence",
     category_id: "demo-cat-ai",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "ARTIFICIAL INTELLIGENCE",
-      "AI & LLM Systems Engineering",
+      "AI Essentials & LLM Systems",
       "RAG Pipelines, Evals & Production Guardrails",
       "#6D28D9",
       "#4C1D95",
@@ -344,15 +344,15 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-ml-production",
-    title: "Machine Learning & Model Ops",
+    title: "Deep Learning with Python",
     description:
-      "Train supervised & gradient-boosted models, track feature drift, and deploy reproducible ML inference pipelines.",
+      "Train neural networks and gradient-boosted Python models, track feature drift, and deploy reproducible inference pipelines.",
     category: "Machine Learning",
     category_id: "demo-cat-ml",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "MACHINE LEARNING",
-      "Production Machine Learning",
-      "Scikit-Learn, Feature Stores & MLOps Pipelines",
+      "Deep Learning with Python",
+      "Neural Nets, Feature Stores & MLOps Pipelines",
       "#4338CA",
       "#1E1B4B",
       "#A78BFA"
@@ -376,14 +376,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-ml-foundations",
-    title: "Machine Learning Foundations",
+    title: "Machine Learning Fundamentals",
     description:
       "Build mathematical intuition for regression, classification, validation metrics, and clean model evaluation.",
     category: "Machine Learning",
     category_id: "demo-cat-ml",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "MACHINE LEARNING",
-      "ML Mathematical Foundations",
+      "Machine Learning Core",
       "Regression, Classification & Cross-Validation",
       "#5B21B6",
       "#1E293B",
@@ -408,14 +408,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-cloud-foundations",
-    title: "Cloud Computing Architecture",
+    title: "Linux and System Administration",
     description:
-      "Understand distributed VPC networking, IAM boundaries, load balancing, and resilient multi-zone architectures.",
+      "Understand distributed Linux cloud hosts, VPC networking, IAM boundaries, load balancing, and resilient multi-zone operations.",
     category: "Cloud Computing",
     category_id: "demo-cat-cloud",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "CLOUD COMPUTING",
-      "Cloud Architecture Core",
+      "Linux & Cloud Admin",
       "Networking, IAM Governance & High Availability",
       "#0369A1",
       "#0F172A",
@@ -440,7 +440,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-aws-architect",
-    title: "AWS Solutions & Serverless Ops",
+    title: "AWS Solutions & Serverless Architecture",
     description:
       "Deploy production workloads on AWS ECS, Lambda, RDS PostgreSQL, S3, and CloudWatch observability stacks.",
     category: "AWS",
@@ -473,9 +473,9 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-devops-cicd",
-    title: "DevOps, Docker & Kubernetes",
+    title: "Docker, Kubernetes & CI/CD Pipelines",
     description:
-      "Automate CI/CD delivery pipelines, container image hardening, Terraform IaC, and zero-downtime Kubernetes rollouts.",
+      "Automate DevOps CI/CD delivery pipelines, container image hardening, Terraform IaC, and zero-downtime Kubernetes rollouts.",
     category: "DevOps",
     category_id: "demo-cat-devops",
     thumbnail_url: buildMarketplaceThumbnailSvg(
@@ -506,14 +506,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-cybersecurity-appsec",
-    title: "Cybersecurity & Enterprise AppSec",
+    title: "Cybersecurity Fundamentals",
     description:
       "Harden APIs against OWASP Top 10 threats, enforce JWT token rotation, audit secrets, and lead incident response.",
     category: "Cybersecurity",
     category_id: "demo-cat-security",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "CYBERSECURITY",
-      "Enterprise AppSec Defense",
+      "Cybersecurity Core",
       "OWASP Hardening, JWT Audits & Threat Modeling",
       "#991B1B",
       "#1E1B4B",
@@ -538,14 +538,14 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-uiux-systems",
-    title: "UI/UX Design Systems & Accessibility",
+    title: "UI/UX Design with Figma",
     description:
-      "Create scalable component tokens, WCAG-compliant SaaS workflows, responsive grid layouts, and crisp UX prototypes.",
+      "Create scalable component tokens, WCAG-compliant SaaS workflows, responsive grid layouts, and interactive Figma prototypes.",
     category: "UI/UX Design",
     category_id: "demo-cat-uiux",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "UI/UX DESIGN",
-      "Enterprise Design Systems",
+      "UI/UX Design with Figma",
       "Design Tokens, Figma Workflows & WCAG AA UX",
       "#701A75",
       "#1E1B4B",
@@ -570,15 +570,15 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
   },
   {
     id: "demo-crs-cloud-zero-trust",
-    title: "Cloud FinOps & Zero-Trust Governance",
+    title: "Network Security and Administration",
     description:
-      "Combine cloud cost optimization with identity-aware workload policies across AWS and hybrid environments.",
+      "Combine cloud zero-trust network governance, VPC segmentation, and identity-aware workload policies across AWS environments.",
     category: "Cloud Computing",
     category_id: "demo-cat-cloud",
     thumbnail_url: buildMarketplaceThumbnailSvg(
       "CLOUD COMPUTING",
-      "Zero-Trust Cloud FinOps",
-      "Policy Guardrails, Billing Telemetry & Compliance",
+      "Network Security & Admin",
+      "Zero-Trust Guardrails, VPC Policies & Compliance",
       "#312E81",
       "#0F172A",
       "#60A5FA"

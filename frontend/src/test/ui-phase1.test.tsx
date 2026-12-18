@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +63,7 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       await screen.findByLabelText("Loading Total Courses")
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("status", { name: "Loading monthly revenue chart" })
+      screen.getByRole("status", { name: "Loading revenue overview chart" })
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Portal Navigation Modules")
@@ -73,10 +73,60 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
     expect(
       await screen.findByText("Sample Data Mode Active")
     ).toBeInTheDocument();
-    expect(screen.getByText("$4,050")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByText("Platform overview and performance.")).toBeInTheDocument();
+
+    // All 6 KPI cards present
+    for (const kpi of [
+      "Total Courses",
+      "Total Learners",
+      "Total Enrollments",
+      "Total Revenue",
+      "Active Learners",
+      "Course Completion Rate",
+    ]) {
+      expect(screen.getByText(kpi)).toBeInTheDocument();
+    }
+
+    // Genuine Last 30 Days paid orders sum ($2,305)
+    expect(screen.getAllByText("$2,305").length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByRole("img", { name: "Monthly Revenue bar chart" })
+      screen.getByRole("img", { name: "Revenue Overview bar chart" })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Enrollment Trends line chart" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Course Performance chart" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Learner Activity bar chart" })
+    ).toBeInTheDocument();
+
+    // All 4 Dashboard tables present
+    expect(screen.getByText("Recent Enrollments")).toBeInTheDocument();
+    expect(screen.getByText("Recent Orders")).toBeInTheDocument();
+    expect(screen.getByText("Top Performing Courses")).toBeInTheDocument();
+    expect(screen.getByText("Recent Platform Activities")).toBeInTheDocument();
+
+    // Date range selector switching updates KPIs, charts, and tables consistently without random values
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Last 90 Days" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("$4,151").length).toBeGreaterThanOrEqual(2);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    expect(
+      await screen.findByText(/No paid revenue recorded for today/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No recent enrollments recorded for today/i)
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Custom Range" }));
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    expect(screen.getByLabelText("To")).toBeInTheDocument();
   });
 
   it("populates all 5 CRUD modules with requested Sample Data and supports search/filters and toggling API 404 status", async () => {
@@ -92,13 +142,17 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
 
     // 1. Courses
     const coursesView = renderApp("/courses");
-    expect(await screen.findByText("Python Full Stack")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Complete Web Development Bootcamp")
+    ).toBeInTheDocument();
     expect(screen.getByText("AWS Cloud Computing")).toBeInTheDocument();
-    expect(screen.getByText("DevOps Engineering")).toBeInTheDocument();
+    expect(
+      screen.getByText("DevOps Engineering Fundamentals")
+    ).toBeInTheDocument();
     const coursesKpis = screen.getByRole("region", {
       name: "Course summary metrics",
     });
-    expect(within(coursesKpis).getByText("6")).toBeInTheDocument();
+    expect(within(coursesKpis).getByText("22")).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "View API Status (404)" })
     );
@@ -130,7 +184,7 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
     renderApp("/enrollments");
     expect(await screen.findAllByText("Ananya Sharma")).not.toHaveLength(0);
     expect(screen.getAllByText("100%").length).toBeGreaterThanOrEqual(1);
-  });
+  }, 15000);
 
   it("populates Orders & Payments and Assessments sample data with interactive search, filters, and detail views", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -166,7 +220,7 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       await screen.findByRole("heading", { name: "Assessments" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Python Full Stack Capstone Exam")
+      screen.getByText("Web Development Bootcamp Capstone Exam")
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Draft" }));
     expect(

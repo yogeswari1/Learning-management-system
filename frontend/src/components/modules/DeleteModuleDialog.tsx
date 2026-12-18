@@ -10,6 +10,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useAuth } from "@/context/useAuth";
+import {
+  deleteDemoModule,
+  isResourceDemoMode,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   MODULES_ENDPOINT,
@@ -19,15 +24,18 @@ import {
 
 interface DeleteModuleDialogProps {
   moduleRecord: CourseModuleRecord | null;
+  isDemoMode?: boolean;
   onClose: () => void;
   onDeleted: (deletedId: string) => void;
 }
 
 export function DeleteModuleDialog({
   moduleRecord,
+  isDemoMode = false,
   onClose,
   onDeleted,
 }: DeleteModuleDialogProps) {
+  const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -54,6 +62,11 @@ export function DeleteModuleDialog({
     setErrorMessage(null);
     setIsDeleting(true);
     try {
+      if (isDemoMode || isResourceDemoMode("modules")) {
+        deleteDemoModule(moduleRecord.id, user?.email);
+        onDeleted(moduleRecord.id);
+        return;
+      }
       await deleteModule(moduleRecord.id);
       onDeleted(moduleRecord.id);
     } catch (err) {

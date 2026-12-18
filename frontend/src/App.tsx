@@ -7,7 +7,11 @@ import {
 import { PublicLayout } from "@/components/landing/PublicLayout";
 import { LearnerLayout } from "@/components/layout/LearnerLayout";
 import { LearnerAssessmentsPage } from "@/pages/learner/LearnerAssessmentsPage";
+import { LearnerAssignmentsPage } from "@/pages/learner/LearnerAssignmentsPage";
+import { LearnerAttendancePage } from "@/pages/learner/LearnerAttendancePage";
 import { LearnerCertificatesPage } from "@/pages/learner/LearnerCertificatesPage";
+import { LearnerCourseDetailsPage } from "@/pages/learner/LearnerCourseDetailsPage";
+import { LearnerCoursePlayerPage } from "@/pages/learner/LearnerCoursePlayerPage";
 import { LearnerDashboardPage } from "@/pages/learner/LearnerDashboardPage";
 import { LearnerExploreCoursesPage } from "@/pages/learner/LearnerExploreCoursesPage";
 import { LearnerMyLearningPage } from "@/pages/learner/LearnerMyLearningPage";
@@ -23,6 +27,9 @@ import { useAuth } from "@/context/useAuth";
 import { DashboardOverviewPage } from "@/pages/DashboardOverviewPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { AssessmentsPage } from "@/pages/assessments/AssessmentsPage";
+import { QuestionBanksPage } from "@/pages/assessments/QuestionBanksPage";
+import { AssignmentsPage } from "@/pages/assignments/AssignmentsPage";
+import { AuditLogsPage } from "@/pages/audit/AuditLogsPage";
 import { CategoriesListPage } from "@/pages/categories/CategoriesListPage";
 import { CategoryCreatePage } from "@/pages/categories/CategoryCreatePage";
 import { CategoryEditPage } from "@/pages/categories/CategoryEditPage";
@@ -104,10 +111,20 @@ export function AppRoutes() {
         <Route element={<LearnerLayout />}>
           <Route path="/learn" element={<LearnerDashboardPage />} />
           <Route path="/learn/explore" element={<LearnerExploreCoursesPage />} />
+          <Route
+            path="/learn/courses/:courseId"
+            element={<LearnerCourseDetailsPage />}
+          />
+          <Route
+            path="/learn/courses/:courseId/play"
+            element={<LearnerCoursePlayerPage />}
+          />
           <Route path="/learn/my-learning" element={<LearnerMyLearningPage />} />
           <Route path="/learn/wishlist" element={<LearnerWishlistPage />} />
           <Route path="/learn/assessments" element={<LearnerAssessmentsPage />} />
+          <Route path="/learn/assignments" element={<LearnerAssignmentsPage />} />
           <Route path="/learn/progress" element={<LearnerProgressPage />} />
+          <Route path="/learn/activity" element={<LearnerAttendancePage />} />
           <Route path="/learn/certificates" element={<LearnerCertificatesPage />} />
           <Route path="/learn/orders" element={<LearnerPurchaseHistoryPage />} />
           <Route path="/learn/notifications" element={<LearnerNotificationsPage />} />
@@ -150,8 +167,11 @@ export function AppRoutes() {
           />
           <Route path="/orders-payments" element={<OrdersPaymentsPage />} />
           <Route path="/assessments" element={<AssessmentsPage />} />
+          <Route path="/question-banks" element={<QuestionBanksPage />} />
+          <Route path="/assignments" element={<AssignmentsPage />} />
           <Route path="/certificates" element={<CertificatesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/audit-logs" element={<AuditLogsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

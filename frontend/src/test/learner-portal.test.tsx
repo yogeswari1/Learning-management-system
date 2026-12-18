@@ -4,7 +4,11 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "@/App";
-import { LEARNER_NAV_ITEMS } from "@/config/learnerNavigation";
+import {
+  LEARNER_MORE_NAV_ITEMS,
+  LEARNER_NAV_ITEMS,
+  LEARNER_PRIMARY_NAV_ITEMS,
+} from "@/config/learnerNavigation";
 import { AuthProvider } from "@/context/AuthContext";
 
 function renderLearnerRoute(initialPath = "/learn") {
@@ -49,17 +53,18 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
     });
   });
 
-  it("renders all 11 Learner sidebar navigation items, 6 KPI cards, Continue Learning, and both charts", async () => {
+  it("renders horizontal Learner top navigation without a left sidebar, More menu, 6 KPI cards, Continue Learning, and both charts", async () => {
     const user = userEvent.setup();
-    renderLearnerRoute("/learn");
+    const { container } = renderLearnerRoute("/learn");
 
     expect(
       await screen.findByRole("heading", { name: "Learner Dashboard" })
     ).toBeInTheDocument();
+    expect(container.querySelector("aside")).toBeNull();
 
     const nav = screen.getByRole("navigation", { name: "Learner Navigation" });
-    expect(LEARNER_NAV_ITEMS).toHaveLength(11);
-    for (const item of LEARNER_NAV_ITEMS) {
+    expect(LEARNER_NAV_ITEMS).toHaveLength(13);
+    for (const item of LEARNER_PRIMARY_NAV_ITEMS) {
       expect(
         within(nav).getByRole("link", { name: new RegExp(item.label, "i") })
       ).toBeInTheDocument();
@@ -77,10 +82,28 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
       expect(screen.getByText(kpiTitle)).toBeInTheDocument();
     }
 
-    // Continue Learning + Charts + Summary Cards
+    // Continue Learning + Popular Courses -> My Learning Summary (below Popular Courses) -> Analytics
+    const continueHeading = screen.getByRole("heading", {
+      name: "Continue Learning",
+    });
+    const popularHeading = screen.getByRole("heading", {
+      name: "Popular Courses",
+    });
+    const summaryHeadings = screen.getAllByRole("heading", {
+      name: "My Learning Summary",
+    });
+    expect(summaryHeadings).toHaveLength(1);
+    const summaryHeading = summaryHeadings[0];
+
     expect(
-      screen.getByRole("heading", { name: "Continue Learning" })
-    ).toBeInTheDocument();
+      continueHeading.compareDocumentPosition(popularHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      popularHeading.compareDocumentPosition(summaryHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
     expect(
       screen.getByRole("img", { name: "Learning Activity trend chart" })
     ).toBeInTheDocument();
@@ -91,17 +114,30 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
     expect(
       screen.getByText("Recently Earned Certificates")
     ).toBeInTheDocument();
-    expect(screen.getByText("Recommended Courses")).toBeInTheDocument();
+    expect(screen.getByText("Recommended for You")).toBeInTheDocument();
     expect(screen.getByText("Recent Notifications")).toBeInTheDocument();
 
-    // Collapsible Sidebar toggle
+    // Open Explore mega menu
     await user.click(
-      screen.getByRole("button", { name: "Collapse learner sidebar" })
+      screen.getByRole("button", { name: "Explore categories menu" })
     );
     expect(
-      screen.getByRole("button", { name: "Expand learner sidebar" })
+      await screen.findByRole("menu", { name: "Explore categories mega menu" })
     ).toBeInTheDocument();
-  });
+
+    // Open "More" dropdown to verify secondary links
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    const moreMenu = await screen.findByRole("menu", {
+      name: "More learner navigation",
+    });
+    for (const item of LEARNER_MORE_NAV_ITEMS) {
+      expect(
+        within(moreMenu).getByRole("link", { name: new RegExp(item.label, "i") })
+      ).toBeInTheDocument();
+    }
+  }, 15000);
 
   it("supports Explore Courses filters, Wishlist actions, Enrollment sync, and My Learning tabs", async () => {
     const user = userEvent.setup();
@@ -188,7 +224,14 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
 
     const nav = screen.getByRole("navigation", { name: "Learner Navigation" });
 
-    await user.click(within(nav).getByRole("link", { name: /Certificates/i }));
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Certificates/i })
+    );
     expect(
       await screen.findByRole("heading", { name: "Certificates" })
     ).toBeInTheDocument();
@@ -197,24 +240,50 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
     ).toBeInTheDocument();
 
     await user.click(
-      within(nav).getByRole("link", { name: /Purchase History/i })
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Purchase History/i })
     );
     expect(
       await screen.findByRole("heading", { name: "Purchase History" })
     ).toBeInTheDocument();
     expect(screen.getByText("ORD-2026-1042")).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: /Notifications/i }));
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Notifications/i })
+    );
     expect(
       await screen.findByRole("heading", { name: "Notifications" })
     ).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: /Profile/i }));
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Profile/i })
+    );
     expect(
       await screen.findByRole("heading", { name: "Profile" })
     ).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: /Settings/i }));
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Settings/i })
+    );
     expect(
       await screen.findByRole("heading", { name: "Settings" })
     ).toBeInTheDocument();
@@ -226,5 +295,44 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
         "Learner study preferences saved in Demo Workspace."
       )
     ).toBeInTheDocument();
+  }, 15000);
+
+  it("supports Course Details, Udemy-style Course Player navigation, and Attendance & Activity", async () => {
+    const user = userEvent.setup();
+    renderLearnerRoute("/learn/courses/demo-crs-python-masterclass");
+
+    expect(
+      await screen.findByRole("heading", { level: 1 })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Course Syllabus/i)).toBeInTheDocument();
+
+    // Open Course Player from Course Details
+    await user.click(
+      screen.getByRole("link", { name: /Open Course Player/i })
+    );
+    expect(await screen.findByText(/Course Content/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Python 3.12 Runtime & Typing Basics/i).length
+    ).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole("button", { name: /Next Lesson/i }));
+    expect(
+      screen.getAllByText(/Object-Oriented Design & Dataclasses/i).length
+    ).toBeGreaterThanOrEqual(1);
+
+    // Check Attendance & Activity page via More dropdown
+    const nav = screen.getByRole("navigation", { name: "Learner Navigation" });
+    await user.click(
+      within(nav).getByRole("button", { name: "More learner options" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("menu", { name: "More learner navigation" })
+      ).getByRole("link", { name: /Attendance/i })
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Attendance & Activity" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Active Study Days")).toBeInTheDocument();
   }, 15000);
 });

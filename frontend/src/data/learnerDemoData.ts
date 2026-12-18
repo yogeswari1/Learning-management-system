@@ -57,7 +57,7 @@ export interface LearnerDemoCertificate {
   category: string;
   issuedAt: string;
   scorePct: number;
-  status: "Issued" | "Verified";
+  status: "Issued" | "Verified" | "Revoked" | "Expired";
 }
 
 export interface LearnerDemoPurchase {
@@ -222,7 +222,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     id: "asm-react-architecture",
     title: "React 19 State & TypeScript Mastery Check",
     courseId: "demo-crs-react-architecture",
-    courseTitle: "React.js Production Architecture",
+    courseTitle: "React.js Frontend Development",
     status: "available",
     durationMinutes: 15,
     passingScorePct: 70,
@@ -287,7 +287,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     id: "asm-django-api",
     title: "Django REST Security & PostgreSQL Milestone",
     courseId: "demo-crs-fullstack-django-react",
-    courseTitle: "Full Stack Django + React Engineering",
+    courseTitle: "Full Stack Development with React and Django",
     status: "available",
     durationMinutes: 20,
     passingScorePct: 75,
@@ -339,7 +339,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     id: "asm-aws-vpc-checkpoint",
     title: "AWS VPC & IAM Architecture Exam",
     courseId: "demo-crs-aws-architect",
-    courseTitle: "AWS Solutions Architect & Serverless",
+    courseTitle: "AWS Solutions & Serverless Architecture",
     status: "upcoming",
     durationMinutes: 25,
     passingScorePct: 75,
@@ -378,7 +378,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     id: "asm-python-final",
     title: "Python Programming Final Certification Exam",
     courseId: "demo-crs-python-masterclass",
-    courseTitle: "Python Programming Masterclass",
+    courseTitle: "Python Programming for Beginners",
     status: "completed",
     durationMinutes: 30,
     passingScorePct: 70,
@@ -430,7 +430,7 @@ export const INITIAL_LEARNER_CERTIFICATES: LearnerDemoCertificate[] = [
     id: "cert-demo-python-1",
     certificateCode: "HRX-CERT-2026-PY-8841",
     courseId: "demo-crs-python-masterclass",
-    courseTitle: "Python Programming Masterclass",
+    courseTitle: "Python Programming for Beginners",
     category: "Python Programming",
     issuedAt: "2026-11-28",
     scorePct: 92,
@@ -443,7 +443,7 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     id: "pur-1",
     orderNumber: "ORD-2026-1042",
     courseId: "demo-crs-python-masterclass",
-    courseTitle: "Python Programming Masterclass",
+    courseTitle: "Python Programming for Beginners",
     purchasedAt: "2026-10-18",
     amount: 89,
     currency: "USD",
@@ -454,7 +454,7 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     id: "pur-2",
     orderNumber: "ORD-2026-1118",
     courseId: "demo-crs-react-architecture",
-    courseTitle: "React.js Production Architecture",
+    courseTitle: "React.js Frontend Development",
     purchasedAt: "2026-11-12",
     amount: 129,
     currency: "USD",
@@ -465,7 +465,7 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     id: "pur-3",
     orderNumber: "ORD-2026-1194",
     courseId: "demo-crs-fullstack-django-react",
-    courseTitle: "Full Stack Django + React Engineering",
+    courseTitle: "Full Stack Development with React and Django",
     purchasedAt: "2026-11-26",
     amount: 149,
     currency: "USD",
@@ -476,7 +476,7 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     id: "pur-4",
     orderNumber: "ORD-2026-1231",
     courseId: "demo-crs-aws-architect",
-    courseTitle: "AWS Solutions Architect & Serverless",
+    courseTitle: "AWS Solutions & Serverless Architecture",
     purchasedAt: "2026-12-03",
     amount: 159,
     currency: "USD",
@@ -489,7 +489,7 @@ export const INITIAL_LEARNER_NOTIFICATIONS: LearnerDemoNotification[] = [
   {
     id: "notif-1",
     title: "Assessment Ready: React 19 Mastery Check",
-    message: "Complete the 15-minute demo assessment for React.js Production Architecture.",
+    message: "Complete the 15-minute demo assessment for React.js Frontend Development.",
     category: "Assessment",
     timeLabel: "1 hour ago",
     read: false,
@@ -497,7 +497,7 @@ export const INITIAL_LEARNER_NOTIFICATIONS: LearnerDemoNotification[] = [
   },
   {
     id: "notif-2",
-    title: "Certificate Verified: Python Programming Masterclass",
+    title: "Certificate Verified: Python Programming for Beginners",
     message: "Credential HRX-CERT-2026-PY-8841 is available in your Certificates vault.",
     category: "Certificate",
     timeLabel: "Yesterday",
@@ -506,7 +506,7 @@ export const INITIAL_LEARNER_NOTIFICATIONS: LearnerDemoNotification[] = [
   },
   {
     id: "notif-3",
-    title: "Enrolled: Cybersecurity & Zero-Trust Hardening",
+    title: "Enrolled: Cybersecurity Fundamentals",
     message: "Module 1 (OWASP API Top 10 Threat Modeling) is ready to start.",
     category: "Course",
     timeLabel: "3 days ago",
@@ -516,7 +516,7 @@ export const INITIAL_LEARNER_NOTIFICATIONS: LearnerDemoNotification[] = [
   {
     id: "notif-4",
     title: "Invoice Issued: ORD-2026-1231",
-    message: "Receipt for AWS Solutions Architect & Serverless is saved in Purchase History.",
+    message: "Receipt for AWS Solutions & Serverless Architecture is saved in Purchase History.",
     category: "Billing",
     timeLabel: "Dec 3, 2026",
     read: true,

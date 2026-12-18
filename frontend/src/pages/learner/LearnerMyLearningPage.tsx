@@ -1,26 +1,21 @@
 import { useMemo, useState } from "react";
-import {
-  BookOpen,
-  CheckCircle2,
-  Circle,
-  PlayCircle,
-  Search,
-  User,
-} from "lucide-react";
+import { BookOpen, CheckCircle2, Circle, PlayCircle, Search, TrendingUp } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { CourseCard } from "@/components/shared/CourseCard";
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { SlideOverDrawer } from "@/components/shared/SlideOverDrawer";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import {
   computeEnrollmentStats,
-  getCourseMetaById,
   type EnrollmentProgressStatus,
 } from "@/data/learnerDemoData";
 import { cn } from "@/lib/utils";
@@ -30,6 +25,7 @@ type TabFilter = "all" | EnrollmentProgressStatus;
 export function LearnerMyLearningPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { enrollments, toggleModuleComplete } = useLearnerDemo();
+  const { courses: demoStoreCourses } = useDemoPlatformStore();
 
   const [tab, setTab] = useState<TabFilter>("all");
   const [search, setSearch] = useState("");
@@ -38,12 +34,12 @@ export function LearnerMyLearningPage() {
   const enriched = useMemo(() => {
     return enrollments
       .map((enrollment) => {
-        const course = getCourseMetaById(enrollment.courseId);
+        const course = demoStoreCourses.find((c) => c.id === enrollment.courseId);
         const stats = computeEnrollmentStats(enrollment);
         return course ? { enrollment, course, stats } : null;
       })
       .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  }, [enrollments]);
+  }, [demoStoreCourses, enrollments]);
 
   const counts = useMemo(() => {
     return {
@@ -74,11 +70,52 @@ export function LearnerMyLearningPage() {
     ? (enriched.find((e) => e.course.id === activeCourseParam) ?? null)
     : null;
 
-  const openCoursePlayer = (courseId: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set("course", courseId);
-    setSearchParams(next, { replace: true });
-  };
+  const avgProgress =
+    enriched.length > 0
+      ? Math.round(
+          enriched.reduce((sum, item) => sum + item.stats.progressPct, 0) /
+            enriched.length
+        )
+      : 0;
+
+  const myLearningKpis: KpiMetricItem[] = [
+    {
+      id: "ml-enrolled",
+      label: "Enrolled Courses",
+      value: String(counts.all),
+      caption: "Active learning library",
+      icon: BookOpen,
+      isAvailable: true,
+      tone: "brand",
+    },
+    {
+      id: "ml-in-progress",
+      label: "In Progress",
+      value: String(counts.in_progress),
+      caption: "Currently studying",
+      icon: PlayCircle,
+      isAvailable: true,
+      tone: "warning",
+    },
+    {
+      id: "ml-completed",
+      label: "Completed",
+      value: String(counts.completed),
+      caption: "Finished all modules",
+      icon: CheckCircle2,
+      isAvailable: true,
+      tone: "success",
+    },
+    {
+      id: "ml-avg-progress",
+      label: "Average Progress",
+      value: `${avgProgress}%`,
+      caption: "Across enrolled courses",
+      icon: TrendingUp,
+      isAvailable: true,
+      tone: "brand",
+    },
+  ];
 
   const closeCoursePlayer = () => {
     const next = new URLSearchParams(searchParams);
@@ -87,22 +124,25 @@ export function LearnerMyLearningPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Learner Portal · Courses"
         title="My Learning"
         description="Track all enrolled courses, launch active modules, and mark module lessons complete."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SampleDataBadge />
-            <Link
-              to="/learn/explore"
-              className={cn(buttonVariants({ variant: "default", size: "sm" }))}
-            >
-              Browse More Courses
-            </Link>
-          </div>
+          <Link
+            to="/learn/explore"
+            className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+          >
+            Browse More Courses
+          </Link>
         }
+      />
+
+      <KpiCardGrid
+        items={myLearningKpis}
+        columns={4}
+        ariaLabel="My Learning summary metrics"
       />
 
       <SlideOverDrawer
@@ -118,10 +158,10 @@ export function LearnerMyLearningPage() {
       >
         {selectedEntry && (
           <div className="space-y-4">
-            <img
-              src={selectedEntry.course.thumbnail_url ?? ""}
+            <CourseThumbnail
+              src={selectedEntry.course.thumbnail_url}
               alt={selectedEntry.course.title}
-              className="aspect-video w-full rounded-xl border border-[#E2E8F0] object-cover"
+              className="aspect-video w-full rounded-xl border border-[#E2E8F0]"
             />
             <div className="space-y-1">
               <p className="text-xs font-medium text-[#64748B]">
@@ -216,99 +256,47 @@ export function LearnerMyLearningPage() {
       </div>
 
       {visible.length === 0 ? (
-        <Card className="border-dashed border-[#CBD5E1] bg-white">
-          <CardContent className="flex flex-col items-center justify-center space-y-2 py-12 text-center">
-            <BookOpen className="size-8 text-[#6D28D9]" />
-            <p className="text-sm font-bold text-[#171717]">
-              No courses in this learning filter
-            </p>
+        <EmptyState
+          icon={BookOpen}
+          title="No courses in this learning filter"
+          description="Try another learning tab or explore new courses from the catalog."
+          action={
             <Link
               to="/learn/explore"
               className={cn(buttonVariants({ variant: "outline", size: "xs" }))}
             >
               Explore Demo Catalog
             </Link>
-          </CardContent>
-        </Card>
+          }
+        />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {visible.map(({ enrollment, course, stats }) => (
-            <Card
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map(({ course, stats }) => (
+            <CourseCard
               key={course.id}
-              className="flex flex-col overflow-hidden border-[#E2E8F0] bg-white py-0 transition-all hover:border-[#DDD6FE] hover:shadow-md"
-            >
-              <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0]">
-                <img
-                  src={course.thumbnail_url ?? ""}
-                  alt={course.title}
-                  className="size-full object-cover"
-                />
-                <div className="absolute top-3 left-3">
-                  <Badge
-                    variant={
-                      stats.status === "completed"
-                        ? "success"
-                        : stats.status === "in_progress"
-                          ? "brand"
-                          : "secondary"
-                    }
-                  >
-                    {stats.status === "completed"
-                      ? "Completed"
-                      : stats.status === "in_progress"
-                        ? "In Progress"
-                        : "Not Started"}
-                  </Badge>
-                </div>
-              </div>
-
-              <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <Badge variant="outline">{course.category}</Badge>
-                    <span className="font-semibold text-[#64748B] tabular-nums">
-                      {stats.completedModules} / {stats.totalModules} modules
-                    </span>
-                  </div>
-
-                  <h3 className="line-clamp-2 text-base font-bold text-[#171717]">
-                    {course.title}
-                  </h3>
-
-                  {course.instructor_name && (
-                    <p className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
-                      <User className="size-3.5 text-[#6D28D9]" />
-                      <span>{course.instructor_name}</span>
-                    </p>
-                  )}
-
-                  <ProgressBar
-                    value={stats.progressPct}
-                    tone={stats.status === "completed" ? "success" : "brand"}
-                  />
-
-                  <p className="text-[11px] text-[#64748B]">
-                    {enrollment.lastAccessedLabel}
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => openCoursePlayer(course.id)}
-                >
-                  <PlayCircle className="size-4" />
-                  <span>
-                    {stats.status === "completed"
-                      ? "Review Modules"
-                      : stats.status === "not_started"
-                        ? "Start Learning"
-                        : "Continue Learning"}
-                  </span>
-                </Button>
-              </CardContent>
-            </Card>
+              variant="enrolled"
+              course={course}
+              to={`/learn/courses/${encodeURIComponent(course.id)}/play`}
+              secondaryTo={`/learn/courses/${encodeURIComponent(course.id)}`}
+              secondaryLabel="Details"
+              badgeText={
+                stats.status === "completed"
+                  ? "Completed"
+                  : stats.status === "in_progress"
+                    ? "In Progress"
+                    : "Not Started"
+              }
+              progressPct={stats.progressPct}
+              completedLessons={stats.completedModules}
+              totalLessons={stats.totalModules}
+              ctaLabel={
+                stats.status === "completed"
+                  ? "Review Course"
+                  : stats.status === "not_started"
+                    ? "Start Learning"
+                    : "Continue Learning"
+              }
+            />
           ))}
         </div>
       )}

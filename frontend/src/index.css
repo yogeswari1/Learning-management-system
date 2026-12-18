@@ -136,12 +136,16 @@
     --chart-4: #16A34A;
     --chart-5: #D97706;
 
-    --radius: 0.5rem;
+    --radius: 0.625rem;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    overflow-x: clip;
   }
   html {
     @apply font-sans antialiased;
@@ -164,4 +168,17 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Scoped Public Landing Page Editorial Styling & Typography */
+.landing-editorial {
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Geist Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.landing-editorial h1,
+.landing-editorial h2,
+.landing-editorial h3,
+.landing-editorial .font-editorial {
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Geist Variable', system-ui, sans-serif;
+  letter-spacing: -0.025em;
 }

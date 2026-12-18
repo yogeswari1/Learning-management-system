@@ -2,6 +2,8 @@ import {
   Award,
   Bell,
   BookOpen,
+  CalendarCheck2,
+  ClipboardList,
   Compass,
   CreditCard,
   FileCheck2,
@@ -14,14 +16,33 @@ import {
 
 import type { BreadcrumbSegment, NavGroup, NavItem } from "@/config/navigation";
 
-export const LEARNER_NAV_ITEMS: readonly NavItem[] = [
+/** Primary links placed directly in the horizontal Learner Portal top navbar. */
+export const LEARNER_PRIMARY_NAV_ITEMS: readonly NavItem[] = [
+  {
+    id: "learner-my-learning",
+    label: "My Learning",
+    path: "/learn/my-learning",
+    icon: BookOpen,
+    description: "Enrolled, in-progress, and completed courses with resume.",
+  },
+  {
+    id: "learner-wishlist",
+    label: "Wishlist",
+    path: "/learn/wishlist",
+    icon: Heart,
+    description: "Saved courses ready for future enrollment.",
+  },
+] as const;
+
+/** Secondary links placed inside the Learner top navbar "More" and Profile menus. */
+export const LEARNER_MORE_NAV_ITEMS: readonly NavItem[] = [
   {
     id: "learner-dashboard",
-    label: "Dashboard",
+    label: "Home",
     path: "/learn",
     icon: LayoutDashboard,
     description:
-      "Personal learning overview, active study tracks, hours logged, and upcoming checkpoints.",
+      "Personal learning overview, active study tracks, and upcoming checkpoints.",
   },
   {
     id: "learner-explore",
@@ -29,100 +50,123 @@ export const LEARNER_NAV_ITEMS: readonly NavItem[] = [
     path: "/learn/explore",
     icon: Compass,
     description:
-      "Browse and filter the full demo course marketplace, save to wishlist, or enroll instantly.",
+      "Discover courses by category, save to wishlist, or enroll in Demo Mode.",
   },
   {
-    id: "learner-my-learning",
-    label: "My Learning",
-    path: "/learn/my-learning",
-    icon: BookOpen,
-    description:
-      "Active, completed, and not-started courses with module progress and quick resume.",
-  },
-  {
-    id: "learner-wishlist",
-    label: "Wishlist",
-    path: "/learn/wishlist",
-    icon: Heart,
-    description: "Saved courses queued for upcoming study and direct demo enrollment.",
+    id: "learner-assignments",
+    label: "Assignments",
+    path: "/learn/assignments",
+    icon: ClipboardList,
+    description: "Pending, submitted, and graded coursework deliverables.",
   },
   {
     id: "learner-assessments",
     label: "Assessments",
     path: "/learn/assessments",
     icon: FileCheck2,
-    description:
-      "Interactive demo quizzes, upcoming evaluations, past attempts, and instant scorecards.",
-  },
-  {
-    id: "learner-progress",
-    label: "Learning Progress",
-    path: "/learn/progress",
-    icon: TrendingUp,
-    description:
-      "Overall curriculum completion metrics, course-wise bars, and module checklists.",
+    description: "Interactive quizzes, attempts, and score summaries.",
   },
   {
     id: "learner-certificates",
     label: "Certificates",
     path: "/learn/certificates",
     icon: Award,
-    description:
-      "Verified demo completion credentials, credential IDs, and downloadable summaries.",
+    description: "Earned completion credentials and downloadable verification.",
+  },
+  {
+    id: "learner-progress",
+    label: "Progress",
+    path: "/learn/progress",
+    icon: TrendingUp,
+    description: "Course-by-course completion progress and module checklist.",
+  },
+  {
+    id: "learner-activity",
+    label: "Attendance",
+    path: "/learn/activity",
+    icon: CalendarCheck2,
+    description: "Study streaks, attendance records, and learning sessions.",
   },
   {
     id: "learner-orders",
     label: "Purchase History",
     path: "/learn/orders",
     icon: CreditCard,
-    description: "Demo enrollment invoices, payment methods, and receipt records.",
+    description: "Enrollment invoices and payment records.",
   },
   {
     id: "learner-notifications",
     label: "Notifications",
     path: "/learn/notifications",
     icon: Bell,
-    description: "Course milestones, assessment alerts, and certificate notifications.",
+    description: "Course milestones, grading alerts, and certificate notices.",
   },
   {
     id: "learner-profile",
     label: "Profile",
     path: "/learn/profile",
     icon: User,
-    description: "Authenticated learner account summary, learning bio, and focus areas.",
+    description: "Learner profile information and learning goals.",
   },
   {
     id: "learner-settings",
     label: "Settings",
     path: "/learn/settings",
     icon: Settings,
-    description: "Study reminders, playback preferences, and notification controls.",
+    description: "Playback preferences and notification controls.",
   },
+] as const;
+
+/** Complete list of all 13 Learner Portal navigation items. */
+export const LEARNER_NAV_ITEMS: readonly NavItem[] = [
+  ...LEARNER_PRIMARY_NAV_ITEMS,
+  ...LEARNER_MORE_NAV_ITEMS,
 ] as const;
 
 export const LEARNER_NAV_GROUPS: readonly NavGroup[] = [
   {
     id: "learning-hub",
-    title: "Learning Hub",
-    items: LEARNER_NAV_ITEMS.slice(0, 4),
+    title: "Learning",
+    items: LEARNER_PRIMARY_NAV_ITEMS,
   },
   {
-    id: "performance-records",
-    title: "Performance & Records",
-    items: LEARNER_NAV_ITEMS.slice(4, 8),
-  },
-  {
-    id: "account",
-    title: "Account",
-    items: LEARNER_NAV_ITEMS.slice(8, 11),
+    id: "more",
+    title: "Progress & Account",
+    items: LEARNER_MORE_NAV_ITEMS,
   },
 ] as const;
 
-export function resolveLearnerBreadcrumbs(pathname: string): BreadcrumbSegment[] {
-  const root: BreadcrumbSegment = { label: "Learner Portal", to: "/learn" };
-  const exact = LEARNER_NAV_ITEMS.find((item) => item.path === pathname);
-  if (!exact || exact.path === "/learn") {
-    return [root, { label: "Dashboard" }];
+export function resolveLearnerBreadcrumbs(
+  pathname: string
+): BreadcrumbSegment[] {
+  const root: BreadcrumbSegment = { label: "HRX Learn", to: "/learn" };
+
+  if (/^\/learn\/courses\/[^/]+\/play$/.test(pathname)) {
+    return [
+      root,
+      { label: "My Learning", to: "/learn/my-learning" },
+      { label: "Course Player" },
+    ];
   }
-  return [root, { label: exact.label }];
+
+  if (/^\/learn\/courses\/[^/]+$/.test(pathname)) {
+    return [
+      root,
+      { label: "Explore Courses", to: "/learn/explore" },
+      { label: "Course Details" },
+    ];
+  }
+
+  const exact = LEARNER_NAV_ITEMS.find((item) => item.path === pathname);
+  if (exact) {
+    return [root, { label: exact.label }];
+  }
+
+  const matched = LEARNER_NAV_ITEMS.find(
+    (item) => item.path !== "/learn" && pathname.startsWith(item.path)
+  );
+  if (matched) {
+    return [root, { label: matched.label, to: matched.path }, { label: "Details" }];
+  }
+  return [root, { label: "Home" }];
 }

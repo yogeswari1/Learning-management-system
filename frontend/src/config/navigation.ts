@@ -3,9 +3,12 @@ import {
   BarChart3,
   BookOpen,
   ClipboardCheck,
+  ClipboardList,
   CreditCard,
+  Database,
   FileCheck2,
   FolderTree,
+  History,
   Layers,
   LayoutDashboard,
   Settings,
@@ -32,130 +35,130 @@ export interface BreadcrumbSegment {
   to?: string;
 }
 
-export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
+/** Primary links displayed directly in the horizontal Super Admin top navbar. */
+export const ADMIN_PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   {
     id: "dashboard",
     label: "Dashboard",
     path: "/",
     icon: LayoutDashboard,
-    description:
-      "Super Admin control plane overview, platform KPIs, analytics, and system readiness.",
+    description: "Platform summary, analytics, and recent enrollments.",
   },
   {
     id: "courses",
-    label: "Course Management",
+    label: "Courses",
     path: "/courses",
     icon: BookOpen,
-    description:
-      "Course catalog governance, publishing controls, and lifecycle structure.",
-  },
-  {
-    id: "categories",
-    label: "Categories",
-    path: "/categories",
-    icon: FolderTree,
-    description:
-      "Hierarchical course taxonomy and classification structure.",
-  },
-  {
-    id: "modules-media",
-    label: "Modules & Media",
-    path: "/modules-media",
-    icon: Layers,
-    description:
-      "Curriculum unit structures, learning assets, and media storage governance.",
+    description: "Course catalog management, publishing, and lifecycle controls.",
   },
   {
     id: "learners",
     label: "Learners",
     path: "/learners",
     icon: Users,
-    description:
-      "Enterprise learner directory, access provisioning, and account lifecycle.",
+    description: "Learner directory, account status, and enrollment tracking.",
   },
   {
     id: "enrollments",
     label: "Enrollments",
     path: "/enrollments",
     icon: ClipboardCheck,
-    description:
-      "Course assignments, cohort allocations, and enrollment policies.",
+    description: "Manual learner enrollments, progress, and cancellations.",
   },
   {
-    id: "orders-payments",
-    label: "Orders & Payments",
-    path: "/orders-payments",
-    icon: CreditCard,
-    description:
-      "Commercial billing records, transactions, and invoicing controls.",
+    id: "assignments",
+    label: "Assignments",
+    path: "/assignments",
+    icon: ClipboardList,
+    description: "Course assignments, submission review, grading, and feedback.",
   },
   {
     id: "assessments",
     label: "Assessments",
     path: "/assessments",
     icon: FileCheck2,
-    description:
-      "Quizzes, evaluations, grading thresholds, and completion rules.",
-  },
-  {
-    id: "certificates",
-    label: "Certificates",
-    path: "/certificates",
-    icon: Award,
-    description:
-      "Credential templates, issuance rules, and verification records.",
+    description: "Quizzes, evaluations, grading thresholds, and completion rules.",
   },
   {
     id: "reports",
     label: "Reports",
     path: "/reports",
     icon: BarChart3,
-    description:
-      "Platform-wide compliance exports, audit summaries, and operational reporting.",
+    description: "Revenue, enrollment trends, and operational reporting.",
+  },
+] as const;
+
+/** Secondary administrative links placed inside the top navbar "More" dropdown. */
+export const ADMIN_MORE_NAV_ITEMS: readonly NavItem[] = [
+  {
+    id: "categories",
+    label: "Categories",
+    path: "/categories",
+    icon: FolderTree,
+    description: "Course categories and classification structure.",
+  },
+  {
+    id: "modules-media",
+    label: "Modules & Media",
+    path: "/modules-media",
+    icon: Layers,
+    description: "Course modules, lesson order, and learning media assets.",
+  },
+  {
+    id: "orders-payments",
+    label: "Orders & Payments",
+    path: "/orders-payments",
+    icon: CreditCard,
+    description: "Orders, payment statuses, and transaction history.",
+  },
+  {
+    id: "certificates",
+    label: "Certificates",
+    path: "/certificates",
+    icon: Award,
+    description: "Issued credentials, templates, and revocation controls.",
+  },
+  {
+    id: "question-banks",
+    label: "Question Banks",
+    path: "/question-banks",
+    icon: Database,
+    description: "Reusable assessment question libraries by course.",
+  },
+  {
+    id: "audit-logs",
+    label: "Audit Logs",
+    path: "/audit-logs",
+    icon: History,
+    description: "Platform event trail across Super Admin and Learner actions.",
   },
   {
     id: "settings",
     label: "Settings",
     path: "/settings",
     icon: Settings,
-    description:
-      "Global portal configuration, security policies, and system preferences.",
+    description: "Platform configuration and system preferences.",
   },
 ] as const;
 
-const ITEM_BY_ID = Object.fromEntries(
-  SIDEBAR_NAV_ITEMS.map((item) => [item.id, item])
-) as Record<string, NavItem>;
+/** Full flattened list of Super Admin navigation items for routing, breadcrumbs, and menus. */
+export const SIDEBAR_NAV_ITEMS: readonly NavItem[] = [
+  ...ADMIN_PRIMARY_NAV_ITEMS,
+  ...ADMIN_MORE_NAV_ITEMS,
+] as const;
+
+export const ADMIN_NAV_ITEMS = SIDEBAR_NAV_ITEMS;
 
 export const SIDEBAR_NAV_GROUPS: readonly NavGroup[] = [
   {
-    id: "overview",
-    title: "Overview",
-    items: [ITEM_BY_ID.dashboard],
+    id: "primary",
+    title: "Core",
+    items: ADMIN_PRIMARY_NAV_ITEMS,
   },
   {
-    id: "catalog",
-    title: "Catalog & Content",
-    items: [ITEM_BY_ID.courses, ITEM_BY_ID.categories, ITEM_BY_ID["modules-media"]],
-  },
-  {
-    id: "learners",
-    title: "People & Enrollments",
-    items: [ITEM_BY_ID.learners, ITEM_BY_ID.enrollments],
-  },
-  {
-    id: "commerce-credentials",
-    title: "Commerce & Learning",
-    items: [
-      ITEM_BY_ID["orders-payments"],
-      ITEM_BY_ID.assessments,
-      ITEM_BY_ID.certificates,
-    ],
-  },
-  {
-    id: "governance",
-    title: "Analytics & System",
-    items: [ITEM_BY_ID.reports, ITEM_BY_ID.settings],
+    id: "more",
+    title: "More Tools",
+    items: ADMIN_MORE_NAV_ITEMS,
   },
 ];
 

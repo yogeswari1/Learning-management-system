@@ -5,19 +5,34 @@ import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
+import { useAuth } from "@/context/useAuth";
+import {
+  createDemoEnrollment,
+  markResourceBackendMode,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
-import { COURSES_ENDPOINT, fetchCourses, type CourseRecord } from "@/lib/courses-api";
+import {
+  COURSES_ENDPOINT,
+  fetchCourses,
+  type CourseRecord,
+} from "@/lib/courses-api";
 import {
   createEnrollment,
   type EnrollmentRecord,
   type EnrollmentStatus,
 } from "@/lib/enrollments-api";
-import { LEARNERS_ENDPOINT, fetchLearners, type LearnerRecord } from "@/lib/learners-api";
+import {
+  LEARNERS_ENDPOINT,
+  fetchLearners,
+  type LearnerRecord,
+} from "@/lib/learners-api";
 import { cn } from "@/lib/utils";
 
 interface ManualEnrollmentFormProps {
-  onSuccess: (created: EnrollmentRecord) => void;
+  onSuccess: (created: EnrollmentRecord, isDemo?: boolean) => void;
   cancelTo?: string;
 }
 
@@ -27,6 +42,10 @@ export function ManualEnrollmentForm({
   onSuccess,
   cancelTo = "/enrollments",
 }: ManualEnrollmentFormProps) {
+  const { user } = useAuth();
+  const { learners: demoStoreLearners, courses: demoStoreCourses } =
+    useDemoPlatformStore();
+
   const [learnersState, setLearnersState] = useState<ResourceState>("loading");
   const [learners, setLearners] = useState<LearnerRecord[]>([]);
   const [learnersError, setLearnersError] = useState<string | null>(null);
@@ -64,9 +83,7 @@ export function ManualEnrollmentForm({
         if (error instanceof ApiError && error.status === 404) {
           setLearners([]);
           setLearnersState("unavailable");
-          setLearnersError(
-            `${LEARNERS_ENDPOINT} returned 404 Not Found. Enter a Learner ID manually below once the endpoint is provisioned.`
-          );
+          setLearnersError(null);
           return;
         }
         setLearners([]);
@@ -92,9 +109,7 @@ export function ManualEnrollmentForm({
         if (error instanceof ApiError && error.status === 404) {
           setCourses([]);
           setCoursesState("unavailable");
-          setCoursesError(
-            `${COURSES_ENDPOINT} returned 404 Not Found. Enter a Course ID manually below once the endpoint is provisioned.`
-          );
+          setCoursesError(null);
           return;
         }
         setCourses([]);
@@ -108,6 +123,12 @@ export function ManualEnrollmentForm({
       controller.abort();
     };
   }, [reloadNonce]);
+
+  const isDemoMode =
+    learnersState === "unavailable" && coursesState === "unavailable";
+
+  const activeLearners = isDemoMode ? demoStoreLearners : learners;
+  const activeCourses = isDemoMode ? demoStoreCourses : courses;
 
   const handleReloadOptions = () => {
     setLearnersState("loading");
@@ -139,12 +160,28 @@ export function ManualEnrollmentForm({
     setSubmitStatusCode(null);
 
     try {
+      if (isDemoMode) {
+        markResourceBackendMode("enrollments", "demo");
+        const created = createDemoEnrollment(
+          {
+            learnerId: trimmedLearner,
+            courseId: trimmedCourse,
+            status: initialStatus,
+          },
+          user?.email,
+          "Super Admin"
+        );
+        onSuccess(created, true);
+        return;
+      }
+
       const created = await createEnrollment({
         learner_id: trimmedLearner,
         course_id: trimmedCourse,
         status: initialStatus,
       });
-      onSuccess(created);
+      markResourceBackendMode("enrollments", "live");
+      onSuccess(created, false);
     } catch (error) {
       if (error instanceof ApiError) {
         setSubmitError(error.message);
@@ -161,7 +198,19 @@ export function ManualEnrollmentForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6" noValidate>
+      {isDemoMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-2.5 text-xs text-[#5B21B6]">
+          <div className="flex items-center gap-2">
+            <SampleDataBadge />
+            <span>
+              Directory APIs returned 404 — enrolling directly in Demo Mode
+              using centralized demo learners and courses.
+            </span>
+          </div>
+        </div>
+      )}
+
       {(learnersState === "error" || coursesState === "error") && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm text-foreground">
           <div className="flex items-start gap-2.5">
@@ -180,7 +229,7 @@ export function ManualEnrollmentForm({
             size="sm"
             onClick={handleReloadOptions}
           >
-            <RefreshCw className="text-teal" />
+            <RefreshCw className="text-[#6D28D9]" />
             <span>Retry Options</span>
           </Button>
         </div>
@@ -195,10 +244,10 @@ export function ManualEnrollmentForm({
             >
               Learner <span className="text-error">*</span>
             </label>
-            {learnersState === "ready" && (
+            {(learnersState === "ready" || isDemoMode) && (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Users className="size-3.5 text-teal" />
-                {learners.length} available
+                <Users className="size-3.5 text-[#6D28D9]" />
+                {activeLearners.length} available
               </span>
             )}
           </div>
@@ -207,18 +256,23 @@ export function ManualEnrollmentForm({
             <div className="flex h-10 items-center rounded-md border border-border bg-secondary/40 px-3 text-sm text-muted-foreground">
               Loading learners...
             </div>
-          ) : learnersState === "ready" && learners.length > 0 ? (
+          ) : (learnersState === "ready" || isDemoMode) &&
+            activeLearners.length > 0 ? (
             <Select
               id="enrollment-learner"
               value={learnerId}
-              onChange={(event) => setLearnerId(event.target.value)}
+              onChange={(event) => {
+                setLearnerId(event.target.value);
+                setSubmitError(null);
+              }}
               disabled={submitting}
               required
             >
               <option value="">Select a learner...</option>
-              {learners.map((learner) => (
+              {activeLearners.map((learner) => (
                 <option key={learner.id} value={learner.id}>
                   {learner.full_name || learner.email} ({learner.email})
+                  {learner.status !== "active" ? ` [${learner.status}]` : ""}
                 </option>
               ))}
             </Select>
@@ -232,13 +286,10 @@ export function ManualEnrollmentForm({
                 disabled={submitting}
                 required
               />
-              {learnersState === "unavailable" && learnersError && (
-                <p className="text-xs text-warning">{learnersError}</p>
-              )}
               {learnersState === "ready" && learners.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  No learners returned by {LEARNERS_ENDPOINT}. Create a learner first or
-                  enter an existing Learner ID.
+                  No learners returned by {LEARNERS_ENDPOINT}. Create a learner
+                  first or enter an existing Learner ID.
                 </p>
               )}
             </div>
@@ -253,10 +304,10 @@ export function ManualEnrollmentForm({
             >
               Course <span className="text-error">*</span>
             </label>
-            {coursesState === "ready" && (
+            {(coursesState === "ready" || isDemoMode) && (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <BookOpen className="size-3.5 text-teal" />
-                {courses.length} available
+                <BookOpen className="size-3.5 text-[#6D28D9]" />
+                {activeCourses.length} available
               </span>
             )}
           </div>
@@ -265,16 +316,20 @@ export function ManualEnrollmentForm({
             <div className="flex h-10 items-center rounded-md border border-border bg-secondary/40 px-3 text-sm text-muted-foreground">
               Loading courses...
             </div>
-          ) : coursesState === "ready" && courses.length > 0 ? (
+          ) : (coursesState === "ready" || isDemoMode) &&
+            activeCourses.length > 0 ? (
             <Select
               id="enrollment-course"
               value={courseId}
-              onChange={(event) => setCourseId(event.target.value)}
+              onChange={(event) => {
+                setCourseId(event.target.value);
+                setSubmitError(null);
+              }}
               disabled={submitting}
               required
             >
               <option value="">Select a course...</option>
-              {courses.map((course) => (
+              {activeCourses.map((course) => (
                 <option key={course.id} value={course.id}>
                   {course.title} ({course.status})
                 </option>
@@ -290,13 +345,10 @@ export function ManualEnrollmentForm({
                 disabled={submitting}
                 required
               />
-              {coursesState === "unavailable" && coursesError && (
-                <p className="text-xs text-warning">{coursesError}</p>
-              )}
               {coursesState === "ready" && courses.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  No courses returned by {COURSES_ENDPOINT}. Create a course first or
-                  enter an existing Course ID.
+                  No courses returned by {COURSES_ENDPOINT}. Create a course
+                  first or enter an existing Course ID.
                 </p>
               )}
             </div>

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 
@@ -59,18 +58,15 @@ export function LearnerSettingsPage() {
         title="Settings"
         description="Configure study pace goals, video playback defaults, and alert preferences."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SampleDataBadge />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleReset}
-            >
-              <RotateCcw className="size-4" />
-              <span>Reset Demo Data</span>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleReset}
+          >
+            <RotateCcw className="size-4" />
+            <span>Reset Demo Data</span>
+          </Button>
         }
       />
 

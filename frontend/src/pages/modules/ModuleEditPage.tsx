@@ -15,7 +15,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useAuth } from "@/context/useAuth";
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+  updateDemoModule,
+} from "@/data/demoPlatformStore";
 import { useModuleDetail } from "@/hooks/useModuleDetail";
+import { ApiError } from "@/lib/api";
 import {
   MODULES_ENDPOINT,
   updateModule,
@@ -26,21 +33,52 @@ import { cn } from "@/lib/utils";
 export function ModuleEditPage() {
   const { moduleId = "" } = useParams<{ moduleId: string }>();
   const navigate = useNavigate();
-  const { loadState, moduleRecord, errorMessage, reload } =
+  const { user } = useAuth();
+  const { loadState, moduleRecord, isSampleData, errorMessage, reload } =
     useModuleDetail(moduleId);
 
   const handleUpdate = async (payload: ModuleMutationPayload) => {
-    const updated = await updateModule(moduleId, payload);
-    navigate(`/modules-media/${encodeURIComponent(updated.id)}`, {
-      replace: true,
-    });
+    if (isSampleData || isResourceDemoMode("modules")) {
+      const updated = updateDemoModule(moduleId, payload, user?.email);
+      if (!updated) {
+        throw new Error("Module record was not found in Demo Mode.");
+      }
+      navigate(`/modules-media/${encodeURIComponent(updated.id)}`, {
+        replace: true,
+        state: { demoNotice: `Saved changes to "${updated.title}" in Demo Mode.` },
+      });
+      return;
+    }
+
+    try {
+      const updated = await updateModule(moduleId, payload);
+      markResourceBackendMode("modules", "live");
+      navigate(`/modules-media/${encodeURIComponent(updated.id)}`, {
+        replace: true,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("modules", "demo");
+        const updated = updateDemoModule(moduleId, payload, user?.email);
+        if (updated) {
+          navigate(`/modules-media/${encodeURIComponent(updated.id)}`, {
+            replace: true,
+            state: {
+              demoNotice: `Saved changes to "${updated.title}" in Demo Mode.`,
+            },
+          });
+          return;
+        }
+      }
+      throw err;
+    }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-[#6D28D9] uppercase">
             HRX LMS · Modules &amp; Media
           </p>
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
@@ -62,7 +100,7 @@ export function ModuleEditPage() {
             "w-fit"
           )}
         >
-          <ArrowLeft className="text-teal" />
+          <ArrowLeft className="text-[#6D28D9]" />
           <span>Back to Module</span>
         </Link>
       </div>
@@ -109,7 +147,7 @@ export function ModuleEditPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Retry</span>
             </Button>
           </CardContent>

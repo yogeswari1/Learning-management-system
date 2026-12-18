@@ -1,12 +1,12 @@
 import { useState } from "react";
 import {
   Activity,
-  ArrowRight,
   Award,
   BarChart3,
   Bell,
   BookOpen,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Compass,
   FileCheck2,
@@ -15,10 +15,11 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { PageHeader } from "@/components/shared/PageHeader";
-import { ProgressBar } from "@/components/shared/ProgressBar";
+import { CourseCard } from "@/components/shared/CourseCard";
+import { CourseCarousel } from "@/components/shared/CourseCarousel";
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -26,18 +27,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { KpiCard, type KpiMetricItem } from "@/components/ui/kpi-card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
+import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { useAuth } from "@/context/useAuth";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
-import { DEMO_PUBLIC_COURSES } from "@/data/demoPublicCourses";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import {
   computeEnrollmentStats,
   DEMO_LEARNING_ACTIVITY_SERIES,
   DEMO_WEEKLY_LEARNING_HOURS,
-  getCourseMetaById,
 } from "@/data/learnerDemoData";
-import { formatRevenue, formatShortDate } from "@/lib/formatters";
+import { formatShortDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 function WeeklyHoursBarChart() {
@@ -291,30 +290,53 @@ function LearningActivityChart() {
   );
 }
 
-/** Protected Learner Portal home dashboard with KPIs, Continue Learning, interactive charts, and summaries. */
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return (name.slice(0, 2) || "LR").toUpperCase();
+}
+
+/** Udemy-inspired Learner Home with welcome banner, horizontal course carousels, compact summary, and upcoming tasks. */
 export function LearnerDashboardPage() {
   const { user } = useAuth();
   const {
     enrollments,
+    wishlistIds,
     assessments,
     certificates,
     notifications,
     kpis,
-    enrollCourse,
+    toggleWishlist,
     markNotificationRead,
   } = useLearnerDemo();
+  const { courses: demoStoreCourses, assignments, submissions } =
+    useDemoPlatformStore();
 
+  const learnerEmail = user?.email ?? "demo.learner@hrxlms.com";
   const displayName = user?.full_name?.trim() || user?.email || "Learner";
+  const initials = getInitials(displayName);
+
+  const upcomingAssignments = assignments
+    .filter((a) => a.status !== "draft")
+    .map((assignment) => {
+      const sub = submissions.find(
+        (s) =>
+          s.assignmentId === assignment.id &&
+          s.learnerEmail.toLowerCase() === learnerEmail.toLowerCase()
+      );
+      return { assignment, sub };
+    })
+    .slice(0, 4);
 
   const kpiItems: KpiMetricItem[] = [
     {
       id: "enrolled-courses",
       label: "Enrolled Courses",
       value: String(kpis.enrolledCourses),
-      caption: "Active demo enrollments",
+      caption: "Active enrollments",
       icon: BookOpen,
-      badgeText: "Synced",
-      badgeVariant: "brand",
       isAvailable: true,
       tone: "brand",
     },
@@ -322,10 +344,8 @@ export function LearnerDashboardPage() {
       id: "in-progress-courses",
       label: "Courses In Progress",
       value: String(kpis.inProgressCourses),
-      caption: "Currently studying modules",
+      caption: "Currently studying",
       icon: PlayCircle,
-      badgeText: "Active Track",
-      badgeVariant: "warning",
       isAvailable: true,
       tone: "warning",
     },
@@ -333,10 +353,8 @@ export function LearnerDashboardPage() {
       id: "completed-courses",
       label: "Completed Courses",
       value: String(kpis.completedCourses),
-      caption: "100% modules finished",
+      caption: "100% finished",
       icon: CheckCircle2,
-      badgeText: "On Pace",
-      badgeVariant: "success",
       isAvailable: true,
       tone: "success",
     },
@@ -344,10 +362,8 @@ export function LearnerDashboardPage() {
       id: "learning-hours",
       label: "Learning Hours",
       value: `${kpis.learningHours}h`,
-      caption: "Logged this week (+2.4h)",
+      caption: "This week (+2.4h)",
       icon: Clock,
-      badgeText: "+15% vs prior",
-      badgeVariant: "brand",
       isAvailable: true,
       tone: "brand",
     },
@@ -358,10 +374,8 @@ export function LearnerDashboardPage() {
         kpis.averageAssessmentScore !== null
           ? `${kpis.averageAssessmentScore}%`
           : "—",
-      caption: "Across completed quizzes",
+      caption: "Completed quizzes",
       icon: FileCheck2,
-      badgeText: "Passing >= 70%",
-      badgeVariant: "success",
       isAvailable: kpis.averageAssessmentScore !== null,
       tone: "success",
     },
@@ -369,176 +383,367 @@ export function LearnerDashboardPage() {
       id: "certificates-earned",
       label: "Certificates Earned",
       value: String(kpis.certificatesEarned),
-      caption: "Verified demo credentials",
+      caption: "Verified credentials",
       icon: Award,
-      badgeText: "Verified",
-      badgeVariant: "brand",
       isAvailable: true,
       tone: "brand",
     },
   ];
 
+  const publishedCourses = demoStoreCourses.filter(
+    (c) => c.status === "published"
+  );
+
   const continueLearningCards = enrollments
     .map((enrollment) => {
-      const course = getCourseMetaById(enrollment.courseId);
+      const course = demoStoreCourses.find((c) => c.id === enrollment.courseId);
       const stats = computeEnrollmentStats(enrollment);
       return course ? { enrollment, course, stats } : null;
     })
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
-    .filter((entry) => entry.stats.status === "in_progress")
-    .slice(0, 3);
+    .filter((entry) => entry.stats.status !== "completed");
 
+  const enrolledIds = new Set(enrollments.map((e) => e.courseId));
+  const wishlistSet = new Set(wishlistIds);
+
+  const recommendedCourses = publishedCourses.filter(
+    (c) => !enrolledIds.has(c.id)
+  ).slice(0, 8);
+  const trendingCourses = publishedCourses.filter((c) => c.is_trending);
+  const popularCourses = [...publishedCourses]
+    .sort((a, b) => (b.enrollments_count ?? 0) - (a.enrollments_count ?? 0))
+    .slice(0, 8);
+
+  const whatToLearnNext =
+    recommendedCourses[0] ?? publishedCourses[0];
   const upcomingAssessments = assessments.filter(
     (item) => item.status === "available" || item.status === "upcoming"
   );
 
-  const enrolledIds = new Set(enrollments.map((e) => e.courseId));
-  const recommendedCourses = DEMO_PUBLIC_COURSES.filter(
-    (c) => !enrolledIds.has(c.id)
-  ).slice(0, 3);
-
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="HRX LMS · Learner Portal"
-        title="Learner Dashboard"
-        description={`Welcome back, ${displayName} (${user?.email ?? "—"}). Resume active modules, track weekly hours, and complete assessments.`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SampleDataBadge />
-            <Link
-              to="/learn/my-learning"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              My Learning
-            </Link>
-            <Link
-              to="/learn/explore"
-              className={cn(buttonVariants({ variant: "default", size: "sm" }))}
-            >
-              <Compass className="size-4" />
-              <span>Explore Courses</span>
-            </Link>
-          </div>
-        }
-      />
+      <h1 className="sr-only">Learner Dashboard</h1>
 
-      {/* 6 KPI Cards */}
-      <section aria-label="Learner KPI Summary">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {kpiItems.map((item) => (
-            <KpiCard key={item.id} item={item} />
-          ))}
+      {/* 1. Compact Udemy-style Welcome Header */}
+      <section
+        aria-label="Learner welcome"
+        className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 lg:flex-row lg:items-center"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-sm font-extrabold text-white shadow-xs sm:size-12 sm:text-base">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-lg font-bold tracking-tight text-[#171717] sm:text-xl">
+              Welcome back, {displayName}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#64748B] sm:text-sm">
+              {continueLearningCards.length > 0
+                ? `You have ${continueLearningCards.length} active courses and ${upcomingAssignments.filter((a) => !a.sub).length} pending assignments.`
+                : "Discover expert-led courses and build your next technical milestone."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link
+            to="/learn/my-learning"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            My Learning
+          </Link>
+          <Link
+            to="/learn/explore"
+            className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+          >
+            <Compass className="size-4" />
+            <span>Explore Courses</span>
+          </Link>
         </div>
       </section>
 
-      {/* Continue Learning Section */}
-      <section aria-label="Continue Learning" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-extrabold tracking-tight text-[#171717]">
-              Continue Learning
-            </h2>
-            <p className="text-xs text-[#64748B]">
-              Pick up directly where you paused across in-progress courses.
-            </p>
+      {/* 2. Continue Learning Carousel */}
+      {continueLearningCards.length > 0 && (
+        <CourseCarousel
+          title="Continue Learning"
+          subtitle="Pick up right where you left off in the Course Player."
+          viewAllTo="/learn/my-learning"
+          viewAllLabel="My learning"
+          ariaLabel="Continue Learning"
+        >
+          {continueLearningCards.map(({ enrollment, course, stats }) => (
+            <CourseCard
+              key={course.id}
+              variant="enrolled"
+              course={course}
+              to={`/learn/courses/${encodeURIComponent(course.id)}/play`}
+              secondaryTo={`/learn/courses/${encodeURIComponent(course.id)}`}
+              secondaryLabel="Details"
+              badgeText={enrollment.lastAccessedLabel}
+              progressPct={stats.progressPct}
+              completedLessons={stats.completedModules}
+              totalLessons={stats.totalModules}
+              ctaLabel="Continue"
+            />
+          ))}
+        </CourseCarousel>
+      )}
+
+      {/* 4. What to learn next */}
+      {whatToLearnNext && (
+        <section aria-label="What to learn next" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold tracking-tight text-[#171717] sm:text-lg">
+                What to learn next
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Personalized pick based on your active engineering skill track.
+              </p>
+            </div>
+            <Link
+              to="/learn/explore"
+              className="text-xs font-semibold text-[#6D28D9] hover:text-[#5B21B6]"
+            >
+              Explore tracks
+            </Link>
           </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#DDD6FE] bg-gradient-to-r from-[#F5F3FF] via-white to-white p-4">
+            <div className="grid items-center gap-4 md:grid-cols-12">
+              <div className="md:col-span-4">
+                <Link
+                  to={`/learn/courses/${encodeURIComponent(whatToLearnNext.id)}`}
+                  className="block overflow-hidden rounded-xl border border-[#E2E8F0]"
+                >
+                  <CourseThumbnail
+                    src={whatToLearnNext.thumbnail_url}
+                    alt={whatToLearnNext.title}
+                    className="aspect-video w-full"
+                    iconClassName="size-8"
+                  />
+                </Link>
+              </div>
+              <div className="space-y-2 md:col-span-8">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="brand">
+                    <Sparkles className="size-3" />
+                    Recommended Next
+                  </Badge>
+                  <span className="text-xs font-semibold text-[#6D28D9]">
+                    {whatToLearnNext.category} · {whatToLearnNext.level}
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-[#171717] sm:text-lg">
+                  {whatToLearnNext.title}
+                </h3>
+                <p className="line-clamp-2 text-xs text-[#64748B] sm:text-sm">
+                  {whatToLearnNext.description}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Link
+                    to={`/learn/courses/${encodeURIComponent(whatToLearnNext.id)}`}
+                    className={cn(
+                      buttonVariants({ variant: "default", size: "sm" })
+                    )}
+                  >
+                    View Course Details
+                  </Link>
+                  <span className="text-xs font-medium text-[#64748B]">
+                    {whatToLearnNext.duration_label} · Rating{" "}
+                    {whatToLearnNext.rating?.toFixed(1) ?? "4.8"} (
+                    {whatToLearnNext.reviews_count ?? 120})
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 5. Recommended for You Carousel */}
+      <CourseCarousel
+        title="Recommended for You"
+        subtitle="Curated programs aligned with your completed modules and career path."
+        viewAllTo="/learn/explore"
+        ariaLabel="Recommended Courses"
+      >
+        {recommendedCourses.map((course) => (
+          <CourseCard
+            key={course.id}
+            variant="catalog"
+            course={course}
+            to={`/learn/courses/${encodeURIComponent(course.id)}`}
+            isWishlisted={wishlistSet.has(course.id)}
+            onToggleWishlist={toggleWishlist}
+          />
+        ))}
+      </CourseCarousel>
+
+      {/* 6. Trending Courses Carousel */}
+      <CourseCarousel
+        title="Trending Courses"
+        subtitle="Top engineering courses gaining momentum across teams this week."
+        viewAllTo="/learn/explore?sort=popular"
+        ariaLabel="Trending Courses"
+      >
+        {trendingCourses.map((course) => (
+          <CourseCard
+            key={course.id}
+            variant="catalog"
+            course={course}
+            badgeText="Trending"
+            to={`/learn/courses/${encodeURIComponent(course.id)}`}
+            isEnrolled={enrolledIds.has(course.id)}
+            isWishlisted={wishlistSet.has(course.id)}
+            onToggleWishlist={toggleWishlist}
+          />
+        ))}
+      </CourseCarousel>
+
+      {/* 6. Popular Courses Carousel */}
+      <CourseCarousel
+        title="Popular Courses"
+        subtitle="Most-enrolled and highest-rated courses across the HRX catalog."
+        viewAllTo="/learn/explore?sort=highest_rated"
+        ariaLabel="Popular Courses"
+      >
+        {popularCourses.map((course, idx) => (
+          <CourseCard
+            key={course.id}
+            variant="catalog"
+            course={course}
+            rankIndex={idx + 1}
+            to={`/learn/courses/${encodeURIComponent(course.id)}`}
+            isEnrolled={enrolledIds.has(course.id)}
+            isWishlisted={wishlistSet.has(course.id)}
+            onToggleWishlist={toggleWishlist}
+          />
+        ))}
+      </CourseCarousel>
+
+      {/* 7. My Learning Summary (Placed Immediately Below Popular Courses) */}
+      <section aria-label="My Learning summary" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold tracking-tight text-[#171717]">
+            My Learning Summary
+          </h2>
           <Link
-            to="/learn/my-learning"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#6D28D9] hover:underline"
+            to="/learn/progress"
+            className="text-xs font-semibold text-[#6D28D9] hover:text-[#5B21B6]"
           >
-            <span>All enrolled courses</span>
-            <ArrowRight className="size-3.5" />
+            Detailed progress
           </Link>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {continueLearningCards.map(({ enrollment, course, stats }) => (
-            <Card
-              key={course.id}
-              className="flex flex-col overflow-hidden border-[#E2E8F0] bg-white py-0 transition-all hover:border-[#DDD6FE] hover:shadow-md"
-            >
-              <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0]">
-                <img
-                  src={course.thumbnail_url ?? ""}
-                  alt={course.title}
-                  className="size-full object-cover"
-                />
-                <span className="absolute top-2.5 left-2.5 rounded-full bg-[#171717]/85 px-2.5 py-0.5 text-[10px] font-bold text-white">
-                  {enrollment.lastAccessedLabel}
-                </span>
-              </div>
-              <CardContent className="flex flex-1 flex-col justify-between gap-3 p-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="brand">{course.category}</Badge>
-                    <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-                      {stats.completedModules}/{stats.totalModules} modules
-                    </span>
-                  </div>
-                  <h3 className="line-clamp-2 text-sm font-bold text-[#171717]">
-                    {course.title}
-                  </h3>
-                  <ProgressBar value={stats.progressPct} />
-                </div>
-                <Link
-                  to={`/learn/my-learning?course=${encodeURIComponent(course.id)}`}
-                  className={cn(
-                    buttonVariants({ variant: "default", size: "xs" }),
-                    "w-full"
-                  )}
-                >
-                  <PlayCircle className="size-3.5" />
-                  <span>Continue Learning</span>
-                </Link>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <KpiCardGrid
+          items={kpiItems}
+          columns={6}
+          ariaLabel="Learner KPI Summary"
+        />
       </section>
 
-      {/* Learning Activity & Weekly Hours Charts */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="border-[#E2E8F0] bg-white">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between gap-2">
+      {/* 8. Study Pace Analytics */}
+      <section aria-label="Learning activity analytics" className="space-y-4">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card className="border-[#E2E8F0] bg-white">
+            <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base font-bold text-[#171717]">
                 <Activity className="size-4 text-[#6D28D9]" />
                 <span>Learning Activity</span>
               </CardTitle>
-              <SampleDataBadge />
-            </div>
-            <CardDescription className="text-xs">
-              Weekly study sessions and focused minutes over the last 6 weeks.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <LearningActivityChart />
-          </CardContent>
-        </Card>
+              <CardDescription className="text-xs">
+                Study sessions and focused minutes over the last 6 weeks.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <LearningActivityChart />
+            </CardContent>
+          </Card>
 
-        <Card className="border-[#E2E8F0] bg-white">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between gap-2">
+          <Card className="border-[#E2E8F0] bg-white">
+            <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base font-bold text-[#171717]">
                 <BarChart3 className="size-4 text-[#6D28D9]" />
                 <span>Weekly Learning Hours</span>
               </CardTitle>
-              <SampleDataBadge />
+              <CardDescription className="text-xs">
+                Daily hours invested across active course modules this week.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <WeeklyHoursBarChart />
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      {/* 8. Upcoming Assignments, Assessments, Certificates & Notifications */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card className="border-[#E2E8F0] bg-white">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-[#171717]">
+                <ClipboardList className="size-4 text-[#6D28D9]" />
+                <span>Upcoming Assignments</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Coursework deliverables, due dates, and feedback status.
+              </CardDescription>
             </div>
-            <CardDescription className="text-xs">
-              Daily hours invested across active course modules this week.
-            </CardDescription>
+            <Link
+              to="/learn/assignments"
+              className="text-xs font-semibold text-[#6D28D9] hover:underline"
+            >
+              Open Assignments
+            </Link>
           </CardHeader>
-          <CardContent>
-            <WeeklyHoursBarChart />
+          <CardContent className="space-y-2.5">
+            {upcomingAssignments.map(({ assignment, sub }) => (
+              <div
+                key={assignment.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={
+                        sub?.status === "graded"
+                          ? "success"
+                          : sub
+                            ? "brand"
+                            : "warning"
+                      }
+                      className="text-[10px]"
+                    >
+                      {sub?.status === "graded"
+                        ? `Graded (${sub.marks}/${assignment.maxMarks})`
+                        : sub
+                          ? "Submitted"
+                          : "Pending"}
+                    </Badge>
+                    <span className="text-[11px] text-[#64748B]">
+                      Due {formatShortDate(assignment.dueDate)}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs font-bold text-[#171717]">
+                    {assignment.title}
+                  </p>
+                  <p className="truncate text-[11px] text-[#64748B]">
+                    {assignment.courseTitle}
+                  </p>
+                </div>
+                <Link
+                  to="/learn/assignments"
+                  className={cn(buttonVariants({ variant: "outline", size: "xs" }))}
+                >
+                  {sub ? "View" : "Submit"}
+                </Link>
+              </div>
+            ))}
           </CardContent>
         </Card>
-      </div>
 
-      {/* Bottom Summary Panels: Upcoming Assessments, Recent Certificates, Recommended, Recent Notifications */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Upcoming Assessments */}
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -592,8 +797,9 @@ export function LearnerDashboardPage() {
             ))}
           </CardContent>
         </Card>
+      </div>
 
-        {/* Recently Earned Certificates */}
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -602,7 +808,7 @@ export function LearnerDashboardPage() {
                 <span>Recently Earned Certificates</span>
               </CardTitle>
               <CardDescription className="text-xs">
-                Verified credentials issued upon 100% module completion.
+                Verified credentials issued upon module completion.
               </CardDescription>
             </div>
             <Link
@@ -646,61 +852,6 @@ export function LearnerDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Recommended Courses */}
-        <Card className="border-[#E2E8F0] bg-white">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-[#171717]">
-                <Sparkles className="size-4 text-[#6D28D9]" />
-                <span>Recommended Courses</span>
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Suggested next programs matching your active stack.
-              </CardDescription>
-            </div>
-            <Link
-              to="/learn/explore"
-              className="text-xs font-semibold text-[#6D28D9] hover:underline"
-            >
-              Browse Catalog
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {recommendedCourses.map((course) => (
-              <div
-                key={course.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <img
-                    src={course.thumbnail_url ?? ""}
-                    alt={course.title}
-                    className="h-12 w-20 shrink-0 rounded-md border border-[#E2E8F0] object-cover"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-[#171717]">
-                      {course.title}
-                    </p>
-                    <p className="text-[11px] text-[#64748B]">
-                      {course.category} · {course.level} ·{" "}
-                      {formatRevenue(course.price, course.currency) ?? "—"}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => enrollCourse(course.id)}
-                >
-                  Enroll Now
-                </Button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Recent Notifications */}
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -709,7 +860,7 @@ export function LearnerDashboardPage() {
                 <span>Recent Notifications</span>
               </CardTitle>
               <CardDescription className="text-xs">
-                Course reminders, certificates, and billing updates.
+                Course milestones, grading feedback, and reminders.
               </CardDescription>
             </div>
             <Link

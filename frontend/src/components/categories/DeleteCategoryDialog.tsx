@@ -10,6 +10,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useAuth } from "@/context/useAuth";
+import {
+  deleteDemoCategory,
+  isResourceDemoMode,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   CATEGORIES_ENDPOINT,
@@ -19,15 +24,18 @@ import {
 
 interface DeleteCategoryDialogProps {
   category: CategoryRecord | null;
+  isDemoMode?: boolean;
   onClose: () => void;
   onDeleted: (deletedId: string) => void;
 }
 
 export function DeleteCategoryDialog({
   category,
+  isDemoMode = false,
   onClose,
   onDeleted,
 }: DeleteCategoryDialogProps) {
+  const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -54,6 +62,11 @@ export function DeleteCategoryDialog({
     setErrorMessage(null);
     setIsDeleting(true);
     try {
+      if (isDemoMode || isResourceDemoMode("categories")) {
+        deleteDemoCategory(category.id, user?.email);
+        onDeleted(category.id);
+        return;
+      }
       await deleteCategory(category.id);
       onDeleted(category.id);
     } catch (err) {

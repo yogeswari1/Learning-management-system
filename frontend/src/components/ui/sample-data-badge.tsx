@@ -1,15 +1,20 @@
-import { Database, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-/** Clear badge marking frontend-only sample data (never persisted to backend). */
+/** Subtle pill distinguishing frontend demo records from production backend data. */
 export function SampleDataBadge({ className }: { className?: string }) {
   return (
-    <Badge variant="warning" className={className}>
-      <Sparkles className="size-3" />
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]",
+        className
+      )}
+    >
+      <Sparkles className="size-3 text-[#6D28D9]" />
       <span>Sample Data</span>
-    </Badge>
+    </span>
   );
 }
 
@@ -20,38 +25,33 @@ interface SampleDataNoticeProps {
   summaryText?: string;
 }
 
-/** Non-intrusive notice bar shown when an optional module API returns 404. */
+/** Whisper-quiet footer-friendly demo status indicator with optional API status toggle. */
 export function SampleDataNotice({
   endpoint,
   showingApiDetails = false,
   onToggleApiDetails,
-  summaryText,
 }: SampleDataNoticeProps) {
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-lg border border-[#DDD6FE] bg-[#F5F3FF]/70 px-4 py-3 text-xs text-[#171717] sm:flex-row sm:items-center">
-      <div className="flex items-start gap-2.5">
-        <Database className="mt-0.5 size-4 shrink-0 text-[#6D28D9]" />
-        <div className="space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-[#171717]">
-              Sample Data Mode Active
-            </span>
-            <SampleDataBadge />
-          </div>
-          <p className="text-[#64748B]">
-            {summaryText ??
-              `Backend endpoint (${endpoint}) is not connected yet. Displaying clearly labeled frontend sample LMS data only — never written to Django or PostgreSQL.`}
-          </p>
-        </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0]/70 pt-2.5 text-[11px] text-[#64748B]">
+      <div className="flex flex-wrap items-center gap-2">
+        <SampleDataBadge />
+        <span className="font-medium text-[#64748B]">
+          Sample Data Mode Active
+        </span>
+        {showingApiDetails && (
+          <span className="font-mono text-[11px] text-[#64748B]">
+            ({endpoint})
+          </span>
+        )}
       </div>
 
       {onToggleApiDetails && (
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="xs"
           onClick={onToggleApiDetails}
-          className="shrink-0 self-start sm:self-center"
+          className="h-6 shrink-0 px-2 text-[11px] text-[#64748B] hover:text-[#171717]"
         >
           {showingApiDetails ? "Show Sample Data" : "View API Status (404)"}
         </Button>

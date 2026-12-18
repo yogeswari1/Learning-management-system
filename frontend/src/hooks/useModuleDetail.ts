@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  isResourceDemoMode,
+  markResourceBackendMode,
+} from "@/data/demoPlatformStore";
 import { getSampleModuleById } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { fetchModuleById, type CourseModuleRecord } from "@/lib/modules-api";
@@ -32,6 +36,7 @@ export function useModuleDetail(moduleId: string) {
   const applyFailure = useCallback(
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 404) {
+        markResourceBackendMode("modules", "demo");
         const sample = getSampleModuleById(moduleId);
         if (sample) {
           applySuccess(sample, true);
@@ -61,9 +66,25 @@ export function useModuleDetail(moduleId: string) {
     const controller = new AbortController();
     let cancelled = false;
 
+    if (isResourceDemoMode("modules")) {
+      const sample = getSampleModuleById(moduleId);
+      if (sample) {
+        void Promise.resolve(sample).then((rec) => {
+          if (!cancelled && !controller.signal.aborted) {
+            applySuccess(rec, true);
+          }
+        });
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
+    }
+
     fetchModuleById(moduleId, controller.signal)
       .then((data) => {
         if (!cancelled && !controller.signal.aborted) {
+          markResourceBackendMode("modules", "live");
           applySuccess(data);
         }
       })

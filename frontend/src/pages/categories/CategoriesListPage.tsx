@@ -11,7 +11,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { CategoryStatusBadge } from "@/components/categories/CategoryStatusBadge";
 import { DeleteCategoryDialog } from "@/components/categories/DeleteCategoryDialog";
@@ -28,11 +28,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
+import { SampleDataNotice } from "@/components/ui/sample-data-badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  markResourceBackendMode,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { querySampleCategories } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import {
@@ -56,6 +57,8 @@ const STATUS_TABS: readonly { value: CategoryStatusFilter; label: string }[] = [
 ];
 
 export function CategoriesListPage() {
+  const location = useLocation();
+  const { categories: demoStoreCategories } = useDemoPlatformStore();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<CategoryStatusFilter>("all");
@@ -69,6 +72,9 @@ export function CategoriesListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
   const [showApi404Details, setShowApi404Details] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    () => (location.state as { demoNotice?: string } | null)?.demoNotice ?? null
+  );
 
   const [categoryToDelete, setCategoryToDelete] =
     useState<CategoryRecord | null>(null);
@@ -89,6 +95,7 @@ export function CategoriesListPage() {
       setHasPrevious(Boolean(data.previous) || targetPage > 1);
       setErrorMessage(null);
       setStatusCode(null);
+      markResourceBackendMode("categories", "live");
       setLoadState("ready");
     },
     []
@@ -98,6 +105,9 @@ export function CategoriesListPage() {
     if (err instanceof ApiError) {
       setStatusCode(err.status);
       setErrorMessage(err.message);
+      if (err.status === 404) {
+        markResourceBackendMode("categories", "demo");
+      }
       setLoadState(err.status === 404 ? "unavailable" : "error");
     } else {
       setStatusCode(null);
@@ -200,9 +210,26 @@ export function CategoriesListPage() {
     setPage(1);
   };
 
+  const isSampleMode =
+    loadState === "unavailable" && statusCode === 404 && !showApi404Details;
+
   const handleDeleted = () => {
-    const shouldStepBack = categories.length === 1 && page > 1;
+    const deletedName = categoryToDelete?.name;
+    const shouldStepBack =
+      (isSampleMode ? effectiveCategories.length : categories.length) === 1 &&
+      page > 1;
     setCategoryToDelete(null);
+    if (isSampleMode) {
+      setActionMessage(
+        deletedName
+          ? `Deleted category "${deletedName}" in Demo Mode.`
+          : "Category deleted in Demo Mode."
+      );
+      if (shouldStepBack) {
+        setPage((prev) => Math.max(1, prev - 1));
+      }
+      return;
+    }
     if (shouldStepBack) {
       setLoadState("loading");
       setPage((prev) => Math.max(1, prev - 1));
@@ -212,8 +239,6 @@ export function CategoriesListPage() {
   };
 
   const hasActiveFilters = Boolean(debouncedSearch) || statusFilter !== "all";
-  const isSampleMode =
-    loadState === "unavailable" && statusCode === 404 && !showApi404Details;
   const samplePageData = isSampleMode
     ? querySampleCategories({
         search: debouncedSearch,
@@ -222,9 +247,7 @@ export function CategoriesListPage() {
         pageSize: PAGE_SIZE,
       })
     : null;
-  const sampleAllCategories = isSampleMode
-    ? querySampleCategories({ page: 1, pageSize: 100 }).results
-    : null;
+  const sampleAllCategories = isSampleMode ? demoStoreCategories : null;
 
   const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
   const effectiveCategories = samplePageData
@@ -358,7 +381,7 @@ export function CategoriesListPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="HRX LMS · Taxonomy Governance"
         title="Categories"
@@ -395,15 +418,16 @@ export function CategoriesListPage() {
       <KpiCardGrid
         items={categoryKpis}
         ariaLabel="Category summary metrics"
-        showInlineBadges={!isSampleMode}
+        showInlineBadges={false}
       />
 
-      {loadState === "unavailable" && statusCode === 404 && (
-        <SampleDataNotice
-          endpoint={CATEGORIES_ENDPOINT}
-          showingApiDetails={showApi404Details}
-          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
-        />
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
       )}
 
       {/* Filters & Search Toolbar */}
@@ -485,7 +509,7 @@ export function CategoriesListPage() {
               size="sm"
               onClick={() => void loadCategories()}
             >
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -495,7 +519,7 @@ export function CategoriesListPage() {
       {effectiveLoadState === "ready" && effectiveCategories.length === 0 && (
         <Card>
           <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
               <FolderTree className="size-5" />
             </div>
             <div className="space-y-1">
@@ -534,11 +558,7 @@ export function CategoriesListPage() {
             effectiveTotalCount === 1 ? "category" : "categories"
           } total`}
           headerBadge={
-            isSampleMode ? (
-              <SampleDataBadge />
-            ) : (
-              <Badge variant="brand">Live API</Badge>
-            )
+            !isSampleMode ? <Badge variant="brand">Live API</Badge> : undefined
           }
           page={page}
           totalPages={totalPages}
@@ -550,8 +570,8 @@ export function CategoriesListPage() {
           onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
           onNextPage={() => setPage((p) => p + 1)}
         >
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+          <table className="block w-full text-left text-sm lg:table">
+            <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
               <tr>
                 <th className="px-5 py-3">Category</th>
                 <th className="px-4 py-3">Slug</th>
@@ -563,13 +583,13 @@ export function CategoriesListPage() {
                 <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
               {effectiveCategories.map((category) => (
                 <tr
                   key={category.id}
-                  className="transition-colors hover:bg-[#F8FAFC]"
+                  className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
                 >
-                  <td className="px-5 py-3.5">
+                  <td className="block pb-2.5 lg:table-cell lg:px-5 lg:py-3.5">
                     <div className="flex items-center gap-3">
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                         <FolderTree className="size-4" />
@@ -584,49 +604,59 @@ export function CategoriesListPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                    <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                      Slug
+                    </span>
                     <code className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-xs text-[#171717]">
                       {category.slug}
                     </code>
                   </td>
                   {showCourseCountColumn && (
-                    <td className="px-4 py-3.5 font-semibold tabular-nums text-[#171717]">
-                      {formatCount(category.course_count) ?? "—"}
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs font-semibold tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Courses
+                      </span>
+                      <span>{formatCount(category.course_count) ?? "—"}</span>
                     </td>
                   )}
-                  <td className="px-4 py-3.5">
+                  <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                    <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                      Status
+                    </span>
                     <CategoryStatusBadge status={category.status} />
                   </td>
-                  <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
-                    {formatShortDate(
-                      category.updated_at ?? category.created_at ?? ""
-                    )}
+                  <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                    <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                      Last Updated
+                    </span>
+                    <span>
+                      {formatShortDate(
+                        category.updated_at ?? category.created_at ?? ""
+                      )}
+                    </span>
                   </td>
-                  <td className="px-5 py-3.5 text-right">
-                    {isSampleMode ? (
-                      <SampleDataBadge />
-                    ) : (
-                      <div className="inline-flex items-center gap-1.5">
-                        <Link
-                          to={`/categories/${encodeURIComponent(category.id)}/edit`}
-                          className={cn(
-                            buttonVariants({ variant: "outline", size: "xs" })
-                          )}
-                        >
-                          <Pencil className="text-[#6D28D9]" />
-                          <span>Edit</span>
-                        </Link>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="xs"
-                          onClick={() => setCategoryToDelete(category)}
-                        >
-                          <Trash2 />
-                          <span>Delete</span>
-                        </Button>
-                      </div>
-                    )}
+                  <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Link
+                        to={`/categories/${encodeURIComponent(category.id)}/edit`}
+                        className={cn(
+                          buttonVariants({ variant: "outline", size: "xs" })
+                        )}
+                      >
+                        <Pencil className="text-[#6D28D9]" />
+                        <span>Edit</span>
+                      </Link>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="xs"
+                        onClick={() => setCategoryToDelete(category)}
+                      >
+                        <Trash2 />
+                        <span>Delete</span>
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -635,9 +665,18 @@ export function CategoriesListPage() {
         </DataTableShell>
       )}
 
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={CATEGORIES_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
+      )}
+
       <DeleteCategoryDialog
         key={categoryToDelete?.id ?? "none"}
         category={categoryToDelete}
+        isDemoMode={isSampleMode}
         onClose={() => setCategoryToDelete(null)}
         onDeleted={handleDeleted}
       />

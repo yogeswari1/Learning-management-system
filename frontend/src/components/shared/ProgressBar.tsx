@@ -29,7 +29,13 @@ export function ProgressBar({
 
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+      <div
+        role="progressbar"
+        aria-valuenow={clamped}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"
+      >
         <div
           className={cn("h-full rounded-full transition-all", fillClass)}
           style={{ width: `${clamped}%` }}

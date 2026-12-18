@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { KpiCard, type KpiMetricItem } from "@/components/ui/kpi-card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import type { LearnerDemoPurchase } from "@/data/learnerDemoData";
@@ -81,8 +80,7 @@ export function LearnerPurchaseHistoryPage() {
       <PageHeader
         eyebrow="Learner Portal · Billing"
         title="Purchase History"
-        description="Inspect demo enrollment receipts, order numbers, and billing methods."
-        actions={<SampleDataBadge />}
+        description="Inspect enrollment receipts, order numbers, and billing methods."
       />
 
       <SlideOverDrawer
@@ -173,9 +171,9 @@ export function LearnerPurchaseHistoryPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-              <thead>
+          <div>
+            <table className="block w-full border-collapse text-left text-xs lg:table">
+              <thead className="hidden lg:table-header-group">
                 <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                   <th className="py-2.5 font-semibold">Order #</th>
                   <th className="py-2.5 font-semibold">Course</th>
@@ -186,30 +184,53 @@ export function LearnerPurchaseHistoryPage() {
                   <th className="py-2.5 text-right font-semibold">Receipt</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="block space-y-2.5 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0]">
                 {filtered.map((order) => (
-                  <tr key={order.id}>
-                    <td className="py-3 font-mono font-bold text-[#171717]">
-                      {order.orderNumber}
+                  <tr
+                    key={order.id}
+                    className="block rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/50 p-3 lg:table-row lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0"
+                  >
+                    <td className="flex items-center justify-between gap-2 pb-1 font-mono font-bold text-[#171717] lg:table-cell lg:py-3">
+                      <span className="font-sans text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                        Order #
+                      </span>
+                      <span>{order.orderNumber}</span>
                     </td>
-                    <td className="py-3 font-medium text-[#171717]">
-                      {order.courseTitle}
+                    <td className="flex items-center justify-between gap-2 py-0.5 font-medium text-[#171717] lg:table-cell lg:py-3">
+                      <span className="text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                        Course
+                      </span>
+                      <span className="truncate">{order.courseTitle}</span>
                     </td>
-                    <td className="py-3 text-[#64748B]">
-                      {formatShortDate(order.purchasedAt)}
+                    <td className="flex items-center justify-between gap-2 py-0.5 text-[#64748B] lg:table-cell lg:py-3">
+                      <span className="text-[10px] font-semibold uppercase lg:hidden">
+                        Date
+                      </span>
+                      <span>{formatShortDate(order.purchasedAt)}</span>
                     </td>
-                    <td className="py-3 text-[#64748B]">
-                      {order.paymentMethod}
+                    <td className="flex items-center justify-between gap-2 py-0.5 text-[#64748B] lg:table-cell lg:py-3">
+                      <span className="text-[10px] font-semibold uppercase lg:hidden">
+                        Method
+                      </span>
+                      <span>{order.paymentMethod}</span>
                     </td>
-                    <td className="py-3 font-bold text-[#171717] tabular-nums">
-                      {order.amount === 0
-                        ? "Free"
-                        : (formatRevenue(order.amount, order.currency) ?? "—")}
+                    <td className="flex items-center justify-between gap-2 py-0.5 font-bold text-[#171717] tabular-nums lg:table-cell lg:py-3">
+                      <span className="font-sans text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                        Amount
+                      </span>
+                      <span>
+                        {order.amount === 0
+                          ? "Free"
+                          : (formatRevenue(order.amount, order.currency) ?? "—")}
+                      </span>
                     </td>
-                    <td className="py-3">
+                    <td className="flex items-center justify-between gap-2 py-0.5 lg:table-cell lg:py-3">
+                      <span className="text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                        Status
+                      </span>
                       <Badge variant="success">{order.status}</Badge>
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="block border-t border-[#E2E8F0] pt-2 text-right lg:table-cell lg:border-0 lg:py-3">
                       <Button
                         type="button"
                         variant="outline"

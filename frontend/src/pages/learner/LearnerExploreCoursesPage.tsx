@@ -1,67 +1,173 @@
 import { useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  Clock,
-  Heart,
-  Search,
-  Star,
-  X,
-} from "lucide-react";
+import { Heart, Search, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { CourseCard } from "@/components/shared/CourseCard";
+import { CourseCarousel } from "@/components/shared/CourseCarousel";
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SlideOverDrawer } from "@/components/shared/SlideOverDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import {
-  DEMO_PUBLIC_COURSES,
+  doesCourseMatchDomainSelection,
+  findDomainBySlug,
+  findSubcategoryBySlug,
+  findTopicBySlug,
+} from "@/data/domainCategories";
+import {
+  useDemoPlatformStore,
+  type DemoUnifiedCourse,
+} from "@/data/demoPlatformStore";
+import {
   PUBLIC_MARKETPLACE_CATEGORIES,
   type CourseLevel,
-  type DemoPublicCourse,
 } from "@/data/demoPublicCourses";
 import { formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
-type SortOption = "newest" | "popular" | "highest_rated" | "price_asc" | "price_desc";
+type SortOption =
+  | "newest"
+  | "popular"
+  | "highest_rated"
+  | "price_asc"
+  | "price_desc";
 
 export function LearnerExploreCoursesPage() {
   const [searchParams] = useSearchParams();
   const urlQuery = searchParams.get("search") ?? "";
-  return <LearnerExploreCoursesInner key={urlQuery} initialQuery={urlQuery} />;
+  const urlCategory = searchParams.get("category") ?? "all";
+  const urlDomain = searchParams.get("domain") ?? "";
+  const urlSubcategory = searchParams.get("subcategory") ?? "";
+  const urlTopic = searchParams.get("topic") ?? "";
+  const rawSort = searchParams.get("sort");
+  const urlSort: SortOption =
+    rawSort === "popular" ||
+    rawSort === "highest_rated" ||
+    rawSort === "price_asc" ||
+    rawSort === "price_desc"
+      ? rawSort
+      : "newest";
+
+  return (
+    <LearnerExploreCoursesInner
+      key={`${urlQuery}::${urlCategory}::${urlSort}`}
+      initialQuery={urlQuery}
+      initialCategory={urlCategory}
+      initialSort={urlSort}
+      urlDomain={urlDomain}
+      urlSubcategory={urlSubcategory}
+      urlTopic={urlTopic}
+    />
+  );
 }
 
 function LearnerExploreCoursesInner({
   initialQuery,
+  initialCategory,
+  initialSort,
+  urlDomain,
+  urlSubcategory,
+  urlTopic,
 }: {
   initialQuery: string;
+  initialCategory: string;
+  initialSort: SortOption;
+  urlDomain: string;
+  urlSubcategory: string;
+  urlTopic: string;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const { enrollments, wishlistIds, enrollCourse, toggleWishlist } =
     useLearnerDemo();
 
+  const { courses: demoStoreCourses, categories: demoStoreCategories } =
+    useDemoPlatformStore();
+  const publishedCourses = useMemo(
+    () => demoStoreCourses.filter((c) => c.status === "published"),
+    [demoStoreCourses]
+  );
+
   const [search, setSearch] = useState(initialQuery);
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState(initialCategory);
   const [levelFilter, setLevelFilter] = useState<"all" | CourseLevel>("all");
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
-  const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [sortBy, setSortBy] = useState<SortOption>(initialSort);
   const [selectedCourse, setSelectedCourse] =
-    useState<DemoPublicCourse | null>(null);
+    useState<DemoUnifiedCourse | null>(null);
+
+  const activeDomainObj = useMemo(
+    () => findDomainBySlug(urlDomain),
+    [urlDomain]
+  );
+  const activeSubObj = useMemo(
+    () => findSubcategoryBySlug(activeDomainObj, urlSubcategory),
+    [activeDomainObj, urlSubcategory]
+  );
+  const activeTopicObj = useMemo(
+    () => findTopicBySlug(activeSubObj, urlTopic),
+    [activeSubObj, urlTopic]
+  );
+  const hasHierarchyFilter = Boolean(urlDomain || urlSubcategory || urlTopic);
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>(PUBLIC_MARKETPLACE_CATEGORIES);
+    demoStoreCategories
+      .filter((c) => c.status === "active")
+      .forEach((c) => set.add(c.name));
+    publishedCourses.forEach((c) => {
+      if (c.category && c.category !== "—") set.add(c.category);
+    });
+    return Array.from(set);
+  }, [demoStoreCategories, publishedCourses]);
 
   const enrolledIds = useMemo(
     () => new Set(enrollments.map((e) => e.courseId)),
     [enrollments]
   );
 
+  const hasActiveFilter =
+    Boolean(search.trim()) ||
+    categoryFilter !== "all" ||
+    hasHierarchyFilter ||
+    levelFilter !== "all" ||
+    priceFilter !== "all";
+
+  const trendingCourses = useMemo(
+    () => publishedCourses.filter((c) => c.is_trending).slice(0, 8),
+    [publishedCourses]
+  );
+  const topRankedCourses = useMemo(
+    () =>
+      [...publishedCourses]
+        .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+        .slice(0, 8),
+    [publishedCourses]
+  );
+  const recommendedCourses = useMemo(
+    () => publishedCourses.filter((c) => !enrolledIds.has(c.id)).slice(0, 8),
+    [enrolledIds, publishedCourses]
+  );
+
   const filteredCourses = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const list = DEMO_PUBLIC_COURSES.filter((course) => {
+    const list = publishedCourses.filter((course) => {
+      if (
+        hasHierarchyFilter &&
+        !doesCourseMatchDomainSelection(course, {
+          domain: urlDomain || undefined,
+          subcategory: urlSubcategory || undefined,
+          topic: urlTopic || undefined,
+        })
+      ) {
+        return false;
+      }
       if (
         categoryFilter !== "all" &&
         course.category.toLowerCase() !== categoryFilter.toLowerCase()
@@ -110,7 +216,40 @@ function LearnerExploreCoursesInner({
       );
     }
     return sorted;
-  }, [search, categoryFilter, levelFilter, priceFilter, sortBy]);
+  }, [
+    publishedCourses,
+    hasHierarchyFilter,
+    urlDomain,
+    urlSubcategory,
+    urlTopic,
+    search,
+    categoryFilter,
+    levelFilter,
+    priceFilter,
+    sortBy,
+  ]);
+
+  const handleSelectFlatCategory = (nextCat: string) => {
+    setCategoryFilter(nextCat);
+    const next = new URLSearchParams(searchParams);
+    next.delete("domain");
+    next.delete("subcategory");
+    next.delete("topic");
+    if (nextCat === "all") {
+      next.delete("category");
+    } else {
+      next.set("category", nextCat);
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleClearDomainHierarchy = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("domain");
+    next.delete("subcategory");
+    next.delete("topic");
+    setSearchParams(next, { replace: true });
+  };
 
   const handleReset = () => {
     setSearch("");
@@ -118,29 +257,38 @@ function LearnerExploreCoursesInner({
     setLevelFilter("all");
     setPriceFilter("all");
     setSortBy("newest");
-    if (searchParams.has("search")) {
+    if (
+      searchParams.has("search") ||
+      searchParams.has("category") ||
+      searchParams.has("domain") ||
+      searchParams.has("subcategory") ||
+      searchParams.has("topic") ||
+      searchParams.has("sort")
+    ) {
       const next = new URLSearchParams(searchParams);
       next.delete("search");
+      next.delete("category");
+      next.delete("domain");
+      next.delete("subcategory");
+      next.delete("topic");
+      next.delete("sort");
       setSearchParams(next, { replace: true });
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Learner Portal · Catalog"
         title="Explore Courses"
-        description="Discover enterprise tracks across 12 specializations, save courses to your wishlist, or enroll in Demo Mode."
+        description="Browse career-ready specializations, save courses to your wishlist, or enroll instantly."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SampleDataBadge />
-            <Link
-              to="/learn/my-learning"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              My Learning ({enrollments.length})
-            </Link>
-          </div>
+          <Link
+            to="/learn/my-learning"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            My Learning ({enrollments.length})
+          </Link>
         }
       />
 
@@ -164,10 +312,10 @@ function LearnerExploreCoursesInner({
       >
         {selectedCourse && (
           <div className="space-y-4 text-sm">
-            <img
-              src={selectedCourse.thumbnail_url ?? ""}
+            <CourseThumbnail
+              src={selectedCourse.thumbnail_url}
               alt={selectedCourse.title}
-              className="aspect-video w-full rounded-xl border border-[#E2E8F0] object-cover"
+              className="aspect-video w-full rounded-xl border border-[#E2E8F0]"
             />
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{selectedCourse.level}</Badge>
@@ -189,13 +337,13 @@ function LearnerExploreCoursesInner({
             <div className="flex flex-col gap-2 pt-2">
               {enrolledIds.has(selectedCourse.id) ? (
                 <Link
-                  to="/learn/my-learning"
+                  to={`/learn/courses/${encodeURIComponent(selectedCourse.id)}/play`}
                   className={cn(
                     buttonVariants({ variant: "default", size: "sm" }),
                     "w-full"
                   )}
                 >
-                  Open in My Learning
+                  Open Course Player
                 </Link>
               ) : (
                 <Button
@@ -207,6 +355,15 @@ function LearnerExploreCoursesInner({
                   Enroll Now (Demo)
                 </Button>
               )}
+              <Link
+                to={`/learn/courses/${encodeURIComponent(selectedCourse.id)}`}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                  "w-full"
+                )}
+              >
+                Open Full Syllabus Page
+              </Link>
               <Button
                 type="button"
                 variant="outline"
@@ -233,10 +390,109 @@ function LearnerExploreCoursesInner({
         )}
       </SlideOverDrawer>
 
-      {/* Filters Toolbar */}
-      <Card className="border-[#E2E8F0] bg-white py-0">
-        <CardContent className="grid gap-3 p-4 md:grid-cols-12">
-          <div className="relative md:col-span-4">
+      {/* Active Domain Hierarchy Bar when filtered via Domain Navigation */}
+      {hasHierarchyFilter && (
+        <div
+          aria-label="Active domain filter"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-4 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 text-[#171717]">
+            <span className="font-semibold text-[#6D28D9]">Domain filter:</span>
+            {activeDomainObj ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.set("domain", activeDomainObj.slug);
+                  next.delete("subcategory");
+                  next.delete("topic");
+                  setSearchParams(next, { replace: true });
+                }}
+                className="font-semibold hover:text-[#6D28D9] hover:underline"
+              >
+                {activeDomainObj.label}
+              </button>
+            ) : (
+              urlDomain && <span className="font-semibold">{urlDomain}</span>
+            )}
+            {(activeSubObj || urlSubcategory) && (
+              <>
+                <span className="text-[#64748B]">/</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!activeDomainObj || !activeSubObj) return;
+                    const next = new URLSearchParams(searchParams);
+                    next.set("domain", activeDomainObj.slug);
+                    next.set("subcategory", activeSubObj.slug);
+                    next.delete("topic");
+                    setSearchParams(next, { replace: true });
+                  }}
+                  className="font-semibold hover:text-[#6D28D9] hover:underline"
+                >
+                  {activeSubObj?.label ?? urlSubcategory}
+                </button>
+              </>
+            )}
+            {(activeTopicObj || urlTopic) && (
+              <>
+                <span className="text-[#64748B]">/</span>
+                <Badge variant="brand">
+                  {activeTopicObj?.label ?? urlTopic}
+                </Badge>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClearDomainHierarchy}
+            className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#5B21B6]"
+          >
+            <X className="size-3.5" />
+            <span>Clear domain filter</span>
+          </button>
+        </div>
+      )}
+
+      {/* Compact Udemy-Style Category Pills + Filter Bar */}
+      <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4">
+        <div
+          role="group"
+          aria-label="Category filter pills"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          <button
+            type="button"
+            onClick={() => handleSelectFlatCategory("all")}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
+              categoryFilter === "all" && !hasHierarchyFilter
+                ? "bg-[#6D28D9] text-white"
+                : "bg-[#F8FAFC] text-[#64748B] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+            )}
+          >
+            All Categories
+          </button>
+          {categoryOptions.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => handleSelectFlatCategory(cat)}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                categoryFilter === cat && !hasHierarchyFilter
+                  ? "bg-[#6D28D9] font-semibold text-white"
+                  : "bg-[#F8FAFC] text-[#64748B] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12">
+          <div className="relative col-span-2 md:col-span-6">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]" />
             <Input
               type="search"
@@ -244,12 +500,12 @@ function LearnerExploreCoursesInner({
               placeholder="Search course title, topic, or category..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pr-9 pl-9"
+              className="h-9 pr-8 pl-9 text-xs sm:text-sm"
             />
             {search && (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label="Clear course search"
                 onClick={() => setSearch("")}
                 className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#64748B] hover:text-[#171717]"
               >
@@ -258,22 +514,7 @@ function LearnerExploreCoursesInner({
             )}
           </div>
 
-          <div className="md:col-span-2">
-            <Select
-              aria-label="Filter by category"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-            >
-              <option value="all">All Categories</option>
-              {PUBLIC_MARKETPLACE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="md:col-span-2">
+          <div className="col-span-1 md:col-span-2">
             <Select
               aria-label="Filter by level"
               value={levelFilter}
@@ -288,7 +529,7 @@ function LearnerExploreCoursesInner({
             </Select>
           </div>
 
-          <div className="md:col-span-2">
+          <div className="col-span-1 md:col-span-2">
             <Select
               aria-label="Filter by price"
               value={priceFilter}
@@ -302,7 +543,7 @@ function LearnerExploreCoursesInner({
             </Select>
           </div>
 
-          <div className="md:col-span-2">
+          <div className="col-span-2 md:col-span-2">
             <Select
               aria-label="Sort catalog"
               value={sortBy}
@@ -315,127 +556,115 @@ function LearnerExploreCoursesInner({
               <option value="price_desc">Price: High to Low</option>
             </Select>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
+
+      {/* Discovery Carousels (Trending, Top-Ranked, Recommended) */}
+      {!hasActiveFilter && (
+        <div className="space-y-6">
+          {trendingCourses.length > 0 && (
+            <CourseCarousel
+              title="Trending Courses"
+              subtitle="High-momentum technical courses gaining team enrollments."
+              ariaLabel="Trending Courses"
+            >
+              {trendingCourses.map((course) => {
+                const isEnrolled = enrolledIds.has(course.id);
+                return (
+                  <CourseCard
+                    key={course.id}
+                    variant="catalog"
+                    course={course}
+                    badgeText="Trending"
+                    to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                    isEnrolled={isEnrolled}
+                    isWishlisted={wishlistIds.includes(course.id)}
+                    onToggleWishlist={toggleWishlist}
+                  />
+                );
+              })}
+            </CourseCarousel>
+          )}
+
+          {topRankedCourses.length > 0 && (
+            <CourseCarousel
+              title="Top-Ranked Courses"
+              subtitle="Highest-rated engineering and cloud tracks across the catalog."
+              ariaLabel="Top-Ranked Courses"
+            >
+              {topRankedCourses.map((course, idx) => {
+                const isEnrolled = enrolledIds.has(course.id);
+                return (
+                  <CourseCard
+                    key={course.id}
+                    variant="catalog"
+                    course={course}
+                    rankIndex={idx + 1}
+                    to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                    isEnrolled={isEnrolled}
+                    isWishlisted={wishlistIds.includes(course.id)}
+                    onToggleWishlist={toggleWishlist}
+                  />
+                );
+              })}
+            </CourseCarousel>
+          )}
+
+          {recommendedCourses.length > 0 && (
+            <CourseCarousel
+              title="Recommended for You"
+              subtitle="Next skill tracks to expand your active engineering portfolio."
+              ariaLabel="Recommended Courses"
+            >
+              {recommendedCourses.map((course) => (
+                <CourseCard
+                  key={course.id}
+                  variant="catalog"
+                  course={course}
+                  to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                  isWishlisted={wishlistIds.includes(course.id)}
+                  onToggleWishlist={toggleWishlist}
+                />
+              ))}
+            </CourseCarousel>
+          )}
+        </div>
+      )}
 
       {filteredCourses.length === 0 ? (
-        <Card className="border-dashed border-[#CBD5E1] bg-white">
-          <CardContent className="flex flex-col items-center justify-center space-y-3 py-12 text-center">
-            <p className="text-sm font-bold text-[#171717]">
-              No courses match your active filters
-            </p>
+        <EmptyState
+          icon={Search}
+          title="No courses match your active filters"
+          description="Clear your search query or adjust category, level, or price filters."
+          action={
             <Button type="button" variant="outline" size="sm" onClick={handleReset}>
               Reset All Filters
             </Button>
-          </CardContent>
-        </Card>
+          }
+        />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredCourses.map((course) => {
             const isEnrolled = enrolledIds.has(course.id);
             const isSaved = wishlistIds.includes(course.id);
             return (
-              <Card
+              <CourseCard
                 key={course.id}
-                className="group flex h-full flex-col overflow-hidden border-[#E2E8F0] bg-white py-0 transition-all hover:-translate-y-0.5 hover:border-[#DDD6FE] hover:shadow-md"
-              >
-                <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0]">
-                  <img
-                    src={course.thumbnail_url ?? ""}
-                    alt={course.title}
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      isSaved
-                        ? `Remove ${course.title} from wishlist`
-                        : `Add ${course.title} to wishlist`
-                    }
-                    onClick={() => toggleWishlist(course.id)}
-                    className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white/95 text-[#64748B] shadow-xs transition-colors hover:text-[#6D28D9]"
-                  >
-                    <Heart
-                      className={cn(
-                        "size-4",
-                        isSaved ? "fill-[#6D28D9] text-[#6D28D9]" : ""
-                      )}
-                    />
-                  </button>
-                </div>
-
-                <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge variant="brand">{course.category}</Badge>
-                      <Badge variant="outline">{course.level}</Badge>
-                    </div>
-                    <h3 className="line-clamp-2 text-base font-bold text-[#171717]">
-                      {course.title}
-                    </h3>
-                    <p className="line-clamp-2 text-xs text-[#64748B]">
-                      {course.description}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#64748B]">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="size-3.5 text-[#6D28D9]" />
-                        {course.duration_label}
-                      </span>
-                      {typeof course.rating === "number" && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#171717] tabular-nums">
-                          <Star className="size-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                          {course.rating.toFixed(1)}
-                          <span className="font-normal text-[#64748B]">
-                            ({course.reviews_count} demo)
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5 border-t border-[#E2E8F0] pt-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-extrabold text-[#171717] tabular-nums">
-                        {course.price === 0
-                          ? "Free"
-                          : (formatRevenue(course.price, course.currency) ??
-                            "—")}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setSelectedCourse(course)}
-                      >
-                        View Course Details
-                      </Button>
-                    </div>
-                    {isEnrolled ? (
-                      <div className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-[#16A34A]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <CheckCircle2 className="size-3.5" />
-                          Enrolled
-                        </span>
-                        <Link
-                          to="/learn/my-learning"
-                          className="underline hover:text-[#15803D]"
-                        >
-                          Open Course
-                        </Link>
-                      </div>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="xs"
-                        className="w-full"
-                        onClick={() => enrollCourse(course.id)}
-                      >
-                        Enroll Now
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+                variant="catalog"
+                course={course}
+                to={
+                  isEnrolled
+                    ? `/learn/courses/${encodeURIComponent(course.id)}/play`
+                    : `/learn/courses/${encodeURIComponent(course.id)}`
+                }
+                isEnrolled={isEnrolled}
+                isWishlisted={isSaved}
+                onToggleWishlist={toggleWishlist}
+                ctaLabel={isEnrolled ? "Open Course" : "Enroll Now"}
+                onPrimaryAction={
+                  isEnrolled ? undefined : () => enrollCourse(course.id)
+                }
+              />
             );
           })}
         </div>

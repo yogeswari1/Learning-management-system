@@ -17,7 +17,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { DeleteModuleDialog } from "@/components/modules/DeleteModuleDialog";
 import { MediaTypeBadge } from "@/components/modules/MediaTypeBadge";
@@ -35,11 +35,14 @@ import {
 } from "@/components/ui/card";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
+import { SampleDataNotice } from "@/components/ui/sample-data-badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/context/useAuth";
+import {
+  markResourceBackendMode,
+  reorderDemoModules,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import {
   querySampleCourses,
   querySampleModules,
@@ -103,6 +106,12 @@ function groupModulesByCourse(
 }
 
 export function ModulesListPage() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const demoStore = useDemoPlatformStore();
+  const locationNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
+
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState("all");
@@ -121,6 +130,9 @@ export function ModulesListPage() {
   const [showApi404Details, setShowApi404Details] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
   const [reorderingId, setReorderingId] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    locationNotice
+  );
 
   const [moduleToDelete, setModuleToDelete] =
     useState<CourseModuleRecord | null>(null);
@@ -148,6 +160,7 @@ export function ModulesListPage() {
 
   const applyModulesSuccess = useCallback(
     (data: PaginatedModulesResponse, targetPage: number) => {
+      markResourceBackendMode("modules", "live");
       setModules(data.results);
       setTotalCount(data.count);
       const totalPages = Math.max(1, Math.ceil(data.count / PAGE_SIZE));
@@ -164,6 +177,9 @@ export function ModulesListPage() {
     if (err instanceof ApiError) {
       setStatusCode(err.status);
       setErrorMessage(err.message);
+      if (err.status === 404) {
+        markResourceBackendMode("modules", "demo");
+      }
       setLoadState(err.status === 404 ? "unavailable" : "error");
     } else {
       setStatusCode(null);
@@ -290,7 +306,17 @@ export function ModulesListPage() {
     const current = groupModules[index];
     const neighbor = groupModules[targetIndex];
     setReorderError(null);
+    setActionMessage(null);
     setReorderingId(current.id);
+
+    if (isSampleMode) {
+      reorderDemoModules(current.id, neighbor.id, user?.email);
+      setActionMessage(
+        `Updated module order for "${current.title}" in Demo Mode.`
+      );
+      setReorderingId(null);
+      return;
+    }
 
     try {
       await Promise.all([
@@ -310,8 +336,18 @@ export function ModulesListPage() {
   };
 
   const handleDeleted = () => {
-    const shouldStepBack = modules.length === 1 && page > 1;
+    const deletedTitle = moduleToDelete?.title ?? "Module";
+    const shouldStepBack = effectiveModules.length === 1 && page > 1;
     setModuleToDelete(null);
+
+    if (isSampleMode) {
+      setActionMessage(`"${deletedTitle}" deleted from Demo Mode curriculum.`);
+      if (shouldStepBack) {
+        setPage((prev) => Math.max(1, prev - 1));
+      }
+      return;
+    }
+
     if (shouldStepBack) {
       setLoadState("loading");
       setPage((prev) => Math.max(1, prev - 1));
@@ -326,23 +362,32 @@ export function ModulesListPage() {
     statusFilter !== "all";
   const isSampleMode =
     loadState === "unavailable" && statusCode === 404 && !showApi404Details;
-  const samplePageData = isSampleMode
-    ? querySampleModules({
-        search: debouncedSearch,
-        courseId: courseFilter,
-        status: statusFilter,
-        page,
-        pageSize: PAGE_SIZE,
-      })
-    : null;
-  const sampleAllModules = isSampleMode
-    ? querySampleModules({ page: 1, pageSize: 100 }).results
-    : null;
+  const samplePageData = useMemo(() => {
+    if (!isSampleMode) return null;
+    void demoStore.modules;
+    return querySampleModules({
+      search: debouncedSearch,
+      courseId: courseFilter,
+      status: statusFilter,
+      page,
+      pageSize: PAGE_SIZE,
+    });
+  }, [
+    isSampleMode,
+    demoStore.modules,
+    debouncedSearch,
+    courseFilter,
+    statusFilter,
+    page,
+  ]);
+  const sampleAllModules = isSampleMode ? demoStore.modules : null;
   const effectiveCourseOptions =
     courses.length > 0
       ? courses
       : isSampleMode
-        ? querySampleCourses({ page: 1, pageSize: 100 }).results
+        ? demoStore.courses.length > 0
+          ? demoStore.courses
+          : querySampleCourses({ page: 1, pageSize: 100 }).results
         : [];
 
   const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
@@ -513,15 +558,16 @@ export function ModulesListPage() {
       <KpiCardGrid
         items={moduleKpis}
         ariaLabel="Modules summary metrics"
-        showInlineBadges={!isSampleMode}
+        showInlineBadges={false}
       />
 
-      {loadState === "unavailable" && statusCode === 404 && (
-        <SampleDataNotice
-          endpoint={MODULES_ENDPOINT}
-          showingApiDetails={showApi404Details}
-          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
-        />
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
       )}
 
       {/* Search, Course Filter & Status Filter Toolbar */}
@@ -630,7 +676,7 @@ export function ModulesListPage() {
               size="sm"
               onClick={() => void loadModules()}
             >
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -640,7 +686,7 @@ export function ModulesListPage() {
       {effectiveLoadState === "ready" && effectiveModules.length === 0 && (
         <Card>
           <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
               <Layers className="size-5" />
             </div>
             <div className="space-y-1">
@@ -698,7 +744,6 @@ export function ModulesListPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {isSampleMode && <SampleDataBadge />}
                   {group.courseId && (
                     <Link
                       to={`/courses/${encodeURIComponent(group.courseId)}`}
@@ -712,9 +757,9 @@ export function ModulesListPage() {
                 </div>
               </CardHeader>
 
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[780px] text-left text-sm">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC]/70 text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <div>
+                <table className="block w-full text-left text-sm lg:table">
+                  <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC]/70 text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
                     <tr>
                       <th className="px-5 py-2.5">Order</th>
                       <th className="px-4 py-2.5">Module</th>
@@ -724,7 +769,7 @@ export function ModulesListPage() {
                       <th className="px-5 py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] bg-white">
+                  <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
                     {group.modules.map((mod, idx) => {
                       const primaryMedia = mod.media_items[0];
                       const extraMediaCount = Math.max(
@@ -737,9 +782,12 @@ export function ModulesListPage() {
                       return (
                         <tr
                           key={mod.id}
-                          className="transition-colors hover:bg-[#F8FAFC]"
+                          className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
                         >
-                          <td className="px-5 py-3.5">
+                          <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-5 lg:py-3.5">
+                            <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                              Order
+                            </span>
                             <div className="inline-flex items-center gap-1.5">
                               <Badge variant="brand" className="tabular-nums">
                                 #{mod.order_index}
@@ -749,7 +797,6 @@ export function ModulesListPage() {
                                   type="button"
                                   aria-label={`Move ${mod.title} up`}
                                   disabled={
-                                    isSampleMode ||
                                     isFirst ||
                                     reorderingId === mod.id
                                   }
@@ -768,7 +815,6 @@ export function ModulesListPage() {
                                   type="button"
                                   aria-label={`Move ${mod.title} down`}
                                   disabled={
-                                    isSampleMode ||
                                     isLast ||
                                     reorderingId === mod.id
                                   }
@@ -787,7 +833,7 @@ export function ModulesListPage() {
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5">
+                          <td className="block py-1.5 lg:table-cell lg:px-4 lg:py-3.5">
                             <Link
                               to={`/modules-media/${encodeURIComponent(mod.id)}`}
                               className="font-semibold text-[#171717] hover:text-[#6D28D9]"
@@ -799,10 +845,13 @@ export function ModulesListPage() {
                             </p>
                           </td>
 
-                          <td className="px-4 py-3.5">
+                          <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                            <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                              Media
+                            </span>
                             {primaryMedia ? (
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="space-y-1 text-right lg:text-left">
+                                <div className="flex flex-wrap justify-end gap-1.5 lg:justify-start">
                                   <MediaTypeBadge
                                     mediaType={primaryMedia.media_type}
                                   />
@@ -812,7 +861,7 @@ export function ModulesListPage() {
                                     </Badge>
                                   )}
                                 </div>
-                                <p className="truncate max-w-[200px] text-xs text-[#171717]">
+                                <p className="max-w-[200px] truncate text-xs text-[#171717]">
                                   {primaryMedia.title}
                                 </p>
                               </div>
@@ -823,9 +872,12 @@ export function ModulesListPage() {
                             )}
                           </td>
 
-                          <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
+                          <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                            <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                              Duration
+                            </span>
                             {primaryMedia ? (
-                              <div className="space-y-0.5">
+                              <div className="space-y-0.5 text-right lg:text-left">
                                 <p className="text-sm font-medium text-[#171717]">
                                   {formatDuration(
                                     primaryMedia.duration_seconds
@@ -840,11 +892,14 @@ export function ModulesListPage() {
                             )}
                           </td>
 
-                          <td className="px-4 py-3.5">
+                          <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                            <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                              Status
+                            </span>
                             <ModuleStatusBadge status={mod.status} />
                           </td>
 
-                          <td className="px-5 py-3.5 text-right">
+                          <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
                             <div className="inline-flex items-center gap-1.5">
                               <Link
                                 to={`/modules-media/${encodeURIComponent(mod.id)}`}
@@ -858,31 +913,27 @@ export function ModulesListPage() {
                                 <Eye />
                                 <span>View</span>
                               </Link>
-                              {!isSampleMode && (
-                                <>
-                                  <Link
-                                    to={`/modules-media/${encodeURIComponent(mod.id)}/edit`}
-                                    className={cn(
-                                      buttonVariants({
-                                        variant: "outline",
-                                        size: "xs",
-                                      })
-                                    )}
-                                  >
-                                    <Pencil className="text-teal" />
-                                    <span>Edit</span>
-                                  </Link>
-                                  <Button
-                                    type="button"
-                                    variant="destructive"
-                                    size="xs"
-                                    onClick={() => setModuleToDelete(mod)}
-                                  >
-                                    <Trash2 />
-                                    <span>Delete</span>
-                                  </Button>
-                                </>
-                              )}
+                              <Link
+                                to={`/modules-media/${encodeURIComponent(mod.id)}/edit`}
+                                className={cn(
+                                  buttonVariants({
+                                    variant: "outline",
+                                    size: "xs",
+                                  })
+                                )}
+                              >
+                                <Pencil className="text-[#6D28D9]" />
+                                <span>Edit</span>
+                              </Link>
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="xs"
+                                onClick={() => setModuleToDelete(mod)}
+                              >
+                                <Trash2 />
+                                <span>Delete</span>
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -926,9 +977,18 @@ export function ModulesListPage() {
         </div>
       )}
 
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={MODULES_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
+      )}
+
       <DeleteModuleDialog
         key={moduleToDelete?.id ?? "none"}
         moduleRecord={moduleToDelete}
+        isDemoMode={isSampleMode}
         onClose={() => setModuleToDelete(null)}
         onDeleted={handleDeleted}
       />

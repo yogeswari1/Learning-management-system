@@ -13,7 +13,7 @@ import {
   UserX,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { LearnerStatusBadge } from "@/components/learners/LearnerStatusBadge";
 import {
@@ -56,6 +56,9 @@ function getEnrollmentBadgeVariant(
 
 export function LearnerDetailsPage() {
   const { learnerId = "" } = useParams<{ learnerId: string }>();
+  const location = useLocation();
+  const initialNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
   const {
     loadState,
     learner,
@@ -69,9 +72,18 @@ export function LearnerDetailsPage() {
 
   const [statusTarget, setStatusTarget] =
     useState<LearnerStatusActionTarget | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    initialNotice
+  );
 
   const handleStatusUpdated = () => {
+    const target = statusTarget;
     setStatusTarget(null);
+    if (isSampleData && target) {
+      setActionMessage(
+        `Updated ${target.learner.full_name} to "${target.nextStatus}" in Demo Mode.`
+      );
+    }
     void reload();
   };
 
@@ -95,7 +107,7 @@ export function LearnerDetailsPage() {
               <SampleDataBadge />
             )}
 
-            {loadState === "ready" && learner && !isSampleData && (
+            {loadState === "ready" && learner && (
               <>
                 {learner.status !== "active" && (
                   <Button
@@ -140,6 +152,15 @@ export function LearnerDetailsPage() {
           </>
         }
       />
+
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
+      )}
 
       {loadState === "loading" && (
         <PanelSkeleton cards={2} label="Loading learner profile" />
@@ -378,6 +399,7 @@ export function LearnerDetailsPage() {
             : "none"
         }
         target={statusTarget}
+        isDemoMode={isSampleData}
         onClose={() => setStatusTarget(null)}
         onUpdated={handleStatusUpdated}
       />

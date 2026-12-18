@@ -18,7 +18,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KpiCard, type KpiMetricItem } from "@/components/ui/kpi-card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import type {
   LearnerAssessmentStatus,
@@ -139,17 +138,16 @@ export function LearnerAssessmentsPage() {
   const latestResultsAttempt = resultsAssessment?.attempts[0] ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Learner Portal · Evaluations"
         title="Assessments"
-        description="Complete interactive demo quizzes, review past attempts, and inspect question-level explanations."
-        actions={<SampleDataBadge />}
+        description="Complete interactive quizzes, review past attempts, and inspect question-level explanations."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpiItems.map((item) => (
-          <KpiCard key={item.id} item={item} />
+          <KpiCard key={item.id} item={item} showInlineBadge={false} />
         ))}
       </div>
 
@@ -522,9 +520,9 @@ export function LearnerAssessmentsPage() {
               No assessment attempts submitted yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                <thead>
+            <div>
+              <table className="block w-full border-collapse text-left text-xs lg:table">
+                <thead className="hidden lg:table-header-group">
                   <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                     <th className="py-2.5 font-semibold">Assessment</th>
                     <th className="py-2.5 font-semibold">Course</th>
@@ -533,20 +531,39 @@ export function LearnerAssessmentsPage() {
                     <th className="py-2.5 font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="block space-y-2.5 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0]">
                   {allAttempts.map((att) => (
-                    <tr key={att.id}>
-                      <td className="py-3 font-semibold text-[#171717]">
+                    <tr
+                      key={att.id}
+                      className="block rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/50 p-3 lg:table-row lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0"
+                    >
+                      <td className="block pb-1 font-semibold text-[#171717] lg:table-cell lg:py-3">
                         {att.assessmentTitle}
                       </td>
-                      <td className="py-3 text-[#64748B]">{att.courseTitle}</td>
-                      <td className="py-3 text-[#64748B] tabular-nums">
-                        {att.submittedAt}
+                      <td className="flex items-center justify-between gap-2 py-0.5 text-[#64748B] lg:table-cell lg:py-3">
+                        <span className="text-[10px] font-semibold uppercase lg:hidden">
+                          Course
+                        </span>
+                        <span>{att.courseTitle}</span>
                       </td>
-                      <td className="py-3 font-bold text-[#171717] tabular-nums">
-                        {att.scorePct}% ({att.correctCount}/{att.totalQuestions})
+                      <td className="flex items-center justify-between gap-2 py-0.5 text-[#64748B] tabular-nums lg:table-cell lg:py-3">
+                        <span className="text-[10px] font-semibold uppercase lg:hidden">
+                          Submitted
+                        </span>
+                        <span>{att.submittedAt}</span>
                       </td>
-                      <td className="py-3">
+                      <td className="flex items-center justify-between gap-2 py-0.5 font-bold text-[#171717] tabular-nums lg:table-cell lg:py-3">
+                        <span className="font-sans text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                          Score
+                        </span>
+                        <span>
+                          {att.scorePct}% ({att.correctCount}/{att.totalQuestions})
+                        </span>
+                      </td>
+                      <td className="flex items-center justify-between gap-2 pt-1 lg:table-cell lg:py-3">
+                        <span className="text-[10px] font-semibold uppercase text-[#64748B] lg:hidden">
+                          Status
+                        </span>
                         <Badge variant={att.passed ? "success" : "warning"}>
                           {att.passed ? "Passed" : "Needs Review"}
                         </Badge>

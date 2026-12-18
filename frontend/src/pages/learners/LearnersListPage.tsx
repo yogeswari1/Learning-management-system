@@ -10,7 +10,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { LearnerStatusBadge } from "@/components/learners/LearnerStatusBadge";
 import {
@@ -20,6 +20,7 @@ import {
 import { DataTableShell } from "@/components/shared/DataTableShell";
 import { FilterToolbar } from "@/components/shared/FilterToolbar";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -30,11 +31,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
+import { SampleDataNotice } from "@/components/ui/sample-data-badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/context/useAuth";
+import {
+  markResourceBackendMode,
+  updateDemoLearnerStatus,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { querySampleLearners } from "@/data/sampleData/sampleDataService";
 import { ApiError } from "@/lib/api";
 import { formatCount, formatShortDate } from "@/lib/formatters";
@@ -42,6 +46,7 @@ import {
   LEARNERS_ENDPOINT,
   fetchLearners,
   type LearnerRecord,
+  type LearnerStatus,
   type LearnerStatusFilter,
   type PaginatedLearnersResponse,
 } from "@/lib/learners-api";
@@ -69,7 +74,22 @@ function getInitials(fullName: string, email: string): string {
   return (email.slice(0, 2) || "LR").toUpperCase();
 }
 
+function getAvgLearnerProgress(learner: LearnerRecord): number | null {
+  const list = learner.enrollments ?? [];
+  const valid = list
+    .map((e) => e.progress_percent)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (valid.length === 0) return null;
+  return Math.round(valid.reduce((sum, v) => sum + v, 0) / valid.length);
+}
+
 export function LearnersListPage() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const demoStore = useDemoPlatformStore();
+  const locationNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
+
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<LearnerStatusFilter>("all");
@@ -83,6 +103,9 @@ export function LearnersListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
   const [showApi404Details, setShowApi404Details] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    locationNotice
+  );
 
   const [statusTarget, setStatusTarget] =
     useState<LearnerStatusActionTarget | null>(null);
@@ -96,6 +119,7 @@ export function LearnersListPage() {
 
   const applyLearnersSuccess = useCallback(
     (data: PaginatedLearnersResponse, targetPage: number) => {
+      markResourceBackendMode("learners", "live");
       setLearners(data.results);
       setTotalCount(data.count);
       const totalPages = Math.max(1, Math.ceil(data.count / PAGE_SIZE));
@@ -112,6 +136,9 @@ export function LearnersListPage() {
     if (err instanceof ApiError) {
       setStatusCode(err.status);
       setErrorMessage(err.message);
+      if (err.status === 404) {
+        markResourceBackendMode("learners", "demo");
+      }
       setLoadState(err.status === 404 ? "unavailable" : "error");
     } else {
       setStatusCode(null);
@@ -215,34 +242,62 @@ export function LearnersListPage() {
   };
 
   const handleStatusUpdated = () => {
+    const updatedLearner = statusTarget?.learner;
+    const nextStatus = statusTarget?.nextStatus;
     setStatusTarget(null);
+    if (isSampleMode) {
+      if (updatedLearner && nextStatus) {
+        setActionMessage(
+          `Updated ${updatedLearner.full_name} to "${nextStatus}" in Demo Mode.`
+        );
+      }
+      return;
+    }
     void loadLearners(page);
   };
 
   const hasActiveFilters = Boolean(debouncedSearch) || statusFilter !== "all";
   const isSampleMode =
     loadState === "unavailable" && statusCode === 404 && !showApi404Details;
-  const samplePageData = isSampleMode
-    ? querySampleLearners({
-        search: debouncedSearch,
-        status: statusFilter,
-        page,
-        pageSize: PAGE_SIZE,
+  const sampleAllRaw = isSampleMode
+    ? (void demoStore.learners, querySampleLearners({ page: 1, pageSize: 100 }).results)
+    : null;
+  const sampleFiltered = sampleAllRaw
+    ? sampleAllRaw.filter((learner) => {
+        if (statusFilter !== "all" && learner.status !== statusFilter) return false;
+        const q = debouncedSearch.toLowerCase();
+        if (!q) return true;
+        return (
+          learner.full_name.toLowerCase().includes(q) ||
+          learner.email.toLowerCase().includes(q) ||
+          (learner.organization ?? "").toLowerCase().includes(q)
+        );
       })
     : null;
-  const sampleAllLearners = isSampleMode
-    ? querySampleLearners({ page: 1, pageSize: 100 }).results
+  const samplePaged = sampleFiltered
+    ? sampleFiltered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
+  const sampleAllLearners = sampleAllRaw;
 
   const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
-  const effectiveLearners = samplePageData ? samplePageData.results : learners;
-  const effectiveTotalCount = samplePageData ? samplePageData.count : totalCount;
-  const effectiveHasNext = samplePageData
-    ? Boolean(samplePageData.next)
+  const effectiveLearners = samplePaged ?? learners;
+  const effectiveTotalCount = sampleFiltered
+    ? sampleFiltered.length
+    : totalCount;
+  const effectiveHasNext = sampleFiltered
+    ? page * PAGE_SIZE < sampleFiltered.length
     : hasNext;
-  const effectiveHasPrevious = samplePageData
-    ? Boolean(samplePageData.previous)
-    : hasPrevious;
+  const effectiveHasPrevious = sampleFiltered ? page > 1 : hasPrevious;
+
+  const handleSampleLearnerStatus = (
+    learner: LearnerRecord,
+    nextStatus: LearnerStatus
+  ) => {
+    updateDemoLearnerStatus(learner.id, nextStatus, user?.email);
+    setActionMessage(
+      `Updated ${learner.full_name} to "${nextStatus}" in Demo Mode.`
+    );
+  };
 
   const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / PAGE_SIZE));
   const hasExactBreakdown =
@@ -389,15 +444,16 @@ export function LearnersListPage() {
       <KpiCardGrid
         items={learnerKpis}
         ariaLabel="Learner summary metrics"
-        showInlineBadges={!isSampleMode}
+        showInlineBadges={false}
       />
 
-      {loadState === "unavailable" && statusCode === 404 && (
-        <SampleDataNotice
-          endpoint={LEARNERS_ENDPOINT}
-          showingApiDetails={showApi404Details}
-          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
-        />
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
       )}
 
       {/* Search & Status Filters */}
@@ -479,7 +535,7 @@ export function LearnersListPage() {
               size="sm"
               onClick={() => void loadLearners()}
             >
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -489,7 +545,7 @@ export function LearnersListPage() {
       {effectiveLoadState === "ready" && effectiveLearners.length === 0 && (
         <Card>
           <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
               <Users className="size-5" />
             </div>
             <div className="space-y-1">
@@ -528,11 +584,7 @@ export function LearnersListPage() {
             effectiveTotalCount === 1 ? "learner" : "learners"
           } total`}
           headerBadge={
-            isSampleMode ? (
-              <SampleDataBadge />
-            ) : (
-              <Badge variant="brand">Live API</Badge>
-            )
+            !isSampleMode ? <Badge variant="brand">Live API</Badge> : undefined
           }
           page={page}
           totalPages={totalPages}
@@ -544,114 +596,163 @@ export function LearnersListPage() {
           onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
           onNextPage={() => setPage((p) => p + 1)}
         >
-          <table className="w-full min-w-[780px] text-left text-sm">
-            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+          <table className="block w-full text-left text-sm lg:table">
+            <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
               <tr>
                 <th className="px-5 py-3">Learner</th>
                 <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Registration Date</th>
-                <th className="px-4 py-3">Account Status</th>
+                <th className="px-4 py-3">Enrollments</th>
+                <th className="px-4 py-3">Progress</th>
+                <th className="px-4 py-3">Registered</th>
+                <th className="px-4 py-3">Status</th>
                 <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] bg-white">
-              {effectiveLearners.map((learner) => (
-                <tr
-                  key={learner.id}
-                  className="transition-colors hover:bg-[#F8FAFC]"
-                >
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#DDD6FE] bg-[#F5F3FF] text-xs font-bold text-[#6D28D9]">
-                        {getInitials(learner.full_name, learner.email)}
+            <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
+              {effectiveLearners.map((learner) => {
+                const enrolledCount =
+                  learner.enrollments_count ?? learner.enrollments?.length ?? 0;
+                const avgProgress = getAvgLearnerProgress(learner);
+
+                return (
+                  <tr
+                    key={learner.id}
+                    className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
+                  >
+                    <td className="block pb-2.5 lg:table-cell lg:px-5 lg:py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#DDD6FE] bg-[#F5F3FF] text-xs font-bold text-[#6D28D9]">
+                          {getInitials(learner.full_name, learner.email)}
+                        </div>
+                        <div className="min-w-0">
+                          <Link
+                            to={`/learners/${encodeURIComponent(learner.id)}`}
+                            className="block truncate font-semibold text-[#171717] hover:text-[#6D28D9]"
+                          >
+                            {learner.full_name}
+                          </Link>
+                          {learner.organization && (
+                            <p className="truncate text-xs text-[#64748B]">
+                              {learner.organization}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <div className="min-w-0">
+                    </td>
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Email
+                      </span>
+                      <span className="truncate">{learner.email}</span>
+                    </td>
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs font-semibold tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Enrollments
+                      </span>
+                      <span>
+                        {enrolledCount} {enrolledCount === 1 ? "course" : "courses"}
+                      </span>
+                    </td>
+                    <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Progress
+                      </span>
+                      {avgProgress !== null ? (
+                        <ProgressBar value={avgProgress} className="w-28" />
+                      ) : (
+                        <span className="text-xs text-[#64748B]">—</span>
+                      )}
+                    </td>
+                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Registered
+                      </span>
+                      <span>{formatShortDate(learner.registered_at ?? "")}</span>
+                    </td>
+                    <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Status
+                      </span>
+                      <LearnerStatusBadge status={learner.status} />
+                    </td>
+                    <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         <Link
                           to={`/learners/${encodeURIComponent(learner.id)}`}
-                          className="block truncate font-semibold text-[#171717] hover:text-[#6D28D9]"
+                          className={cn(
+                            buttonVariants({ variant: "outline", size: "xs" })
+                          )}
                         >
-                          {learner.full_name}
+                          <Eye />
+                          <span>View</span>
                         </Link>
-                        {learner.organization && (
-                          <p className="truncate text-xs text-[#64748B]">
-                            {learner.organization}
-                          </p>
+                        {learner.status !== "active" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() =>
+                              isSampleMode
+                                ? handleSampleLearnerStatus(learner, "active")
+                                : setStatusTarget({ learner, nextStatus: "active" })
+                            }
+                          >
+                            <UserCheck className="text-[#16A34A]" />
+                            <span>Activate</span>
+                          </Button>
+                        )}
+                        {learner.status !== "inactive" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() =>
+                              isSampleMode
+                                ? handleSampleLearnerStatus(learner, "inactive")
+                                : setStatusTarget({
+                                    learner,
+                                    nextStatus: "inactive",
+                                  })
+                            }
+                          >
+                            <UserX className="text-[#64748B]" />
+                            <span>Deactivate</span>
+                          </Button>
+                        )}
+                        {learner.status !== "suspended" && (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="xs"
+                            onClick={() =>
+                              isSampleMode
+                                ? handleSampleLearnerStatus(learner, "suspended")
+                                : setStatusTarget({
+                                    learner,
+                                    nextStatus: "suspended",
+                                  })
+                            }
+                          >
+                            <ShieldAlert />
+                            <span>Suspend</span>
+                          </Button>
                         )}
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 text-[#64748B]">
-                    {learner.email}
-                  </td>
-                  <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
-                    {formatShortDate(learner.registered_at ?? "")}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <LearnerStatusBadge status={learner.status} />
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                      <Link
-                        to={`/learners/${encodeURIComponent(learner.id)}`}
-                        className={cn(
-                          buttonVariants({ variant: "outline", size: "xs" })
-                        )}
-                      >
-                        <Eye />
-                        <span>View</span>
-                      </Link>
-                      {!isSampleMode && learner.status !== "active" && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            setStatusTarget({ learner, nextStatus: "active" })
-                          }
-                        >
-                          <UserCheck className="text-success" />
-                          <span>Activate</span>
-                        </Button>
-                      )}
-                      {!isSampleMode && learner.status !== "inactive" && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            setStatusTarget({
-                              learner,
-                              nextStatus: "inactive",
-                            })
-                          }
-                        >
-                          <UserX className="text-[#64748B]" />
-                          <span>Deactivate</span>
-                        </Button>
-                      )}
-                      {!isSampleMode && learner.status !== "suspended" && (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="xs"
-                          onClick={() =>
-                            setStatusTarget({
-                              learner,
-                              nextStatus: "suspended",
-                            })
-                          }
-                        >
-                          <ShieldAlert />
-                          <span>Suspend</span>
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </DataTableShell>
+      )}
+
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={LEARNERS_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
       )}
 
       <LearnerStatusConfirmDialog
@@ -661,6 +762,7 @@ export function LearnersListPage() {
             : "none"
         }
         target={statusTarget}
+        isDemoMode={isSampleMode}
         onClose={() => setStatusTarget(null)}
         onUpdated={handleStatusUpdated}
       />

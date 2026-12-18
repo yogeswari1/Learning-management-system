@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/useAuth";
@@ -23,13 +22,25 @@ export function LearnerProfilePage() {
   const [location, setLocation] = useState(preferences.location);
   const [primaryTrack, setPrimaryTrack] = useState(preferences.primaryTrack);
   const [bio, setBio] = useState(preferences.bio);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
   const displayName = user?.full_name?.trim() || user?.email || "HRX Learner";
 
   const handleSave = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    updatePreferences({ headline, location, primaryTrack, bio });
+    if (!headline.trim()) {
+      setErrorMsg("Learning headline cannot be empty.");
+      setSavedNotice(false);
+      return;
+    }
+    setErrorMsg(null);
+    updatePreferences({
+      headline: headline.trim(),
+      location: location.trim(),
+      primaryTrack,
+      bio: bio.trim(),
+    });
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2500);
   };
@@ -39,8 +50,7 @@ export function LearnerProfilePage() {
       <PageHeader
         eyebrow="Learner Portal · Account"
         title="Profile"
-        description="Authenticated learner identity paired with editable demo learning profile fields."
-        actions={<SampleDataBadge />}
+        description="Authenticated learner identity paired with editable learning profile fields."
       />
 
       <div className="grid gap-6 lg:grid-cols-12">
@@ -108,6 +118,14 @@ export function LearnerProfilePage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSave} className="space-y-4">
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#DC2626]"
+                >
+                  {errorMsg}
+                </div>
+              )}
               {savedNotice && (
                 <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-xs font-semibold text-[#16A34A]">
                   <CheckCircle2 className="size-4" />

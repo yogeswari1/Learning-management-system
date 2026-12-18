@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   ArrowLeft,
-  BookOpen,
   Calendar,
   CreditCard,
   FolderTree,
@@ -9,9 +8,10 @@ import {
   RefreshCw,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { CourseStatusBadge } from "@/components/courses/CourseStatusBadge";
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils";
 
 export function CourseDetailsPage() {
   const { courseId = "" } = useParams<{ courseId: string }>();
+  const location = useLocation();
+  const demoNotice = (location.state as { demoNotice?: string } | null)?.demoNotice;
   const { loadState, course, isSampleData, errorMessage, reload } =
     useCourseDetail(courseId);
 
@@ -48,7 +50,7 @@ export function CourseDetailsPage() {
               <ArrowLeft className="text-[#6D28D9]" />
               <span>Back to Courses</span>
             </Link>
-            {loadState === "ready" && course && !isSampleData && (
+            {loadState === "ready" && course && (
               <Link
                 to={`/courses/${encodeURIComponent(course.id)}/edit`}
                 className={cn(buttonVariants({ size: "sm" }))}
@@ -61,6 +63,15 @@ export function CourseDetailsPage() {
           </>
         }
       />
+
+      {demoNotice && (
+        <div
+          role="status"
+          className="rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-xs font-medium text-[#16A34A]"
+        >
+          {demoNotice}
+        </div>
+      )}
 
       {loadState === "loading" && (
         <PanelSkeleton cards={2} label="Loading course details" />
@@ -100,7 +111,7 @@ export function CourseDetailsPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Retry</span>
             </Button>
           </CardContent>
@@ -178,18 +189,12 @@ export function CourseDetailsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {course.thumbnail_url ? (
-                <img
-                  src={course.thumbnail_url}
-                  alt={course.title}
-                  className="aspect-video w-full rounded-lg border border-[#E2E8F0] object-cover"
-                />
-              ) : (
-                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                  <BookOpen className="size-6 text-[#6D28D9]" />
-                  <span className="text-xs">No thumbnail uploaded</span>
-                </div>
-              )}
+              <CourseThumbnail
+                src={course.thumbnail_url}
+                alt={course.title}
+                className="aspect-video w-full rounded-lg border border-[#E2E8F0]"
+                iconClassName="size-8"
+              />
             </CardContent>
           </Card>
         </div>

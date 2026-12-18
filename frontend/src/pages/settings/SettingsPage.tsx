@@ -28,10 +28,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { Label } from "@/components/ui/label";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import { useAuth } from "@/context/useAuth";
 import { getSampleSettingsDefaults } from "@/data/sampleData/sampleDataService";
@@ -179,11 +175,6 @@ export function SettingsPage() {
         showInlineBadges={false}
       />
 
-      <SampleDataNotice
-        endpoint="/api/v1/settings/"
-        summaryText="Displaying sample portal configuration defaults alongside real JWT authentication posture. Changes stay local in memory only."
-      />
-
       {localSavedMessage && (
         <div
           role="status"
@@ -248,7 +239,6 @@ export function SettingsPage() {
                     Core branding, localization, and billing defaults
                   </CardDescription>
                 </div>
-                <SampleDataBadge />
               </CardHeader>
 
               <CardContent className="space-y-5 px-6 py-6">
@@ -382,7 +372,6 @@ export function SettingsPage() {
                     Pagination, manual enrollment defaults, and completion rules
                   </CardDescription>
                 </div>
-                <SampleDataBadge />
               </CardHeader>
 
               <CardContent className="space-y-3 px-6 py-6 text-xs">
@@ -451,7 +440,6 @@ export function SettingsPage() {
                     Sender: {initialDefaults.smtpSenderAddress}
                   </CardDescription>
                 </div>
-                <SampleDataBadge />
               </CardHeader>
 
               <CardContent className="space-y-3 px-6 py-6 text-xs">

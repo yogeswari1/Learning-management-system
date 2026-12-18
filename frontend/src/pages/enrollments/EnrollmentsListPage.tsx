@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { CancelEnrollmentDialog } from "@/components/enrollments/CancelEnrollmentDialog";
 import { EnrollmentStatusBadge } from "@/components/enrollments/EnrollmentStatusBadge";
@@ -33,11 +33,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
+import { SampleDataNotice } from "@/components/ui/sample-data-badge";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  markResourceBackendMode,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import {
   querySampleCourses,
   querySampleEnrollments,
@@ -67,6 +68,11 @@ const STATUS_TABS: readonly { value: EnrollmentStatusFilter; label: string }[] =
 ];
 
 export function EnrollmentsListPage() {
+  const location = useLocation();
+  const demoStore = useDemoPlatformStore();
+  const locationNotice =
+    (location.state as { demoNotice?: string } | null)?.demoNotice ?? null;
+
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatusFilter>("all");
@@ -83,6 +89,9 @@ export function EnrollmentsListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
   const [showApi404Details, setShowApi404Details] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    locationNotice
+  );
 
   const [cancelTarget, setCancelTarget] = useState<EnrollmentRecord | null>(null);
 
@@ -112,6 +121,7 @@ export function EnrollmentsListPage() {
 
   const applyEnrollmentsSuccess = useCallback(
     (data: PaginatedEnrollmentsResponse, targetPage: number) => {
+      markResourceBackendMode("enrollments", "live");
       setEnrollments(data.results);
       setTotalCount(data.count);
       const totalPages = Math.max(1, Math.ceil(data.count / PAGE_SIZE));
@@ -147,6 +157,7 @@ export function EnrollmentsListPage() {
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
+          markResourceBackendMode("enrollments", "demo");
           setEnrollments([]);
           setTotalCount(0);
           setStatusCode(404);
@@ -214,6 +225,12 @@ export function EnrollmentsListPage() {
 
   const handleCancelled = (updated: EnrollmentRecord) => {
     setCancelTarget(null);
+    if (isSampleMode) {
+      setActionMessage(
+        `Cancelled enrollment for ${updated.learner_name} in "${updated.course_title}" (Demo Mode).`
+      );
+      return;
+    }
     setEnrollments((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item))
     );
@@ -226,22 +243,23 @@ export function EnrollmentsListPage() {
   const isSampleMode =
     loadState === "unavailable" && statusCode === 404 && !showApi404Details;
   const samplePageData = isSampleMode
-    ? querySampleEnrollments({
+    ? (void demoStore.enrollments,
+      querySampleEnrollments({
         search: debouncedSearch,
         courseId: courseFilter,
         status: statusFilter,
         page,
         pageSize: PAGE_SIZE,
-      })
+      }))
     : null;
-  const sampleAllEnrollments = isSampleMode
-    ? querySampleEnrollments({ page: 1, pageSize: 100 }).results
-    : null;
+  const sampleAllEnrollments = isSampleMode ? demoStore.enrollments : null;
   const effectiveCourseOptions =
     courses.length > 0
       ? courses
       : isSampleMode
-        ? querySampleCourses({ page: 1, pageSize: 100 }).results
+        ? demoStore.courses.length > 0
+          ? demoStore.courses
+          : querySampleCourses({ page: 1, pageSize: 100 }).results
         : [];
 
   const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
@@ -374,7 +392,7 @@ export function EnrollmentsListPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="HRX LMS · Enrollment Administration"
         title="Enrollments"
@@ -410,15 +428,16 @@ export function EnrollmentsListPage() {
       <KpiCardGrid
         items={enrollmentKpis}
         ariaLabel="Enrollment summary metrics"
-        showInlineBadges={!isSampleMode}
+        showInlineBadges={false}
       />
 
-      {loadState === "unavailable" && statusCode === 404 && (
-        <SampleDataNotice
-          endpoint={ENROLLMENTS_ENDPOINT}
-          showingApiDetails={showApi404Details}
-          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
-        />
+      {actionMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 px-4 py-3 text-sm text-[#182638]"
+        >
+          {actionMessage}
+        </div>
       )}
 
       <Card className="py-0">
@@ -537,14 +556,14 @@ export function EnrollmentsListPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={handleRetry}>
-                <RefreshCw className="text-teal" />
+                <RefreshCw className="text-[#6D28D9]" />
                 <span>Retry Connection</span>
               </Button>
               <Link
                 to="/enrollments/new"
                 className={cn(buttonVariants({ variant: "secondary", size: "sm" }))}
               >
-                <Plus className="text-teal" />
+                <Plus className="text-[#6D28D9]" />
                 <span>Open Manual Enrollment Form</span>
               </Link>
             </div>
@@ -572,7 +591,7 @@ export function EnrollmentsListPage() {
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={handleRetry}>
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -582,7 +601,7 @@ export function EnrollmentsListPage() {
       {effectiveLoadState === "ready" && effectiveEnrollments.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full bg-teal/10 text-teal">
+            <div className="flex size-12 items-center justify-center rounded-full bg-[#F5F3FF] text-[#6D28D9]">
               <ClipboardList className="size-6" />
             </div>
             <div className="space-y-1">
@@ -627,15 +646,11 @@ export function EnrollmentsListPage() {
                 {effectiveTotalCount === 1 ? "enrollment" : "enrollments"} total
               </p>
             </div>
-            {isSampleMode ? (
-              <SampleDataBadge />
-            ) : (
-              <Badge variant="brand">Live API</Badge>
-            )}
+            {!isSampleMode && <Badge variant="brand">Live API</Badge>}
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-              <thead>
+          <div>
+            <table className="block w-full border-collapse text-left text-sm lg:table">
+              <thead className="hidden lg:table-header-group">
                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
                   <th className="px-5 py-3">Learner</th>
                   <th className="px-5 py-3">Course</th>
@@ -645,13 +660,13 @@ export function EnrollmentsListPage() {
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0] bg-white">
+              <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
                 {effectiveEnrollments.map((enrollment) => (
                   <tr
                     key={enrollment.id}
-                    className="transition-colors hover:bg-[#F8FAFC]"
+                    className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
                   >
-                    <td className="px-5 py-3.5 align-middle">
+                    <td className="block pb-2 align-middle lg:table-cell lg:px-5 lg:py-3.5">
                       <div className="font-semibold text-[#171717]">
                         {enrollment.learner_name || "Unnamed Learner"}
                       </div>
@@ -659,20 +674,31 @@ export function EnrollmentsListPage() {
                         {enrollment.learner_email || "—"}
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 align-middle">
-                      <div className="font-semibold text-[#171717]">
-                        {enrollment.course_title || "Untitled Course"}
-                      </div>
-                      {enrollment.course_category && (
-                        <div className="text-xs text-[#64748B]">
-                          {enrollment.course_category}
+                    <td className="flex items-center justify-between gap-2 py-1 align-middle lg:table-cell lg:px-5 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Course
+                      </span>
+                      <div className="text-right lg:text-left">
+                        <div className="font-semibold text-[#171717]">
+                          {enrollment.course_title || "Untitled Course"}
                         </div>
-                      )}
+                        {enrollment.course_category && (
+                          <div className="text-xs text-[#64748B]">
+                            {enrollment.course_category}
+                          </div>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-5 py-3.5 align-middle text-xs text-[#64748B] tabular-nums">
-                      {formatShortDate(enrollment.enrolled_at)}
+                    <td className="flex items-center justify-between gap-2 py-1 align-middle text-xs text-[#64748B] tabular-nums lg:table-cell lg:px-5 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Enrolled
+                      </span>
+                      <span>{formatShortDate(enrollment.enrolled_at)}</span>
                     </td>
-                    <td className="px-5 py-3.5 align-middle">
+                    <td className="flex items-center justify-between gap-2 py-1 align-middle lg:table-cell lg:px-5 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Progress
+                      </span>
                       <ProgressBar
                         value={enrollment.progress_percent}
                         tone={
@@ -685,10 +711,13 @@ export function EnrollmentsListPage() {
                         className="w-32"
                       />
                     </td>
-                    <td className="px-5 py-3.5 align-middle">
+                    <td className="flex items-center justify-between gap-2 py-1 align-middle lg:table-cell lg:px-5 lg:py-3.5">
+                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                        Status
+                      </span>
                       <EnrollmentStatusBadge status={enrollment.status} />
                     </td>
-                    <td className="px-5 py-3.5 align-middle text-right">
+                    <td className="block border-t border-[#E2E8F0] pt-2.5 align-middle text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
                       <div className="inline-flex items-center justify-end gap-2">
                         <Link
                           to={`/enrollments/${encodeURIComponent(enrollment.id)}`}
@@ -699,7 +728,7 @@ export function EnrollmentsListPage() {
                           <Eye className="text-[#6D28D9]" />
                           <span>Details</span>
                         </Link>
-                        {!isSampleMode && enrollment.status !== "cancelled" && (
+                        {enrollment.status !== "cancelled" && (
                           <Button
                             type="button"
                             variant="outline"
@@ -767,8 +796,17 @@ export function EnrollmentsListPage() {
         </Card>
       )}
 
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={ENROLLMENTS_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
+      )}
+
       <CancelEnrollmentDialog
         enrollment={cancelTarget}
+        isDemoMode={isSampleMode}
         onClose={() => setCancelTarget(null)}
         onCancelled={handleCancelled}
       />

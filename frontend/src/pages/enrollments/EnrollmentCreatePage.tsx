@@ -17,21 +17,27 @@ import { cn } from "@/lib/utils";
 export function EnrollmentCreatePage() {
   const navigate = useNavigate();
 
-  const handleSuccess = (created: EnrollmentRecord) => {
+  const handleSuccess = (created: EnrollmentRecord, isDemo = false) => {
+    const state = isDemo
+      ? {
+          demoNotice: `Enrolled ${created.learner_name} in "${created.course_title}" in Demo Mode.`,
+        }
+      : undefined;
     if (created.id) {
       navigate(`/enrollments/${encodeURIComponent(created.id)}`, {
         replace: true,
+        state,
       });
       return;
     }
-    navigate("/enrollments", { replace: true });
+    navigate("/enrollments", { replace: true, state });
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-teal uppercase">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-[#6D28D9] uppercase">
             HRX LMS · Manual Enrollment
           </p>
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
@@ -50,7 +56,7 @@ export function EnrollmentCreatePage() {
           to="/enrollments"
           className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
         >
-          <ArrowLeft className="text-teal" />
+          <ArrowLeft className="text-[#6D28D9]" />
           <span>Back to Enrollments</span>
         </Link>
       </div>

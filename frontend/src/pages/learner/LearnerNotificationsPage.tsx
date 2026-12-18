@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SampleDataBadge } from "@/components/ui/sample-data-badge";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import { cn } from "@/lib/utils";
 
@@ -34,19 +33,16 @@ export function LearnerNotificationsPage() {
         title="Notifications"
         description="Review course milestones, assessment availability, certificates, and demo receipts."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SampleDataBadge />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={unreadNotificationsCount === 0}
-              onClick={markAllNotificationsRead}
-            >
-              <CheckCheck className="size-4 text-[#6D28D9]" />
-              <span>Mark All Read ({unreadNotificationsCount})</span>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={unreadNotificationsCount === 0}
+            onClick={markAllNotificationsRead}
+          >
+            <CheckCheck className="size-4 text-[#6D28D9]" />
+            <span>Mark All Read ({unreadNotificationsCount})</span>
+          </Button>
         }
       />
 

@@ -24,10 +24,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
 import { Select } from "@/components/ui/select";
 import type { ReportCategory, ReportDateRange } from "@/data/sampleData/reports";
 import {
@@ -232,11 +228,6 @@ export function ReportsPage() {
         showInlineBadges={false}
       />
 
-      <SampleDataNotice
-        endpoint={`/api/v1/reports/${reportCategory}/`}
-        summaryText="Populated with sample analytics time-series, course performance bars, and compliance tables in frontend memory only — never written to Django or PostgreSQL."
-      />
-
       {/* Report Domain & Date-Range Toolbar */}
       <FilterToolbar
         topSlot={
@@ -347,7 +338,6 @@ export function ReportsPage() {
                 {RANGE_DESCRIPTIONS[dateRange]} · Time-series visualization
               </CardDescription>
             </div>
-            <SampleDataBadge />
           </CardHeader>
 
           <CardContent className="space-y-3 border-t border-[#E2E8F0] pt-4">
@@ -485,7 +475,6 @@ export function ReportsPage() {
                 Completion progress across sample catalog tracks
               </CardDescription>
             </div>
-            <SampleDataBadge />
           </CardHeader>
 
           <CardContent className="space-y-3 border-t border-[#E2E8F0] pt-4">
@@ -524,7 +513,6 @@ export function ReportsPage() {
         description={`${bundle.rows.count} ${
           bundle.rows.count === 1 ? "record" : "records"
         } for ${RANGE_DESCRIPTIONS[dateRange]}`}
-        headerBadge={<SampleDataBadge />}
         page={page}
         totalPages={totalPages}
         totalCount={bundle.rows.count}
@@ -535,8 +523,8 @@ export function ReportsPage() {
         onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
         onNextPage={() => setPage((p) => p + 1)}
       >
-        <table className="w-full min-w-[780px] text-left text-sm">
-          <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+        <table className="block w-full text-left text-sm lg:table">
+          <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
             <tr>
               {activeColumns.map((col, idx) => (
                 <th
@@ -555,12 +543,12 @@ export function ReportsPage() {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] bg-white">
+          <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
             {bundle.rows.results.length === 0 ? (
-              <tr>
+              <tr className="block rounded-xl border border-[#E2E8F0] bg-white lg:table-row lg:rounded-none lg:border-0">
                 <td
                   colSpan={activeColumns.length}
-                  className="px-5 py-12 text-center"
+                  className="block px-5 py-12 text-center lg:table-cell"
                 >
                   <div className="mx-auto flex max-w-md flex-col items-center space-y-2">
                     <BarChart3 className="size-6 text-[#6D28D9]" />
@@ -588,21 +576,25 @@ export function ReportsPage() {
               bundle.rows.results.map((row) => (
                 <tr
                   key={row.id}
-                  className="transition-colors hover:bg-[#F8FAFC]"
+                  className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
                 >
                   {row.cells.map((cell, cellIdx) => (
                     <td
                       key={`${row.id}-${cellIdx}`}
                       className={cn(
-                        "py-3.5",
                         cellIdx === 0
-                          ? "px-5 font-semibold text-[#171717]"
+                          ? "block pb-1.5 font-semibold text-[#171717] lg:table-cell lg:px-5 lg:py-3.5"
                           : cellIdx === row.cells.length - 1
-                            ? "px-5 text-right tabular-nums text-[#64748B]"
-                            : "px-4 text-[#171717]"
+                            ? "flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-5 lg:py-3.5 lg:text-right lg:text-sm"
+                            : "flex items-center justify-between gap-2 py-1 text-xs text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm"
                       )}
                     >
-                      {cell}
+                      {cellIdx > 0 && (
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          {activeColumns[cellIdx] ?? "Detail"}
+                        </span>
+                      )}
+                      <span>{cell}</span>
                     </td>
                   ))}
                 </tr>

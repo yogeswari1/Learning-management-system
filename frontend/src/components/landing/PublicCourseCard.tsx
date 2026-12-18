@@ -1,7 +1,6 @@
 import { memo } from "react";
 import {
   ArrowRight,
-  BookOpen,
   Clock,
   Flame,
   Sparkles,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { CourseLevel } from "@/data/demoPublicCourses";
@@ -77,54 +77,46 @@ export const PublicCourseCard = memo(function PublicCourseCard({
   const showNewPill = showNewBadge || Boolean(course.is_new);
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#DDD6FE] hover:shadow-md">
-      <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0] bg-gradient-to-br from-[#F5F3FF] via-white to-[#EEF2FF]">
-        {course.thumbnail_url ? (
-          <img
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-[#171717] hover:shadow-[0_4px_0_#171717]">
+      <div className="p-3 pb-0">
+        <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#E2E8F0] bg-[#F5F3FF]">
+          <CourseThumbnail
             src={course.thumbnail_url}
             alt={course.title}
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="size-full transition-transform duration-300 group-hover:scale-[1.03]"
+            iconClassName="size-6"
           />
-        ) : (
-          <div className="flex size-full flex-col items-center justify-center gap-2 text-[#6D28D9]">
-            <div className="flex size-12 items-center justify-center rounded-xl border border-[#DDD6FE] bg-white shadow-2xs">
-              <BookOpen className="size-6" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wide text-[#6D28D9]/80 uppercase">
-              {course.category}
-            </span>
-          </div>
-        )}
 
-        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
-          {showRanking && displayRank !== null && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#171717]/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
-              <Trophy className="size-3 text-[#FBBF24]" />
-              <span>#{displayRank} Top Rated</span>
-            </div>
-          )}
-          {showTrendingPill && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#6D28D9] px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
-              <Flame className="size-3 text-[#FDE68A]" />
-              <span>Trending</span>
-            </div>
-          )}
-          {showNewPill && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
-              <Sparkles className="size-3" />
-              <span>New</span>
+          <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
+            {showRanking && displayRank !== null && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#171717]/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
+                <Trophy className="size-3 text-[#FBBF24]" />
+                <span>#{displayRank} Top Rated</span>
+              </div>
+            )}
+            {showTrendingPill && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#6D28D9] px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
+                <Flame className="size-3 text-[#FDE68A]" />
+                <span>Trending</span>
+              </div>
+            )}
+            {showNewPill && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
+                <Sparkles className="size-3" />
+                <span>New</span>
+              </div>
+            )}
+          </div>
+
+          {isDemoCourse && (
+            <div className="absolute top-2.5 right-2.5 rounded-full border border-[#E2E8F0] bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#171717] shadow-2xs">
+              Sample Demo
             </div>
           )}
         </div>
-
-        {isDemoCourse && (
-          <div className="absolute right-3 bottom-3 rounded-full border border-white/25 bg-[#171717]/80 px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase backdrop-blur-xs">
-            Sample Demo
-          </div>
-        )}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+      <div className="flex flex-1 flex-col justify-between gap-3.5 p-4 pt-3.5">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -132,7 +124,7 @@ export const PublicCourseCard = memo(function PublicCourseCard({
               {course.level && (
                 <span
                   className={cn(
-                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                    "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
                     LEVEL_BADGE_CLASSES[course.level]
                   )}
                 >
@@ -146,7 +138,7 @@ export const PublicCourseCard = memo(function PublicCourseCard({
             </span>
           </div>
 
-          <h3 className="line-clamp-2 text-base leading-snug font-bold text-[#171717] group-hover:text-[#6D28D9]">
+          <h3 className="font-editorial line-clamp-2 text-[16px] leading-snug font-bold text-[#171717] transition-colors group-hover:text-[#6D28D9]">
             {course.title}
           </h3>
 

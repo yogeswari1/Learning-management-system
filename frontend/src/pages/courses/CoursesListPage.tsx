@@ -11,13 +11,18 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   XCircle,
 } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import { CourseStatusBadge } from "@/components/courses/CourseStatusBadge";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { DataTableShell } from "@/components/shared/DataTableShell";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterToolbar } from "@/components/shared/FilterToolbar";
+import { Modal } from "@/components/shared/Modal";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -28,18 +33,26 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import {
-  SampleDataBadge,
-  SampleDataNotice,
-} from "@/components/ui/sample-data-badge";
+import { Label } from "@/components/ui/label";
+import { SampleDataNotice } from "@/components/ui/sample-data-badge";
+import { Select } from "@/components/ui/select";
 import { TableSkeleton } from "@/components/ui/skeleton";
-import { querySampleCourses } from "@/data/sampleData/sampleDataService";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/useAuth";
+import {
+  deleteDemoCourse,
+  markResourceBackendMode,
+  updateDemoCourse,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { ApiError } from "@/lib/api";
 import {
   COURSES_ENDPOINT,
   fetchCourses,
   type CourseRecord,
+  type CourseStatus,
   type CourseStatusFilter,
 } from "@/lib/courses-api";
 import { formatCount, formatRevenue, formatShortDate } from "@/lib/formatters";
@@ -59,6 +72,10 @@ const STATUS_TABS: readonly { value: CourseStatusFilter; label: string }[] = [
 type CourseViewMode = "table" | "grid";
 
 export function CoursesListPage() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const { courses: demoStoreCourses, enrollments: demoStoreEnrollments } =
+    useDemoPlatformStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearch = searchParams.get("search") ?? "";
   const [trackedUrlSearch, setTrackedUrlSearch] = useState(urlSearch);
@@ -83,6 +100,19 @@ export function CoursesListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
   const [showApi404Details, setShowApi404Details] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(
+    () => (location.state as { demoNotice?: string } | null)?.demoNotice ?? null
+  );
+  const [deleteTarget, setDeleteTarget] = useState<CourseRecord | null>(null);
+  const [editTarget, setEditTarget] = useState<CourseRecord | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    category: "",
+    price: "",
+    status: "published" as CourseStatus,
+    description: "",
+  });
+  const [editError, setEditError] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -108,6 +138,7 @@ export function CoursesListPage() {
       setHasPrevious(Boolean(data.previous) || targetPage > 1);
       setErrorMessage(null);
       setStatusCode(null);
+      markResourceBackendMode("courses", "live");
       setLoadState("ready");
     },
     []
@@ -117,6 +148,9 @@ export function CoursesListPage() {
     if (err instanceof ApiError) {
       setStatusCode(err.status);
       setErrorMessage(err.message);
+      if (err.status === 404) {
+        markResourceBackendMode("courses", "demo");
+      }
       setLoadState(err.status === 404 ? "unavailable" : "error");
     } else {
       setStatusCode(null);
@@ -212,27 +246,50 @@ export function CoursesListPage() {
   const hasActiveFilters = Boolean(debouncedSearch) || statusFilter !== "all";
   const isSampleMode =
     loadState === "unavailable" && statusCode === 404 && !showApi404Details;
-  const samplePageData = isSampleMode
-    ? querySampleCourses({
-        search: debouncedSearch,
-        status: statusFilter,
-        page,
-        pageSize: PAGE_SIZE,
+  const sampleAllRaw = isSampleMode ? demoStoreCourses : null;
+
+  const sampleEnrollmentCounts = demoStoreEnrollments
+    .filter((item) => item.status !== "cancelled")
+    .reduce<Record<string, number>>((acc, item) => {
+      acc[item.course_id] = (acc[item.course_id] ?? 0) + 1;
+      return acc;
+    }, {});
+  const sampleFiltered = sampleAllRaw
+    ? sampleAllRaw.filter((course) => {
+        if (statusFilter !== "all" && course.status !== statusFilter) return false;
+        const q = debouncedSearch.toLowerCase();
+        if (!q) return true;
+        return (
+          course.title.toLowerCase().includes(q) ||
+          course.category.toLowerCase().includes(q) ||
+          course.description.toLowerCase().includes(q)
+        );
       })
     : null;
-  const sampleAllCourses = isSampleMode
-    ? querySampleCourses({ page: 1, pageSize: 100 }).results
+  const samplePagedResults = sampleFiltered
+    ? sampleFiltered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
 
   const effectiveLoadState: ListLoadState = isSampleMode ? "ready" : loadState;
-  const effectiveCourses = samplePageData ? samplePageData.results : courses;
-  const effectiveTotalCount = samplePageData ? samplePageData.count : totalCount;
-  const effectiveHasNext = samplePageData
-    ? Boolean(samplePageData.next)
+  const effectiveCourses = samplePagedResults ?? courses;
+  const effectiveTotalCount = sampleFiltered
+    ? sampleFiltered.length
+    : totalCount;
+  const effectiveHasNext = sampleFiltered
+    ? page * PAGE_SIZE < sampleFiltered.length
     : hasNext;
-  const effectiveHasPrevious = samplePageData
-    ? Boolean(samplePageData.previous)
-    : hasPrevious;
+  const effectiveHasPrevious = sampleFiltered ? page > 1 : hasPrevious;
+  const sampleAllCourses = sampleAllRaw;
+
+  const handleSampleCourseStatus = (
+    course: CourseRecord,
+    nextStatus: CourseStatus
+  ) => {
+    updateDemoCourse(course.id, { status: nextStatus }, user?.email);
+    setActionMessage(
+      `Updated "${course.title}" status to ${nextStatus} in Demo Mode.`
+    );
+  };
 
   const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / PAGE_SIZE));
   const hasExactStatusBreakdown =
@@ -268,7 +325,7 @@ export function CoursesListPage() {
         : effectiveLoadState === "ready" && !hasActiveFilters
           ? "Live"
           : undefined,
-      badgeVariant: isSampleMode ? "warning" : "teal",
+      badgeVariant: isSampleMode ? "warning" : "brand",
       isAvailable:
         effectiveLoadState === "ready" && (isSampleMode || !hasActiveFilters),
       loading: isKpiLoading,
@@ -345,7 +402,7 @@ export function CoursesListPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="HRX LMS · Catalog Governance"
         title="Course Management"
@@ -379,15 +436,23 @@ export function CoursesListPage() {
       <KpiCardGrid
         items={courseKpis}
         ariaLabel="Course summary metrics"
-        showInlineBadges={!isSampleMode}
+        showInlineBadges={false}
       />
 
-      {loadState === "unavailable" && statusCode === 404 && (
-        <SampleDataNotice
-          endpoint={COURSES_ENDPOINT}
-          showingApiDetails={showApi404Details}
-          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
-        />
+      {actionMessage && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-xs font-medium text-[#16A34A]"
+        >
+          <span>{actionMessage}</span>
+          <button
+            type="button"
+            onClick={() => setActionMessage(null)}
+            className="text-[11px] font-semibold underline"
+          >
+            Dismiss
+          </button>
+        </div>
       )}
 
       {/* Filters & Search Toolbar */}
@@ -502,7 +567,7 @@ export function CoursesListPage() {
               size="sm"
               onClick={() => void loadCourses()}
             >
-              <RefreshCw className="text-teal" />
+              <RefreshCw className="text-[#6D28D9]" />
               <span>Try Again</span>
             </Button>
           </CardContent>
@@ -510,24 +575,20 @@ export function CoursesListPage() {
       )}
 
       {effectiveLoadState === "ready" && effectiveCourses.length === 0 && (
-        <Card>
-          <CardContent className="flex min-h-60 flex-col items-center justify-center space-y-3 py-12 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl border border-teal-soft/45 bg-teal-muted text-teal">
-              <BookOpen className="size-5" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base font-semibold text-foreground">
-                {hasActiveFilters
-                  ? "No courses match your filters"
-                  : "No courses created yet"}
-              </h2>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {hasActiveFilters
-                  ? "Adjust your search query or status filter to view available courses."
-                  : "Create your first course to populate the HRX LMS enterprise catalog."}
-              </p>
-            </div>
-            {hasActiveFilters ? (
+        <EmptyState
+          icon={BookOpen}
+          title={
+            hasActiveFilters
+              ? "No courses match your filters"
+              : "No courses created yet"
+          }
+          description={
+            hasActiveFilters
+              ? "Adjust your search query or status filter to view available courses."
+              : "Create your first course to populate the HRX LMS enterprise catalog."
+          }
+          action={
+            hasActiveFilters ? (
               <Button variant="outline" size="sm" onClick={handleClearFilters}>
                 Clear Filters
               </Button>
@@ -536,9 +597,9 @@ export function CoursesListPage() {
                 <Plus />
                 <span>Add New Course</span>
               </Link>
-            )}
-          </CardContent>
-        </Card>
+            )
+          }
+        />
       )}
 
       {effectiveLoadState === "ready" && effectiveCourses.length > 0 && (
@@ -548,11 +609,7 @@ export function CoursesListPage() {
             effectiveTotalCount === 1 ? "course" : "courses"
           } total`}
           headerBadge={
-            isSampleMode ? (
-              <SampleDataBadge />
-            ) : (
-              <Badge variant="brand">Live API</Badge>
-            )
+            !isSampleMode ? <Badge variant="brand">Live API</Badge> : undefined
           }
           page={page}
           totalPages={totalPages}
@@ -565,87 +622,171 @@ export function CoursesListPage() {
           onNextPage={() => setPage((p) => p + 1)}
         >
           {viewMode === "table" ? (
-            <table className="w-full min-w-[780px] text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+            <table className="block w-full text-left text-sm lg:table">
+              <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
                 <tr>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-4 py-3">Category</th>
                   <th className="px-4 py-3">Price</th>
+                  <th className="px-4 py-3">Enrolled</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Updated</th>
+                  <th className="px-4 py-3">Created</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0] bg-white">
-                {effectiveCourses.map((course) => (
-                  <tr
-                    key={course.id}
-                    className="transition-colors hover:bg-[#F8FAFC]"
-                  >
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3.5">
-                        {course.thumbnail_url ? (
-                          <img
+              <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
+                {effectiveCourses.map((course) => {
+                  const enrolledCount = isSampleMode
+                    ? (sampleEnrollmentCounts[course.id] ?? 0)
+                    : null;
+
+                  return (
+                    <tr
+                      key={course.id}
+                      className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
+                    >
+                      <td className="block pb-2.5 lg:table-cell lg:px-5 lg:py-3.5">
+                        <div className="flex items-center gap-3.5">
+                          <CourseThumbnail
                             src={course.thumbnail_url}
                             alt={course.title}
-                            className="h-10 w-16 shrink-0 rounded-lg border border-[#E2E8F0] object-cover"
+                            className="h-10 w-16 shrink-0 rounded-lg border border-[#E2E8F0]"
+                            iconClassName="size-4"
                           />
-                        ) : (
-                          <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
-                            <BookOpen className="size-4" />
+                          <div className="min-w-0">
+                            <Link
+                              to={`/courses/${encodeURIComponent(course.id)}`}
+                              className="block truncate font-semibold text-[#171717] hover:text-[#6D28D9]"
+                            >
+                              {course.title}
+                            </Link>
+                            <p className="line-clamp-1 max-w-xs text-xs text-[#64748B]">
+                              {course.description || "No description provided."}
+                            </p>
                           </div>
-                        )}
-                        <div className="min-w-0">
+                        </div>
+                      </td>
+                      <td className="flex items-center justify-between gap-2 py-1 text-xs text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          Category
+                        </span>
+                        <span>{course.category}</span>
+                      </td>
+                      <td className="flex items-center justify-between gap-2 py-1 text-xs font-semibold tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          Price
+                        </span>
+                        <span>{formatRevenue(course.price, course.currency) ?? "—"}</span>
+                      </td>
+                      <td className="flex items-center justify-between gap-2 py-1 text-xs font-semibold tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          Enrolled
+                        </span>
+                        <span>
+                          {enrolledCount !== null
+                            ? `${enrolledCount} ${enrolledCount === 1 ? "learner" : "learners"}`
+                            : "—"}
+                        </span>
+                      </td>
+                      <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          Status
+                        </span>
+                        <CourseStatusBadge status={course.status} />
+                      </td>
+                      <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
+                        <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
+                          Created
+                        </span>
+                        <span>{formatShortDate(course.created_at ?? course.updated_at ?? "")}</span>
+                      </td>
+                      <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <Link
                             to={`/courses/${encodeURIComponent(course.id)}`}
-                            className="block truncate font-semibold text-[#171717] hover:text-[#6D28D9]"
-                          >
-                            {course.title}
-                          </Link>
-                          <p className="line-clamp-1 max-w-xs text-xs text-[#64748B]">
-                            {course.description || "No description provided."}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-[#171717]">
-                      {course.category}
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold tabular-nums text-[#171717]">
-                      {formatRevenue(course.price, course.currency) ?? "—"}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <CourseStatusBadge status={course.status} />
-                    </td>
-                    <td className="px-4 py-3.5 tabular-nums text-[#64748B]">
-                      {formatShortDate(course.updated_at ?? course.created_at ?? "")}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Link
-                          to={`/courses/${encodeURIComponent(course.id)}`}
-                          className={cn(
-                            buttonVariants({ variant: "outline", size: "xs" })
-                          )}
-                        >
-                          <Eye />
-                          <span>View</span>
-                        </Link>
-                        {!isSampleMode && (
-                          <Link
-                            to={`/courses/${encodeURIComponent(course.id)}/edit`}
                             className={cn(
                               buttonVariants({ variant: "outline", size: "xs" })
                             )}
                           >
-                            <Pencil className="text-[#6D28D9]" />
-                            <span>Edit</span>
+                            <Eye />
+                            <span>View</span>
                           </Link>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {!isSampleMode ? (
+                            <Link
+                              to={`/courses/${encodeURIComponent(course.id)}/edit`}
+                              className={cn(
+                                buttonVariants({ variant: "outline", size: "xs" })
+                              )}
+                            >
+                              <Pencil className="text-[#6D28D9]" />
+                              <span>Edit</span>
+                            </Link>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => {
+                                  setEditTarget(course);
+                                  setEditForm({
+                                    title: course.title,
+                                    category: course.category,
+                                    price: String(course.price ?? ""),
+                                    status: course.status,
+                                    description: course.description ?? "",
+                                  });
+                                }}
+                              >
+                                <Pencil className="text-[#6D28D9]" />
+                                <span>Edit</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() =>
+                                  handleSampleCourseStatus(
+                                    course,
+                                    course.status === "published"
+                                      ? "draft"
+                                      : "published"
+                                  )
+                                }
+                              >
+                                {course.status === "published"
+                                  ? "Unpublish"
+                                  : "Publish"}
+                              </Button>
+                              {course.status !== "archived" && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  aria-label={`Archive ${course.title}`}
+                                  onClick={() =>
+                                    handleSampleCourseStatus(course, "archived")
+                                  }
+                                >
+                                  <Archive className="size-3.5 text-[#64748B]" />
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                aria-label={`Delete ${course.title}`}
+                                onClick={() => setDeleteTarget(course)}
+                              >
+                                <Trash2 className="size-3.5 text-[#DC2626]" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (
@@ -656,18 +797,13 @@ export function CoursesListPage() {
                   className="group flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs transition-all hover:border-[#DDD6FE] hover:shadow-sm"
                 >
                   <div className="relative aspect-video w-full overflow-hidden border-b border-[#E2E8F0] bg-[#F5F3FF]">
-                    {course.thumbnail_url ? (
-                      <img
-                        src={course.thumbnail_url}
-                        alt={course.title}
-                        className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div className="flex size-full items-center justify-center text-[#6D28D9]">
-                        <BookOpen className="size-8" />
-                      </div>
-                    )}
-                    <div className="absolute top-3 left-3">
+                    <CourseThumbnail
+                      src={course.thumbnail_url}
+                      alt={course.title}
+                      className="size-full transition-transform duration-300 group-hover:scale-[1.02]"
+                      iconClassName="size-8"
+                    />
+                    <div className="absolute top-3 right-3">
                       <CourseStatusBadge status={course.status} />
                     </div>
                   </div>
@@ -700,7 +836,7 @@ export function CoursesListPage() {
                           <Eye />
                           <span>View</span>
                         </Link>
-                        {!isSampleMode && (
+                        {!isSampleMode ? (
                           <Link
                             to={`/courses/${encodeURIComponent(course.id)}/edit`}
                             className={cn(
@@ -710,6 +846,24 @@ export function CoursesListPage() {
                             <Pencil className="text-[#6D28D9]" />
                             <span>Edit</span>
                           </Link>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() =>
+                              handleSampleCourseStatus(
+                                course,
+                                course.status === "published"
+                                  ? "draft"
+                                  : "published"
+                              )
+                            }
+                          >
+                            {course.status === "published"
+                              ? "Unpublish"
+                              : "Publish"}
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -720,6 +874,166 @@ export function CoursesListPage() {
           )}
         </DataTableShell>
       )}
+
+      {loadState === "unavailable" && statusCode === 404 && (
+        <SampleDataNotice
+          endpoint={COURSES_ENDPOINT}
+          showingApiDetails={showApi404Details}
+          onToggleApiDetails={() => setShowApi404Details((v) => !v)}
+        />
+      )}
+
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => {
+          setEditTarget(null);
+          setEditError(null);
+        }}
+        title="Edit Demo Course"
+        subtitle={editTarget?.title}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEditTarget(null);
+                setEditError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                if (!editTarget) return;
+                const nextTitle = editForm.title.trim();
+                const parsedPrice = Number(editForm.price);
+                if (nextTitle.length < 3) {
+                  setEditError("Course title must be at least 3 characters.");
+                  return;
+                }
+                if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+                  setEditError("Price must be a valid non-negative number.");
+                  return;
+                }
+                setEditError(null);
+                updateDemoCourse(
+                  editTarget.id,
+                  {
+                    title: nextTitle,
+                    category: editForm.category.trim() || editTarget.category,
+                    price: parsedPrice,
+                    status: editForm.status,
+                    description: editForm.description,
+                  },
+                  user?.email
+                );
+                setActionMessage(
+                  `Saved changes to "${nextTitle}" (${editForm.status}) across portals.`
+                );
+                setEditTarget(null);
+              }}
+            >
+              Save Changes
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          {editError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#DC2626]"
+            >
+              {editError}
+            </div>
+          )}
+          <div className="space-y-1">
+            <Label htmlFor="demo-course-title">Course Title</Label>
+            <Input
+              id="demo-course-title"
+              value={editForm.title}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, title: e.target.value }))
+              }
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="demo-course-category">Category</Label>
+              <Input
+                id="demo-course-category"
+                value={editForm.category}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, category: e.target.value }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="demo-course-price">Price (USD)</Label>
+              <Input
+                id="demo-course-price"
+                type="number"
+                value={editForm.price}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, price: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="demo-course-status">Status</Label>
+            <Select
+              id="demo-course-status"
+              value={editForm.status}
+              onChange={(e) =>
+                setEditForm((prev) => ({
+                  ...prev,
+                  status: e.target.value as CourseStatus,
+                }))
+              }
+            >
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="archived">Archived</option>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="demo-course-desc">Description</Label>
+            <Textarea
+              id="demo-course-desc"
+              rows={3}
+              value={editForm.description}
+              onChange={(e) =>
+                setEditForm((prev) => ({ ...prev, description: e.target.value }))
+              }
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteDemoCourse(deleteTarget.id, user?.email);
+            setActionMessage(`Deleted "${deleteTarget.title}" from Demo Mode.`);
+          }
+          setDeleteTarget(null);
+        }}
+        title="Delete Course"
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.title}" from the demo course catalog?`
+            : "Remove course?"
+        }
+        confirmLabel="Delete Course"
+        tone="destructive"
+      />
     </div>
   );
 }

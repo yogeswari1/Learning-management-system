@@ -1,76 +1,67 @@
-import { useEffect, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { Link, Outlet, useLocation } from "react-router-dom";
 
-import { LearnerSidebar } from "@/components/layout/LearnerSidebar";
 import { LearnerTopBar } from "@/components/layout/LearnerTopBar";
+import { resolveLearnerBreadcrumbs } from "@/config/learnerNavigation";
 import { LearnerDemoProvider } from "@/context/LearnerDemoContext";
 
 function LearnerPortalShell() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMobileMenuOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileMenuOpen]);
+  const location = useLocation();
+  const breadcrumbs = resolveLearnerBreadcrumbs(location.pathname);
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-[#171717]">
-      {/* Desktop Collapsible Sidebar */}
-      <aside
-        className={`hidden shrink-0 transition-all duration-200 lg:sticky lg:top-0 lg:z-30 lg:block lg:h-screen ${
-          sidebarCollapsed ? "lg:w-16" : "lg:w-64"
-        }`}
-      >
-        <LearnerSidebar
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-        />
-      </aside>
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#171717]">
+      <LearnerTopBar />
 
-      {/* Mobile & Tablet Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Learner Portal Sidebar Drawer"
-        >
-          <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-50 flex h-full w-64 max-w-[85vw] flex-col shadow-xl">
-            <LearnerSidebar
-              onNavigate={() => setMobileMenuOpen(false)}
-              onCloseMobile={() => setMobileMenuOpen(false)}
-            />
-          </aside>
+      {breadcrumbs.length > 1 && (
+        <div className="border-b border-[#E2E8F0]/80 bg-white/70">
+          <nav
+            aria-label="Breadcrumb"
+            className="mx-auto flex h-9 w-full max-w-[1440px] items-center gap-1.5 px-4 text-xs sm:px-6 lg:px-8"
+          >
+            {breadcrumbs.map((segment, index) => {
+              const isLast = index === breadcrumbs.length - 1;
+              return (
+                <span
+                  key={`${segment.label}-${index}`}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  {index > 0 && (
+                    <ChevronRight className="size-3.5 shrink-0 text-[#64748B]" />
+                  )}
+                  {segment.to && !isLast ? (
+                    <Link
+                      to={segment.to}
+                      className="truncate font-medium text-[#64748B] transition-colors hover:text-[#6D28D9]"
+                    >
+                      {segment.label}
+                    </Link>
+                  ) : (
+                    <span
+                      className={
+                        isLast
+                          ? "truncate font-semibold text-[#171717]"
+                          : "truncate font-medium text-[#64748B]"
+                      }
+                    >
+                      {segment.label}
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </nav>
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <LearnerTopBar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
-        </main>
-      </div>
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8">
+        <Outlet />
+      </main>
     </div>
   );
 }
 
-/** Dedicated HRX LMS Learner Portal shell isolated from the Super Admin control plane. */
+/** Dedicated full-width Learner Portal shell using horizontal top navigation only. */
 export function LearnerLayout() {
   return (
     <LearnerDemoProvider>
