@@ -8,7 +8,14 @@ import {
 export const COURSES_ENDPOINT = "/api/v1/courses/";
 export const COURSE_CATEGORIES_ENDPOINT = CATEGORIES_ENDPOINT;
 
-export type CourseStatus = "draft" | "published" | "archived";
+export type CourseStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "published"
+  | "rejected"
+  | "archived";
 export type CourseStatusFilter = "all" | CourseStatus;
 
 export interface CourseCategoryOption {
@@ -66,7 +73,15 @@ export interface CourseMutationPayload {
 
 function normalizeCourseStatus(raw: unknown): CourseStatus {
   const value = String(raw ?? "draft").trim().toLowerCase();
-  if (value === "published" || value === "archived" || value === "draft") {
+  if (
+    value === "published" ||
+    value === "archived" ||
+    value === "draft" ||
+    value === "submitted" ||
+    value === "under_review" ||
+    value === "approved" ||
+    value === "rejected"
+  ) {
     return value;
   }
   return "draft";

@@ -141,6 +141,14 @@ export function resolveLearnerBreadcrumbs(
 ): BreadcrumbSegment[] {
   const root: BreadcrumbSegment = { label: "HRX Learn", to: "/learn" };
 
+  if (pathname === "/learn/cart") {
+    return [root, { label: "Shopping Cart" }];
+  }
+
+  if (pathname === "/learn/teach") {
+    return [root, { label: "Teach on HRX" }];
+  }
+
   if (/^\/learn\/courses\/[^/]+\/play$/.test(pathname)) {
     return [
       root,

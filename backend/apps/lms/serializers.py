@@ -1,0 +1,236 @@
+"""Serializers for Instructor courses, curriculum, assessments, assignments, and reviews."""
+
+from rest_framework import serializers
+
+from .models import (
+    Course,
+    CourseAnnouncement,
+    CourseAssessment,
+    CourseAssignment,
+    CourseEnrollment,
+    CourseLecture,
+    CourseQuestion,
+    CourseReview,
+    CourseSection,
+)
+
+
+class CourseLectureSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourseLecture
+        fields = (
+            "id",
+            "section",
+            "title",
+            "lecture_type",
+            "video_url",
+            "duration_minutes",
+            "resource_title",
+            "resource_url",
+            "content_summary",
+            "is_free_preview",
+            "order_index",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "section", "created_at", "updated_at")
+
+
+class CourseSectionSerializer(serializers.ModelSerializer):
+    lectures = CourseLectureSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CourseSection
+        fields = (
+            "id",
+            "course",
+            "title",
+            "order_index",
+            "lectures",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "course", "lectures", "created_at", "updated_at")
+
+
+class CourseAssessmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourseAssessment
+        fields = (
+            "id",
+            "course",
+            "title",
+            "description",
+            "passing_score_pct",
+            "time_limit_minutes",
+            "questions",
+            "is_published",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "course", "created_at", "updated_at")
+
+
+class CourseAssignmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourseAssignment
+        fields = (
+            "id",
+            "course",
+            "title",
+            "description",
+            "instructions",
+            "max_marks",
+            "due_days",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "course", "created_at", "updated_at")
+
+
+class CourseEnrollmentSerializer(serializers.ModelSerializer):
+    course_title = serializers.CharField(source="course.title", read_only=True)
+
+    class Meta:
+        model = CourseEnrollment
+        fields = (
+            "id",
+            "course",
+            "course_title",
+            "learner_name",
+            "learner_email",
+            "progress_pct",
+            "amount_paid",
+            "status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class CourseReviewSerializer(serializers.ModelSerializer):
+    course_title = serializers.CharField(source="course.title", read_only=True)
+
+    class Meta:
+        model = CourseReview
+        fields = (
+            "id",
+            "course",
+            "course_title",
+            "reviewer_name",
+            "rating",
+            "comment",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class CourseQuestionSerializer(serializers.ModelSerializer):
+    course_title = serializers.CharField(source="course.title", read_only=True)
+
+    class Meta:
+        model = CourseQuestion
+        fields = (
+            "id",
+            "course",
+            "course_title",
+            "student_name",
+            "student_email",
+            "question_text",
+            "instructor_reply",
+            "replied_at",
+            "status",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class CourseAnnouncementSerializer(serializers.ModelSerializer):
+    course_title = serializers.CharField(source="course.title", read_only=True)
+
+    class Meta:
+        model = CourseAnnouncement
+        fields = (
+            "id",
+            "course",
+            "course_title",
+            "title",
+            "body",
+            "created_at",
+        )
+        read_only_fields = ("id", "course", "course_title", "created_at")
+
+
+class CourseSerializer(serializers.ModelSerializer):
+    instructor_name = serializers.SerializerMethodField()
+    instructor_email = serializers.EmailField(source="instructor.email", read_only=True)
+    sections = CourseSectionSerializer(many=True, read_only=True)
+    assessments = CourseAssessmentSerializer(many=True, read_only=True)
+    assignments = CourseAssignmentSerializer(many=True, read_only=True)
+    enrollments_count = serializers.SerializerMethodField()
+    average_rating = serializers.SerializerMethodField()
+    reviews_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Course
+        fields = (
+            "id",
+            "title",
+            "subtitle",
+            "description",
+            "domain",
+            "category",
+            "level",
+            "thumbnail_url",
+            "price",
+            "currency",
+            "duration_label",
+            "learning_outcomes",
+            "status",
+            "review_notes",
+            "submitted_at",
+            "reviewed_at",
+            "published_at",
+            "instructor_name",
+            "instructor_email",
+            "sections",
+            "assessments",
+            "assignments",
+            "enrollments_count",
+            "average_rating",
+            "reviews_count",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "review_notes",
+            "submitted_at",
+            "reviewed_at",
+            "published_at",
+            "instructor_name",
+            "instructor_email",
+            "sections",
+            "assessments",
+            "assignments",
+            "enrollments_count",
+            "average_rating",
+            "reviews_count",
+            "created_at",
+            "updated_at",
+        )
+
+    def get_instructor_name(self, obj: Course) -> str:
+        return obj.instructor.full_name or obj.instructor.email
+
+    def get_enrollments_count(self, obj: Course) -> int:
+        return obj.enrollments.exclude(status=CourseEnrollment.Status.CANCELLED).count()
+
+    def get_reviews_count(self, obj: Course) -> int:
+        return obj.reviews.count()
+
+    def get_average_rating(self, obj: Course) -> float | None:
+        ratings = list(obj.reviews.values_list("rating", flat=True))
+        if not ratings:
+            return None
+        return round(sum(ratings) / len(ratings), 2)

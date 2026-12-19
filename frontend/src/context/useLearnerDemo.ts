@@ -21,6 +21,7 @@ export interface LearnerDemoKpis {
 export interface LearnerDemoContextValue {
   enrollments: LearnerDemoEnrollment[];
   wishlistIds: string[];
+  cartIds: string[];
   assessments: LearnerDemoAssessment[];
   certificates: LearnerDemoCertificate[];
   purchases: LearnerDemoPurchase[];
@@ -31,6 +32,9 @@ export interface LearnerDemoContextValue {
   enrollCourse: (courseId: string) => void;
   toggleWishlist: (courseId: string) => void;
   removeFromWishlist: (courseId: string) => void;
+  addToCart: (courseId: string) => { added: boolean; reason?: string };
+  removeFromCart: (courseId: string) => void;
+  clearCart: () => void;
   toggleModuleComplete: (courseId: string, moduleId: string) => void;
   submitAssessmentAttempt: (
     assessmentId: string,

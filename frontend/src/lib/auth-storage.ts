@@ -2,7 +2,7 @@ const ACCESS_TOKEN_KEY = "lms_super_admin_access_token";
 const REFRESH_TOKEN_KEY = "lms_super_admin_refresh_token";
 const PORTAL_ROLE_KEY = "lms_portal_role";
 
-export type PortalRole = "super_admin" | "learner";
+export type PortalRole = "super_admin" | "learner" | "instructor";
 
 export interface AuthTokens {
   access: string;
@@ -20,7 +20,11 @@ export function getRefreshToken(): string | null {
 
 export function getPortalRole(): PortalRole | null {
   const value = window.sessionStorage.getItem(PORTAL_ROLE_KEY);
-  return value === "super_admin" || value === "learner" ? value : null;
+  return value === "super_admin" ||
+    value === "learner" ||
+    value === "instructor"
+    ? value
+    : null;
 }
 
 export function setPortalRole(role: PortalRole): void {

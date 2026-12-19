@@ -22,7 +22,7 @@ function renderApp(initialPath: string, asLearner = false) {
   );
 }
 
-describe("HRX LMS Udemy-Style Domain-Based Category Navigation", () => {
+describe("HRX LMS Domain-Based Category Navigation", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     window.sessionStorage.clear();

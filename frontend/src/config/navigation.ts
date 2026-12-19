@@ -8,6 +8,7 @@ import {
   Database,
   FileCheck2,
   FolderTree,
+  GraduationCap,
   History,
   Layers,
   LayoutDashboard,
@@ -124,6 +125,14 @@ export const ADMIN_MORE_NAV_ITEMS: readonly NavItem[] = [
     path: "/question-banks",
     icon: Database,
     description: "Reusable assessment question libraries by course.",
+  },
+  {
+    id: "instructors",
+    label: "Instructor Management",
+    path: "/instructors",
+    icon: GraduationCap,
+    description:
+      "Review instructor onboarding applications, account status, and submitted courses.",
   },
   {
     id: "audit-logs",

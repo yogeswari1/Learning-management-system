@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Heart, Search, X } from "lucide-react";
+import { Heart, Search, ShoppingCart, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { CourseCard } from "@/components/shared/CourseCard";
@@ -84,8 +84,14 @@ function LearnerExploreCoursesInner({
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const { enrollments, wishlistIds, enrollCourse, toggleWishlist } =
-    useLearnerDemo();
+  const {
+    enrollments,
+    wishlistIds,
+    cartIds,
+    enrollCourse,
+    addToCart,
+    toggleWishlist,
+  } = useLearnerDemo();
 
   const { courses: demoStoreCourses, categories: demoStoreCategories } =
     useDemoPlatformStore();
@@ -346,14 +352,39 @@ function LearnerExploreCoursesInner({
                   Open Course Player
                 </Link>
               ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => enrollCourse(selectedCourse.id)}
-                >
-                  Enroll Now (Demo)
-                </Button>
+                <>
+                  {cartIds.includes(selectedCourse.id) ? (
+                    <Link
+                      to="/learn/cart"
+                      className={cn(
+                        buttonVariants({ variant: "default", size: "sm" }),
+                        "w-full"
+                      )}
+                    >
+                      <ShoppingCart className="size-4" />
+                      <span>Go to Cart</span>
+                    </Link>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => addToCart(selectedCourse.id)}
+                    >
+                      <ShoppingCart className="size-4" />
+                      <span>Add to Cart</span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => enrollCourse(selectedCourse.id)}
+                  >
+                    Enroll Now (Demo)
+                  </Button>
+                </>
               )}
               <Link
                 to={`/learn/courses/${encodeURIComponent(selectedCourse.id)}`}
@@ -455,7 +486,7 @@ function LearnerExploreCoursesInner({
         </div>
       )}
 
-      {/* Compact Udemy-Style Category Pills + Filter Bar */}
+      {/* Compact Category Pills + Filter Bar */}
       <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4">
         <div
           role="group"
@@ -579,6 +610,8 @@ function LearnerExploreCoursesInner({
                     to={`/learn/courses/${encodeURIComponent(course.id)}`}
                     isEnrolled={isEnrolled}
                     isWishlisted={wishlistIds.includes(course.id)}
+                    isInCart={cartIds.includes(course.id)}
+                    onAddToCart={addToCart}
                     onToggleWishlist={toggleWishlist}
                   />
                 );
@@ -603,6 +636,8 @@ function LearnerExploreCoursesInner({
                     to={`/learn/courses/${encodeURIComponent(course.id)}`}
                     isEnrolled={isEnrolled}
                     isWishlisted={wishlistIds.includes(course.id)}
+                    isInCart={cartIds.includes(course.id)}
+                    onAddToCart={addToCart}
                     onToggleWishlist={toggleWishlist}
                   />
                 );
@@ -623,6 +658,8 @@ function LearnerExploreCoursesInner({
                   course={course}
                   to={`/learn/courses/${encodeURIComponent(course.id)}`}
                   isWishlisted={wishlistIds.includes(course.id)}
+                  isInCart={cartIds.includes(course.id)}
+                  onAddToCart={addToCart}
                   onToggleWishlist={toggleWishlist}
                 />
               ))}
@@ -659,6 +696,8 @@ function LearnerExploreCoursesInner({
                 }
                 isEnrolled={isEnrolled}
                 isWishlisted={isSaved}
+                isInCart={cartIds.includes(course.id)}
+                onAddToCart={addToCart}
                 onToggleWishlist={toggleWishlist}
                 ctaLabel={isEnrolled ? "Open Course" : "Enroll Now"}
                 onPrimaryAction={

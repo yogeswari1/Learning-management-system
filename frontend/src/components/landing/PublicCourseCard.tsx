@@ -1,8 +1,10 @@
 import { memo } from "react";
 import {
   ArrowRight,
+  Check,
   Clock,
   Flame,
+  ShoppingCart,
   Sparkles,
   Star,
   Trophy,
@@ -35,6 +37,8 @@ interface PublicCourseCardProps {
   showTrendingBadge?: boolean;
   showNewBadge?: boolean;
   showDemoEngagement?: boolean;
+  isInCart?: boolean;
+  onAddToCart?: (course: PublicCourseCardCourse) => void;
   onSelectCourse?: (course: PublicCourseCardCourse) => void;
 }
 
@@ -52,6 +56,8 @@ export const PublicCourseCard = memo(function PublicCourseCard({
   showTrendingBadge = false,
   showNewBadge = false,
   showDemoEngagement = false,
+  isInCart = false,
+  onAddToCart,
   onSelectCourse,
 }: PublicCourseCardProps) {
   const isDemoCourse = Boolean(course.is_demo);
@@ -199,29 +205,57 @@ export const PublicCourseCard = memo(function PublicCourseCard({
               </span>
             )}
           </div>
-          {onSelectCourse ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => onSelectCourse(course)}
-              className="hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
-            >
-              <span>Explore Course</span>
-              <ArrowRight className="size-3.5" />
-            </Button>
-          ) : (
-            <Link
-              to={`/explore?course=${encodeURIComponent(course.id)}`}
-              className={cn(
-                buttonVariants({ variant: "outline", size: "xs" }),
-                "hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
-              )}
-            >
-              <span>Explore Course</span>
-              <ArrowRight className="size-3.5" />
-            </Link>
-          )}
+          <div className="flex items-center gap-1.5">
+            {onAddToCart && (
+              <Button
+                type="button"
+                variant={isInCart ? "secondary" : "default"}
+                size="xs"
+                disabled={isInCart}
+                onClick={() => onAddToCart(course)}
+                aria-label={
+                  isInCart
+                    ? `${course.title} is in cart`
+                    : `Add ${course.title} to cart`
+                }
+              >
+                {isInCart ? (
+                  <>
+                    <Check className="size-3.5 text-[#6D28D9]" />
+                    <span>In Cart</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="size-3.5" />
+                    <span>Add to Cart</span>
+                  </>
+                )}
+              </Button>
+            )}
+            {onSelectCourse ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => onSelectCourse(course)}
+                className="hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+              >
+                <span>Explore Course</span>
+                <ArrowRight className="size-3.5" />
+              </Button>
+            ) : (
+              <Link
+                to={`/explore?course=${encodeURIComponent(course.id)}`}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "xs" }),
+                  "hover:border-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
+                )}
+              >
+                <span>Explore Course</span>
+                <ArrowRight className="size-3.5" />
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </article>

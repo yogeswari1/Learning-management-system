@@ -24,7 +24,7 @@ export function ProtectedRoute({
 }: {
   allowedRole?: PortalRole;
 }) {
-  const { isAuthenticated, isInitializing, portalRole } = useAuth();
+  const { isAuthenticated, isInitializing, portalRole, user } = useAuth();
   const location = useLocation();
 
   if (isInitializing) {
@@ -33,7 +33,9 @@ export function ProtectedRoute({
         label={
           allowedRole === "learner"
             ? "Verifying Learner session..."
-            : "Verifying Super Admin session..."
+            : allowedRole === "instructor"
+              ? "Verifying Instructor session..."
+              : "Verifying Super Admin session..."
         }
       />
     );
@@ -43,10 +45,25 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
+  if (allowedRole === "instructor" && !user?.is_instructor) {
+    return (
+      <Navigate
+        to={portalRole === "super_admin" ? "/" : "/learn/teach"}
+        replace
+      />
+    );
+  }
+
   if (portalRole !== allowedRole) {
     return (
       <Navigate
-        to={portalRole === "learner" ? "/learn" : "/"}
+        to={
+          portalRole === "learner"
+            ? "/learn"
+            : portalRole === "instructor"
+              ? "/instructor"
+              : "/"
+        }
         replace
       />
     );

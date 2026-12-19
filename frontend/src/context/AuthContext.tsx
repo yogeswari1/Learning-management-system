@@ -14,6 +14,7 @@ import {
   logoutSuperAdmin,
   resolvePortalRole,
   setSessionExpiredHandler,
+  switchPortalSession,
   type SuperAdminUser,
 } from "@/lib/api";
 import {
@@ -93,6 +94,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionNotice(null);
   }, []);
 
+  const switchPortal = useCallback(
+    async (targetPortal: "learner" | "instructor"): Promise<SuperAdminUser> => {
+      const result = await switchPortalSession(targetPortal);
+      setPortalRole(targetPortal);
+      setUser(result.user);
+      setSessionNotice(null);
+      return result.user;
+    },
+    []
+  );
+
+  const refreshUserProfile = useCallback(async (): Promise<SuperAdminUser | null> => {
+    const role = getPortalRole();
+    if (!role) return null;
+    const profile = await fetchCurrentPortalUser(role);
+    setPortalRole(resolvePortalRole(profile));
+    setUser(profile);
+    return profile;
+  }, []);
+
   const logout = useCallback(async () => {
     await logoutSuperAdmin();
     setUser(null);
@@ -114,6 +135,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionNotice,
       login,
       loginLearner,
+      switchPortal,
+      refreshUserProfile,
       logout,
       clearSessionNotice,
     }),
@@ -124,6 +147,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionNotice,
       login,
       loginLearner,
+      switchPortal,
+      refreshUserProfile,
       logout,
       clearSessionNotice,
     ]

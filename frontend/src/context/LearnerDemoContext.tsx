@@ -8,9 +8,12 @@ import {
 import {
   DEMO_LEARNER_EMAIL,
   DEMO_LEARNER_ID,
+  addDemoCartCourse,
+  clearDemoCart,
   createDemoEnrollment,
   markAllDemoNotificationsRead,
   markDemoNotificationRead,
+  removeDemoCartCourse,
   removeDemoWishlist,
   resetDemoPlatformStore,
   submitDemoLearnerAssessmentAttempt,
@@ -139,6 +142,16 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
     return store.learnerWishlistIds.filter((id) => publishedIds.has(id));
   }, [store.courses, store.learnerWishlistIds]);
 
+  const cartIds = useMemo(() => {
+    const publishedIds = new Set(
+      store.courses.filter((c) => c.status === "published").map((c) => c.id)
+    );
+    const activeEnrolledIds = new Set(enrollments.map((e) => e.courseId));
+    return (store.learnerCartIds ?? []).filter(
+      (id) => publishedIds.has(id) && !activeEnrolledIds.has(id)
+    );
+  }, [enrollments, store.courses, store.learnerCartIds]);
+
   const assessments = store.learnerAssessments;
   const notifications = store.learnerNotifications;
   const preferences: LearnerProfilePreferences = store.learnerPreferences;
@@ -162,6 +175,18 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
 
   const removeFromWishlist = useCallback((courseId: string) => {
     removeDemoWishlist(courseId);
+  }, []);
+
+  const addToCart = useCallback((courseId: string) => {
+    return addDemoCartCourse(courseId);
+  }, []);
+
+  const removeFromCart = useCallback((courseId: string) => {
+    removeDemoCartCourse(courseId);
+  }, []);
+
+  const clearCart = useCallback(() => {
+    clearDemoCart();
   }, []);
 
   const toggleModuleComplete = useCallback(
@@ -245,6 +270,7 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
     () => ({
       enrollments,
       wishlistIds,
+      cartIds,
       assessments,
       certificates,
       purchases,
@@ -255,6 +281,9 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
       enrollCourse,
       toggleWishlist,
       removeFromWishlist,
+      addToCart,
+      removeFromCart,
+      clearCart,
       toggleModuleComplete,
       submitAssessmentAttempt,
       markNotificationRead,
@@ -265,6 +294,7 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
     [
       enrollments,
       wishlistIds,
+      cartIds,
       assessments,
       certificates,
       purchases,
@@ -275,6 +305,9 @@ export function LearnerDemoProvider({ children }: { children: ReactNode }) {
       enrollCourse,
       toggleWishlist,
       removeFromWishlist,
+      addToCart,
+      removeFromCart,
+      clearCart,
       toggleModuleComplete,
       submitAssessmentAttempt,
       markNotificationRead,

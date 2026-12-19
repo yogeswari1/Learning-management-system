@@ -29,7 +29,7 @@ import {
 import { computeEnrollmentStats } from "@/data/learnerDemoData";
 import { cn } from "@/lib/utils";
 
-/** Udemy-style focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
+/** Focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
 export function LearnerCoursePlayerPage() {
   const { courseId = "" } = useParams();
   const { enrollments, toggleModuleComplete, enrollCourse } = useLearnerDemo();

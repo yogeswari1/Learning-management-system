@@ -8,6 +8,12 @@ urlpatterns = [
     path("api/v1/", include("apps.core.urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/learner/auth/", include("apps.accounts.learner_urls")),
+    path("api/v1/learner/instructor-onboarding/", include("apps.instructors.learner_urls")),
+    path("api/v1/instructor/auth/", include("apps.accounts.instructor_urls")),
+    path("api/v1/instructor/", include("apps.lms.instructor_urls")),
+    path("api/v1/admin/instructors/", include("apps.instructors.admin_urls")),
+    path("api/v1/admin/course-reviews/", include("apps.lms.admin_urls")),
+    path("api/v1/public/lms/", include("apps.lms.public_urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),
 ]

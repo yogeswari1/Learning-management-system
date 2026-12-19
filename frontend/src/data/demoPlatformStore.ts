@@ -32,6 +32,11 @@ import {
 } from "@/data/sampleData/operations";
 import { COURSE_SAMPLE_THUMBNAILS } from "@/data/sampleData/thumbnails";
 import {
+  cloneDemoInstructorData,
+  createInitialDemoInstructorData,
+  type DemoInstructorPortalData,
+} from "@/data/demoInstructorData";
+import {
   slugifyCategoryName,
   type CategoryMutationPayload,
   type CategoryRecord,
@@ -160,6 +165,7 @@ export interface DemoPlatformSnapshot {
   learnerEnrollmentAccessed: Record<string, string>;
   certificates: DemoUnifiedCertificate[];
   learnerWishlistIds: string[];
+  learnerCartIds: string[];
   learnerAssessments: LearnerDemoAssessment[];
   learnerNotifications: LearnerDemoNotification[];
   learnerPreferences: LearnerProfilePreferences & { fullName?: string };
@@ -168,6 +174,7 @@ export interface DemoPlatformSnapshot {
   questionBanks: DemoQuestionBank[];
   auditLogs: DemoAuditLogEntry[];
   attendanceLogs: DemoAttendanceEntry[];
+  instructorDemo: DemoInstructorPortalData;
 }
 
 function nowStamp(): string {
@@ -460,6 +467,7 @@ function createInitialSnapshot(): DemoPlatformSnapshot {
     learnerEnrollmentAccessed,
     certificates,
     learnerWishlistIds: [...INITIAL_WISHLIST_IDS],
+    learnerCartIds: [],
     learnerAssessments: INITIAL_LEARNER_ASSESSMENTS.map((a) => ({
       ...a,
       questions: [...a.questions],
@@ -731,6 +739,7 @@ function createInitialSnapshot(): DemoPlatformSnapshot {
         status: "Present",
       },
     ],
+    instructorDemo: createInitialDemoInstructorData(),
   };
 }
 
@@ -755,7 +764,15 @@ function loadPersistedSnapshot(): DemoPlatformSnapshot {
       Array.isArray(parsed.snapshot.enrollments) &&
       Array.isArray(parsed.snapshot.certificates)
     ) {
-      return parsed.snapshot;
+      return {
+        ...parsed.snapshot,
+        instructorDemo: parsed.snapshot.instructorDemo
+          ? cloneDemoInstructorData(parsed.snapshot.instructorDemo)
+          : createInitialDemoInstructorData(),
+        learnerCartIds: Array.isArray(parsed.snapshot.learnerCartIds)
+          ? parsed.snapshot.learnerCartIds
+          : [],
+      };
     }
   } catch {
     // Fallback cleanly to initial snapshot
@@ -799,6 +816,18 @@ export function useDemoPlatformStore(): DemoPlatformSnapshot {
     getDemoPlatformSnapshot,
     getDemoPlatformSnapshot
   );
+}
+
+export function getDemoInstructorData(): DemoInstructorPortalData {
+  return snapshot.instructorDemo;
+}
+
+export function updateDemoInstructorData(
+  updater: (current: DemoInstructorPortalData) => DemoInstructorPortalData
+): DemoInstructorPortalData {
+  const updated = updater(snapshot.instructorDemo);
+  commitSnapshot({ ...snapshot, instructorDemo: updated });
+  return updated;
 }
 
 export type DemoResourceKey =
@@ -1558,6 +1587,7 @@ export function createDemoEnrollment(
   const nextModulesMap = { ...snapshot.learnerEnrollmentModules };
   const nextAccessedMap = { ...snapshot.learnerEnrollmentAccessed };
   let nextWishlist = snapshot.learnerWishlistIds;
+  let nextCart = snapshot.learnerCartIds ?? [];
   let nextNotifications = snapshot.learnerNotifications;
 
   if (learner.email.toLowerCase() === DEMO_LEARNER_EMAIL) {
@@ -1569,6 +1599,7 @@ export function createDemoEnrollment(
     nextAccessedMap[course.id] =
       portal === "Learner" ? "Enrolled just now" : "Assigned by Super Admin";
     nextWishlist = snapshot.learnerWishlistIds.filter((id) => id !== course.id);
+    nextCart = nextCart.filter((id) => id !== course.id);
     nextNotifications = [
       {
         id: `notif-enroll-${course.id}-${Date.now()}`,
@@ -1593,6 +1624,7 @@ export function createDemoEnrollment(
     learnerEnrollmentModules: nextModulesMap,
     learnerEnrollmentAccessed: nextAccessedMap,
     learnerWishlistIds: nextWishlist,
+    learnerCartIds: nextCart,
     learnerNotifications: nextNotifications,
     auditLogs: [
       {
@@ -1888,6 +1920,56 @@ export function removeDemoWishlist(courseId: string): void {
   commitSnapshot({
     ...snapshot,
     learnerWishlistIds: snapshot.learnerWishlistIds.filter((id) => id !== courseId),
+  });
+}
+
+export function addDemoCartCourse(courseId: string): {
+  added: boolean;
+  reason?: string;
+} {
+  const course = snapshot.courses.find(
+    (c) => c.id === courseId && c.status === "published"
+  );
+  if (!course) {
+    return { added: false, reason: "Only published courses can be added to cart." };
+  }
+  const alreadyEnrolled = snapshot.enrollments.some(
+    (e) =>
+      e.course_id === courseId &&
+      e.status !== "cancelled" &&
+      (e.learner_id === DEMO_LEARNER_ID ||
+        e.learner_email.toLowerCase() === DEMO_LEARNER_EMAIL)
+  );
+  if (alreadyEnrolled) {
+    return {
+      added: false,
+      reason: "You are already enrolled in this course.",
+    };
+  }
+  const currentCart = snapshot.learnerCartIds ?? [];
+  if (currentCart.includes(courseId)) {
+    return { added: false, reason: "Course is already in your cart." };
+  }
+  commitSnapshot({
+    ...snapshot,
+    learnerCartIds: [courseId, ...currentCart],
+  });
+  return { added: true };
+}
+
+export function removeDemoCartCourse(courseId: string): void {
+  commitSnapshot({
+    ...snapshot,
+    learnerCartIds: (snapshot.learnerCartIds ?? []).filter(
+      (id) => id !== courseId
+    ),
+  });
+}
+
+export function clearDemoCart(): void {
+  commitSnapshot({
+    ...snapshot,
+    learnerCartIds: [],
   });
 }
 

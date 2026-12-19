@@ -2,7 +2,13 @@
 
 from django.urls import path
 
-from .views import CurrentSuperAdminView, LoginView, LogoutView, RefreshTokenView
+from .views import (
+    CurrentSuperAdminView,
+    LoginView,
+    LogoutView,
+    PortalSwitchView,
+    RefreshTokenView,
+)
 
 app_name = "accounts"
 
@@ -11,4 +17,5 @@ urlpatterns = [
     path("refresh/", RefreshTokenView.as_view(), name="token-refresh"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentSuperAdminView.as_view(), name="me"),
+    path("switch-portal/", PortalSwitchView.as_view(), name="switch-portal"),
 ]

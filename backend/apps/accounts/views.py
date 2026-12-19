@@ -1,21 +1,24 @@
 """Authentication API views for HRX LMS Super Admin and Learner Portals."""
 
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.permissions import IsLearner, IsSuperAdmin
+from apps.accounts.permissions import IsApprovedInstructor, IsLearner, IsSuperAdmin
 
 from .serializers import (
+    InstructorTokenRefreshSerializer,
     LearnerLoginSerializer,
     LearnerRegisterSerializer,
     LearnerTokenRefreshSerializer,
     LearnerUserSerializer,
     LoginSerializer,
     LogoutSerializer,
+    PortalSwitchSerializer,
+    PortalUserSerializer,
     SuperAdminTokenRefreshSerializer,
     SuperAdminUserSerializer,
 )
@@ -123,3 +126,48 @@ class LearnerRegisterView(APIView):
             LearnerUserSerializer(user).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class PortalSwitchView(APIView):
+    """Seamlessly exchange tokens between Learner and approved Instructor contexts."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = PortalSwitchSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.validated_data, status=status.HTTP_200_OK)
+
+
+class InstructorRefreshTokenView(TokenRefreshView):
+    """Refresh JWT tokens while enforcing active Instructor eligibility."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = InstructorTokenRefreshSerializer
+
+
+class InstructorLogoutView(APIView):
+    """Blacklist Instructor refresh token on logout."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def post(self, request: Request) -> Response:
+        serializer = LogoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
+
+
+class CurrentInstructorView(APIView):
+    """Return profile of the currently authenticated approved Instructor."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request: Request) -> Response:
+        serializer = PortalUserSerializer(
+            request.user, context={"portal_role": "instructor"}
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)

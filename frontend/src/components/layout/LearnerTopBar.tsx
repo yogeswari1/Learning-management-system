@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  ArrowRightLeft,
   Bell,
   CalendarCheck2,
   ChevronDown,
   CreditCard,
+  GraduationCap,
+  Heart,
   LogOut,
   Menu,
   Search,
   Settings,
+  ShoppingCart,
   TrendingUp,
   User,
   X,
@@ -50,14 +54,15 @@ function getInitials(
 }
 
 /**
- * Udemy-inspired two-level sticky horizontal navigation for the HRX LMS Learner Portal:
+ * Two-level sticky horizontal navigation for the HRX LMS Learner Portal:
  * Row 1: Logo | Explore Mega Menu | Prominent Search Bar | My Learning | Wishlist | More | Notifications | Profile
  * Row 2: Horizontal Category Navigation strip built from actual available course categories.
  */
 export function LearnerTopBar() {
-  const { user, logout } = useAuth();
+  const { user, logout, switchPortal } = useAuth();
   const {
     wishlistIds,
+    cartIds,
     notifications,
     unreadNotificationsCount,
     markNotificationRead,
@@ -68,6 +73,7 @@ export function LearnerTopBar() {
   const navigate = useNavigate();
 
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isSwitchingPortal, setIsSwitchingPortal] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -146,6 +152,25 @@ export function LearnerTopBar() {
     }
   };
 
+  const handleTeachNavigation = async () => {
+    setMoreOpen(false);
+    setProfileOpen(false);
+    setMobileMenuOpen(false);
+    if (!user?.is_instructor) {
+      navigate("/learn/teach");
+      return;
+    }
+    setIsSwitchingPortal(true);
+    try {
+      await switchPortal("instructor");
+      navigate("/instructor");
+    } catch {
+      navigate("/learn/teach");
+    } finally {
+      setIsSwitchingPortal(false);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white">
       {/* Primary Horizontal Navigation Row */}
@@ -168,7 +193,7 @@ export function LearnerTopBar() {
           </div>
         </div>
 
-        {/* Prominent Centered Udemy-style Search Bar */}
+        {/* Prominent Centered Learner Search Bar */}
         <form
           onSubmit={handleGlobalSearch}
           className="relative hidden max-w-xl flex-1 md:block"
@@ -184,13 +209,15 @@ export function LearnerTopBar() {
           />
         </form>
 
-        {/* Right: Primary Links + More + Notifications + Profile */}
-        <div className="flex shrink-0 items-center gap-2 lg:gap-3">
+        {/* Right: Primary Links + Teach on HRX + More + Wishlist & Cart + Notifications + Profile */}
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
           <nav
             aria-label="Learner Navigation"
             className="hidden items-center gap-1 lg:flex"
           >
-            {LEARNER_PRIMARY_NAV_ITEMS.map((item) => (
+            {LEARNER_PRIMARY_NAV_ITEMS.filter(
+              (item) => item.id !== "learner-wishlist"
+            ).map((item) => (
               <NavLink
                 key={item.id}
                 to={item.path}
@@ -204,13 +231,24 @@ export function LearnerTopBar() {
                 }
               >
                 <span>{item.label}</span>
-                {item.id === "learner-wishlist" && wishlistIds.length > 0 && (
-                  <span className="rounded-full bg-[#F5F3FF] px-1.5 py-0.5 text-[10px] font-bold text-[#6D28D9]">
-                    {wishlistIds.length}
-                  </span>
-                )}
               </NavLink>
             ))}
+
+            <button
+              type="button"
+              onClick={() => void handleTeachNavigation()}
+              disabled={isSwitchingPortal}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                location.pathname.startsWith("/learn/teach")
+                  ? "bg-[#F5F3FF] font-semibold text-[#6D28D9]"
+                  : "text-[#171717] hover:bg-[#F5F3FF]/70 hover:text-[#6D28D9]"
+              )}
+            >
+              <span>
+                {isSwitchingPortal ? "Switching..." : "Teach on HRX"}
+              </span>
+            </button>
 
             <div className="relative" ref={moreRef}>
               <button
@@ -265,7 +303,93 @@ export function LearnerTopBar() {
                 </div>
               )}
             </div>
+
+            {/* Icon-Only Wishlist Navigation */}
+            <Link
+              to="/learn/wishlist"
+              title="Wishlist"
+              aria-label={
+                wishlistIds.length > 0
+                  ? `Wishlist (${wishlistIds.length})`
+                  : "Wishlist"
+              }
+              className={cn(
+                "relative flex size-9 items-center justify-center rounded-full transition-colors",
+                location.pathname.startsWith("/learn/wishlist")
+                  ? "bg-[#F5F3FF] text-[#6D28D9]"
+                  : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
+              )}
+            >
+              <Heart className="size-4" aria-hidden="true" />
+              {wishlistIds.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
+                  {wishlistIds.length}
+                </span>
+              )}
+            </Link>
+
+            {/* Icon-Only Shopping Cart Navigation */}
+            <Link
+              to="/learn/cart"
+              title="Shopping Cart"
+              aria-label={
+                cartIds.length > 0
+                  ? `Shopping Cart (${cartIds.length})`
+                  : "Shopping Cart"
+              }
+              className={cn(
+                "relative flex size-9 items-center justify-center rounded-full transition-colors",
+                location.pathname.startsWith("/learn/cart")
+                  ? "bg-[#F5F3FF] text-[#6D28D9]"
+                  : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
+              )}
+            >
+              <ShoppingCart className="size-4" aria-hidden="true" />
+              {cartIds.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
+                  {cartIds.length}
+                </span>
+              )}
+            </Link>
           </nav>
+
+          {/* Compact Icon-Only Wishlist & Cart for Mobile/Tablet below lg */}
+          <div className="flex items-center gap-1 lg:hidden">
+            <Link
+              to="/learn/wishlist"
+              title="Wishlist"
+              aria-label={
+                wishlistIds.length > 0
+                  ? `Wishlist (${wishlistIds.length})`
+                  : "Wishlist"
+              }
+              className="relative flex size-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
+            >
+              <Heart className="size-4" aria-hidden="true" />
+              {wishlistIds.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
+                  {wishlistIds.length}
+                </span>
+              )}
+            </Link>
+            <Link
+              to="/learn/cart"
+              title="Shopping Cart"
+              aria-label={
+                cartIds.length > 0
+                  ? `Shopping Cart (${cartIds.length})`
+                  : "Shopping Cart"
+              }
+              className="relative flex size-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
+            >
+              <ShoppingCart className="size-4" aria-hidden="true" />
+              {cartIds.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
+                  {cartIds.length}
+                </span>
+              )}
+            </Link>
+          </div>
 
           {/* Notification Bell */}
           <div className="relative" ref={notifRef}>
@@ -437,6 +561,26 @@ export function LearnerTopBar() {
                   <Settings className="size-3.5 text-[#6D28D9]" />
                   <span>Settings</span>
                 </Link>
+                <div className="my-1 border-t border-[#E2E8F0]" />
+                {user?.is_instructor ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleTeachNavigation()}
+                    className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#F5F3FF]"
+                  >
+                    <ArrowRightLeft className="size-3.5 shrink-0" />
+                    <span>Switch to Instructor</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/learn/teach"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#F5F3FF]"
+                  >
+                    <GraduationCap className="size-3.5 shrink-0" />
+                    <span>Teach on HRX</span>
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -528,6 +672,31 @@ export function LearnerTopBar() {
                 );
               }
             )}
+            <button
+              type="button"
+              onClick={() => void handleTeachNavigation()}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#F5F3FF]"
+            >
+              <GraduationCap className="size-3.5 shrink-0" />
+              <span className="truncate">
+                {user?.is_instructor ? "Switch to Instructor" : "Teach on HRX"}
+              </span>
+            </button>
+            <NavLink
+              to="/learn/cart"
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors",
+                  isActive
+                    ? "bg-[#F5F3FF] font-semibold text-[#6D28D9]"
+                    : "font-medium text-[#171717] hover:bg-[#F8FAFC]"
+                )
+              }
+            >
+              <ShoppingCart className="size-3.5 shrink-0 text-[#64748B]" />
+              <span className="truncate">Cart ({cartIds.length})</span>
+            </NavLink>
           </nav>
 
           {/* Compact Mobile Domain Pills */}

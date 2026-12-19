@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-/** Udemy-inspired two-level HRX LMS public storefront navigation bar and chrome. */
+/** Two-level HRX LMS public storefront navigation bar and chrome. */
 export function PublicLayout() {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

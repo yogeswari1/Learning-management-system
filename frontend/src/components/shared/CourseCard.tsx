@@ -1,5 +1,14 @@
 import { memo } from "react";
-import { ArrowRight, Clock, Heart, PlayCircle, Star, User } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Clock,
+  Heart,
+  PlayCircle,
+  ShoppingCart,
+  Star,
+  User,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
@@ -48,14 +57,16 @@ interface CourseCardProps {
   totalLessons?: number;
   isEnrolled?: boolean;
   isWishlisted?: boolean;
+  isInCart?: boolean;
   onToggleWishlist?: (courseId: string) => void;
+  onAddToCart?: (courseId: string) => void;
   onPrimaryAction?: () => void;
   primaryActionDisabled?: boolean;
   className?: string;
 }
 
 /**
- * Unified Udemy-inspired 16:9 course card used consistently across
+ * Unified 16:9 course card used consistently across
  * Learner Dashboard, Explore, My Learning, Wishlist, and Public Landing.
  */
 export const CourseCard = memo(function CourseCard({
@@ -72,7 +83,9 @@ export const CourseCard = memo(function CourseCard({
   totalLessons,
   isEnrolled = false,
   isWishlisted = false,
+  isInCart = false,
   onToggleWishlist,
+  onAddToCart,
   onPrimaryAction,
   primaryActionDisabled = false,
   className,
@@ -250,6 +263,7 @@ export const CourseCard = memo(function CourseCard({
                         ? `Remove ${course.title} from wishlist`
                         : `Add ${course.title} to wishlist`
                     }
+                    title={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
                     className={cn(
                       "inline-flex size-8 items-center justify-center rounded-lg border transition-colors",
                       isWishlisted
@@ -261,6 +275,34 @@ export const CourseCard = memo(function CourseCard({
                       className={cn("size-3.5", isWishlisted && "fill-current")}
                     />
                   </button>
+                )}
+
+                {onAddToCart && !isEnrolled && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={isInCart ? "secondary" : "outline"}
+                    disabled={isInCart}
+                    onClick={() => onAddToCart(course.id)}
+                    aria-label={
+                      isInCart
+                        ? `${course.title} is in cart`
+                        : `Add ${course.title} to cart`
+                    }
+                    title={isInCart ? "In Cart" : "Add to Cart"}
+                  >
+                    {isInCart ? (
+                      <>
+                        <Check className="size-3 text-[#6D28D9]" />
+                        <span>In Cart</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingCart className="size-3" />
+                        <span>Add to Cart</span>
+                      </>
+                    )}
+                  </Button>
                 )}
 
                 {onPrimaryAction && !isEnrolled ? (

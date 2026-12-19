@@ -11,6 +11,8 @@ export interface AuthContextValue {
   sessionNotice: string | null;
   login: (email: string, password: string) => Promise<void>;
   loginLearner: (email: string, password: string) => Promise<void>;
+  switchPortal: (targetPortal: "learner" | "instructor") => Promise<SuperAdminUser>;
+  refreshUserProfile: () => Promise<SuperAdminUser | null>;
   logout: () => Promise<void>;
   clearSessionNotice: () => void;
 }

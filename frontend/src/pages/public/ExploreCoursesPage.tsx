@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Search, X } from "lucide-react";
+import { BookOpen, Check, Search, ShoppingCart, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import {
@@ -18,7 +18,10 @@ import {
   findSubcategoryBySlug,
   findTopicBySlug,
 } from "@/data/domainCategories";
-import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import {
+  addDemoCartCourse,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import { PUBLIC_MARKETPLACE_CATEGORIES } from "@/data/demoPublicCourses";
 import { fetchPublicCourses, type CourseRecord } from "@/lib/courses-api";
 import { formatRevenue } from "@/lib/formatters";
@@ -117,8 +120,11 @@ export function ExploreCoursesPage() {
     return () => controller.abort();
   }, [debouncedSearch]);
 
-  const { courses: demoStoreCourses, categories: demoStoreCategories } =
-    useDemoPlatformStore();
+  const {
+    courses: demoStoreCourses,
+    categories: demoStoreCategories,
+    learnerCartIds = [],
+  } = useDemoPlatformStore();
 
   const publishedDemoCourses = useMemo(
     () => demoStoreCourses.filter((c) => c.status === "published"),
@@ -511,10 +517,32 @@ export function ExploreCoursesPage() {
               </p>
             </div>
             <div className="flex flex-col gap-2 pt-2">
+              {learnerCartIds.includes(selectedCourse.id) ? (
+                <Link
+                  to="/learn/cart"
+                  className={cn(
+                    buttonVariants({ variant: "default", size: "sm" }),
+                    "w-full"
+                  )}
+                >
+                  <Check className="size-4" />
+                  <span>In Cart — Sign In to Checkout</span>
+                </Link>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => addDemoCartCourse(selectedCourse.id)}
+                >
+                  <ShoppingCart className="size-4" />
+                  <span>Add to Cart</span>
+                </Button>
+              )}
               <Link
                 to="/learn/register"
                 className={cn(
-                  buttonVariants({ variant: "default", size: "sm" }),
+                  buttonVariants({ variant: "outline", size: "sm" }),
                   "w-full"
                 )}
               >
@@ -594,6 +622,8 @@ export function ExploreCoursesPage() {
             <PublicCourseCard
               key={course.id}
               course={course}
+              isInCart={learnerCartIds.includes(course.id)}
+              onAddToCart={(c) => addDemoCartCourse(c.id)}
               onSelectCourse={handleOpenCourse}
             />
           ))}

@@ -18,7 +18,7 @@ interface DomainCategoryBarProps {
 }
 
 /**
- * Udemy-inspired domain-based secondary category bar rendered directly beneath the locked main navbar.
+ * Domain-based secondary category bar rendered directly beneath the locked main navbar.
  * Row: 10 top-level domains on white canvas with violet active indicator.
  * Submenu: Full-width dark dropdown displaying dynamically associated subcategories and course topics.
  */

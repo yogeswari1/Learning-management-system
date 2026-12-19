@@ -37,3 +37,17 @@ class IsLearner(BasePermission):
             and user.is_authenticated
             and getattr(user, "has_learner_access", False)
         )
+
+
+class IsApprovedInstructor(BasePermission):
+    """Allow access exclusively to active, approved Instructor accounts."""
+
+    message = "Approved instructor privileges are required to access this resource."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and getattr(user, "has_instructor_access", False)
+        )

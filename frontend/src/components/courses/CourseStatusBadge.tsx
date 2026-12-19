@@ -7,9 +7,13 @@ interface CourseStatusBadgeProps {
 
 const STATUS_CONFIG: Record<
   CourseStatus,
-  { label: string; variant: "success" | "warning" | "secondary" }
+  { label: string; variant: "success" | "warning" | "secondary" | "brand" | "destructive" }
 > = {
   published: { label: "Published", variant: "success" },
+  approved: { label: "Approved", variant: "brand" },
+  submitted: { label: "Submitted", variant: "warning" },
+  under_review: { label: "Under Review", variant: "brand" },
+  rejected: { label: "Rejected", variant: "destructive" },
   draft: { label: "Draft", variant: "warning" },
   archived: { label: "Archived", variant: "secondary" },
 };

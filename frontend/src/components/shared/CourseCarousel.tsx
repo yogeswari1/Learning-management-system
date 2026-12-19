@@ -15,7 +15,7 @@ interface CourseCarouselProps {
 }
 
 /**
- * Horizontal Udemy-style course carousel with smooth scroll controls and equal-height row framing.
+ * Horizontal course carousel with smooth scroll controls and equal-height row framing.
  */
 export function CourseCarousel({
   title,

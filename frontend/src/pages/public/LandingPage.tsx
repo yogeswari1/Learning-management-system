@@ -625,114 +625,59 @@ export function LandingPage() {
         )}
       </SlideOverDrawer>
 
-      {/* Section 1: Editorial Hero Section matching uploaded reference composition */}
+      {/* Section 1: Editorial Hero Section */}
       <section
         id="hero"
         className="relative overflow-hidden bg-[#F8FAFC] pt-10 pb-14 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-20"
       >
-        {/* Subtle architectural soft-violet corner shape on top right */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 right-0 hidden h-[86%] w-[36%] rounded-bl-[4rem] bg-[#EDE9FE]/70 lg:block"
-        />
-
         <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Hero Left Column */}
-            <div className="space-y-6 lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-1.5 text-xs font-medium text-[#6D28D9]">
-                <Sparkles className="size-3.5" />
-                <span>Enterprise Learning Platform</span>
-              </div>
-
-              <h1 className="font-editorial text-4xl leading-[1.1] font-bold tracking-[-0.03em] text-[#171717] sm:text-[2.95rem] lg:text-[3.4rem]">
-                Find suitable courses from the{" "}
-                <span className="inline-flex items-center align-middle">
-                  <span className="inline-flex -space-x-1.5 rounded-full border border-[#171717] bg-[#F5F3FF] px-1.5 py-0.5 shadow-[0_2px_0_#171717]">
-                    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#6D28D9] text-white">
-                      <Code2 className="size-3.5" />
-                    </span>
-                    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#171717] text-white">
-                      <Award className="size-3.5" />
-                    </span>
-                  </span>
-                </span>{" "}
-                best mentors
-              </h1>
-
-              <p className="max-w-lg text-base leading-relaxed text-[#64748B]">
-                Build durable engineering and business capabilities with
-                structured modules, interactive assessments, practical
-                assignments, and verifiable completion certificates.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("explore-all")}
-                  className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-[#6D28D9] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#5B21B6]"
-                >
-                  <span>Start learning</span>
-                  <ArrowRight className="size-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("platform-spotlight")}
-                  className="group inline-flex items-center gap-2.5 text-sm font-semibold text-[#171717] transition-colors hover:text-[#6D28D9]"
-                >
-                  <span>Explore overview</span>
-                  <span className="inline-flex size-8 items-center justify-center rounded-full border border-[#171717]/25 bg-white text-[#171717] transition-all group-hover:border-[#171717] group-hover:bg-[#F5F3FF] group-hover:text-[#6D28D9]">
-                    <PlayCircle className="size-4" />
-                  </span>
-                </button>
-              </div>
+          <div className="max-w-4xl space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-1.5 text-xs font-medium text-[#6D28D9]">
+              <Sparkles className="size-3.5" />
+              <span>Enterprise Learning Platform</span>
             </div>
 
-            {/* Hero Right Column — Crisp Layered Portrait Frame */}
-            <div className="relative lg:col-span-6">
-              <div className="relative mx-auto max-w-[460px]">
-                {/* Floating top-left portal indicator badge */}
-                <div className="absolute -top-4 -left-4 z-10 hidden items-center gap-2.5 rounded-xl border-[1.5px] border-[#171717] bg-white px-3.5 py-2 shadow-[0_3px_0_#171717] sm:flex">
-                  <div className="flex size-8 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#6D28D9]">
-                    <GraduationCap className="size-4" />
-                  </div>
-                  <div className="leading-tight">
-                    <p className="font-editorial text-xs font-bold text-[#171717]">
-                      Dual-Portal LMS
-                    </p>
-                    <p className="text-[11px] text-[#64748B]">
-                      Super Admin &amp; Learner
-                    </p>
-                  </div>
-                </div>
+            <h1 className="font-editorial text-4xl leading-[1.1] font-bold tracking-[-0.03em] text-[#171717] sm:text-[2.95rem] lg:text-[3.4rem]">
+              Find suitable courses from the{" "}
+              <span className="inline-flex items-center align-middle">
+                <span className="inline-flex -space-x-1.5 rounded-full border border-[#171717] bg-[#F5F3FF] px-1.5 py-0.5 shadow-[0_2px_0_#171717]">
+                  <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#6D28D9] text-white">
+                    <Code2 className="size-3.5" />
+                  </span>
+                  <span className="inline-flex size-6 items-center justify-center rounded-full border border-white bg-[#171717] text-white">
+                    <Award className="size-3.5" />
+                  </span>
+                </span>
+              </span>{" "}
+              best mentors
+            </h1>
 
-                {/* Main Mentor Studio Visual */}
-                <div className="overflow-hidden rounded-2xl border-[1.5px] border-[#171717] bg-white p-2 shadow-[0_6px_0_#171717]">
-                  <img
-                    src="/images/hero-mentor.jpg"
-                    alt="HRX LMS structured mentorship and guided technical workshop"
-                    className="aspect-[4/4.3] w-full rounded-xl object-cover object-top"
-                  />
-                </div>
+            <p className="max-w-2xl text-base leading-relaxed text-[#64748B]">
+              Build durable engineering and business capabilities with
+              structured modules, interactive assessments, practical
+              assignments, and verifiable completion certificates.
+            </p>
 
-                {/* Floating bottom-left workshop info pill */}
-                <div className="mt-4 flex items-center gap-3 rounded-xl border-[1.5px] border-[#171717] bg-white px-4 py-3 shadow-[0_4px_0_#171717] sm:absolute sm:-bottom-5 sm:-left-6 sm:mt-0 sm:max-w-[270px]">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-xs font-bold text-white">
-                    <Award className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-editorial truncate text-xs font-bold text-[#171717]">
-                      {isDemoCatalog
-                        ? `${displayCourses.length} Sample Tracks Ready`
-                        : "Structured Role Tracks"}
-                    </p>
-                    <p className="truncate text-[11px] text-[#64748B]">
-                      Modules, quizzes &amp; certificates
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <button
+                type="button"
+                onClick={() => scrollToSection("explore-all")}
+                className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-[#171717] bg-[#6D28D9] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_#171717] transition-all hover:-translate-y-0.5 hover:bg-[#5B21B6]"
+              >
+                <span>Start learning</span>
+                <ArrowRight className="size-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => scrollToSection("platform-spotlight")}
+                className="group inline-flex items-center gap-2.5 text-sm font-semibold text-[#171717] transition-colors hover:text-[#6D28D9]"
+              >
+                <span>Explore overview</span>
+                <span className="inline-flex size-8 items-center justify-center rounded-full border border-[#171717]/25 bg-white text-[#171717] transition-all group-hover:border-[#171717] group-hover:bg-[#F5F3FF] group-hover:text-[#6D28D9]">
+                  <PlayCircle className="size-4" />
+                </span>
+              </button>
             </div>
           </div>
         </div>

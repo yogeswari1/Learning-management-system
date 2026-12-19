@@ -1,0 +1,71 @@
+from django.urls import path
+
+from apps.instructors.views import InstructorSelfProfileView
+
+from .views import (
+    InstructorAnnouncementListCreateView,
+    InstructorAssessmentListCreateView,
+    InstructorAssignmentListCreateView,
+    InstructorCourseDetailView,
+    InstructorCourseListCreateView,
+    InstructorCourseSubmitView,
+    InstructorDashboardView,
+    InstructorLectureCreateView,
+    InstructorLectureDeleteView,
+    InstructorQuestionListReplyView,
+    InstructorSectionDeleteView,
+    InstructorSectionListCreateView,
+    InstructorStudentsAndReviewsView,
+)
+
+app_name = "instructor_lms"
+
+urlpatterns = [
+    path("dashboard/", InstructorDashboardView.as_view(), name="dashboard"),
+    path("profile/", InstructorSelfProfileView.as_view(), name="profile"),
+    path("courses/", InstructorCourseListCreateView.as_view(), name="courses-list-create"),
+    path(
+        "courses/<uuid:course_id>/",
+        InstructorCourseDetailView.as_view(),
+        name="courses-detail",
+    ),
+    path(
+        "courses/<uuid:course_id>/submit/",
+        InstructorCourseSubmitView.as_view(),
+        name="courses-submit",
+    ),
+    path(
+        "courses/<uuid:course_id>/sections/",
+        InstructorSectionListCreateView.as_view(),
+        name="sections-create",
+    ),
+    path(
+        "sections/<uuid:section_id>/",
+        InstructorSectionDeleteView.as_view(),
+        name="sections-delete",
+    ),
+    path(
+        "sections/<uuid:section_id>/lectures/",
+        InstructorLectureCreateView.as_view(),
+        name="lectures-create",
+    ),
+    path(
+        "lectures/<uuid:lecture_id>/",
+        InstructorLectureDeleteView.as_view(),
+        name="lectures-delete",
+    ),
+    path("assessments/", InstructorAssessmentListCreateView.as_view(), name="assessments"),
+    path("assignments/", InstructorAssignmentListCreateView.as_view(), name="assignments"),
+    path("questions/", InstructorQuestionListReplyView.as_view(), name="questions"),
+    path(
+        "questions/<uuid:question_id>/reply/",
+        InstructorQuestionListReplyView.as_view(),
+        name="question-reply",
+    ),
+    path(
+        "announcements/",
+        InstructorAnnouncementListCreateView.as_view(),
+        name="announcements",
+    ),
+    path("students-reviews/", InstructorStudentsAndReviewsView.as_view(), name="students-reviews"),
+]

@@ -297,7 +297,7 @@ describe("HRX LMS Complete Learner Portal (11 Pages, KPIs, Interactive Demo Flow
     ).toBeInTheDocument();
   }, 15000);
 
-  it("supports Course Details, Udemy-style Course Player navigation, and Attendance & Activity", async () => {
+  it("supports Course Details, Course Player navigation, and Attendance & Activity", async () => {
     const user = userEvent.setup();
     renderLearnerRoute("/learn/courses/demo-crs-python-masterclass");
 

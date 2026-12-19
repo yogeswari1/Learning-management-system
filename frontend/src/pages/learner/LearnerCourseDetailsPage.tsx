@@ -8,6 +8,7 @@ import {
   Clock,
   Heart,
   PlayCircle,
+  ShoppingCart,
   Star,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -23,11 +24,17 @@ import { buildModulesForCourse } from "@/data/learnerDemoData";
 import { formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
-/** Dedicated Udemy-style Course Details, Learning Outcomes & Expandable Curriculum page. */
+/** Dedicated Course Details, Learning Outcomes & Expandable Curriculum page. */
 export function LearnerCourseDetailsPage() {
   const { courseId = "" } = useParams();
-  const { enrollments, wishlistIds, enrollCourse, toggleWishlist } =
-    useLearnerDemo();
+  const {
+    enrollments,
+    wishlistIds,
+    cartIds,
+    enrollCourse,
+    addToCart,
+    toggleWishlist,
+  } = useLearnerDemo();
   const { courses: demoStoreCourses, modules: demoStoreModules } =
     useDemoPlatformStore();
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
@@ -53,6 +60,7 @@ export function LearnerCourseDetailsPage() {
 
   const enrollment = enrollments.find((e) => e.courseId === course.id);
   const isSaved = wishlistIds.includes(course.id);
+  const isInCart = cartIds.includes(course.id);
   const isPurchasable = course.status === "published";
   const adminPublishedModules = demoStoreModules
     .filter((m) => m.course_id === course.id && m.status === "published")
@@ -214,14 +222,39 @@ export function LearnerCourseDetailsPage() {
                   <span>Open Course Player</span>
                 </Link>
               ) : isPurchasable ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => enrollCourse(course.id)}
-                >
-                  Enroll Now
-                </Button>
+                <div className="space-y-2">
+                  {isInCart ? (
+                    <Link
+                      to="/learn/cart"
+                      className={cn(
+                        buttonVariants({ variant: "default", size: "sm" }),
+                        "w-full"
+                      )}
+                    >
+                      <ShoppingCart className="size-4" />
+                      <span>Go to Cart</span>
+                    </Link>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => addToCart(course.id)}
+                    >
+                      <ShoppingCart className="size-4" />
+                      <span>Add to Cart</span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => enrollCourse(course.id)}
+                  >
+                    Enroll Now
+                  </Button>
+                </div>
               ) : (
                 <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <p className="font-semibold capitalize">

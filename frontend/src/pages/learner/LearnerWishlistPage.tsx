@@ -10,8 +10,14 @@ import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import { cn } from "@/lib/utils";
 
 export function LearnerWishlistPage() {
-  const { wishlistIds, enrollments, enrollCourse, removeFromWishlist } =
-    useLearnerDemo();
+  const {
+    wishlistIds,
+    cartIds,
+    enrollments,
+    addToCart,
+    enrollCourse,
+    removeFromWishlist,
+  } = useLearnerDemo();
   const { courses: demoStoreCourses } = useDemoPlatformStore();
 
   const enrolledIds = new Set(enrollments.map((e) => e.courseId));
@@ -68,6 +74,8 @@ export function LearnerWishlistPage() {
                 }
                 isEnrolled={isEnrolled}
                 isWishlisted={true}
+                isInCart={cartIds.includes(course.id)}
+                onAddToCart={addToCart}
                 onToggleWishlist={removeFromWishlist}
                 ctaLabel={isEnrolled ? "Open Course" : "Enroll Now"}
                 onPrimaryAction={

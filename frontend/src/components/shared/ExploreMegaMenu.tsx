@@ -13,7 +13,7 @@ interface ExploreMegaMenuProps {
 }
 
 /**
- * Multi-column Udemy-inspired Explore Mega Menu built from actual platform course categories:
+ * Multi-column Explore Mega Menu built from actual platform course categories:
  * Column 1: Domain Categories | Column 2: Subcategories | Column 3: Popular Topics & Courses.
  */
 export function ExploreMegaMenu({

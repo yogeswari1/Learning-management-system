@@ -90,9 +90,13 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
       ? fromPath && fromPath.startsWith("/learn")
         ? fromPath
         : "/learn"
-      : fromPath && !fromPath.startsWith("/learn")
-        ? fromPath
-        : "/";
+      : portalRole === "instructor"
+        ? fromPath && fromPath.startsWith("/instructor")
+          ? fromPath
+          : "/instructor"
+        : fromPath && !fromPath.startsWith("/learn") && !fromPath.startsWith("/instructor")
+          ? fromPath
+          : "/";
 
   if (!isInitializing && isAuthenticated) {
     if (locationState?.signingOut) {

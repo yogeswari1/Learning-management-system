@@ -104,3 +104,11 @@ class User(UUIDTimeStampedModel, AbstractBaseUser, PermissionsMixin):
             and not self.is_staff
             and not self.is_superuser
         )
+
+    @property
+    def has_instructor_access(self) -> bool:
+        """Return True only when a standard Learner holds an active approved InstructorProfile."""
+        if not self.has_learner_access:
+            return False
+        profile = getattr(self, "instructor_profile", None)
+        return bool(profile is not None and profile.status == "active")

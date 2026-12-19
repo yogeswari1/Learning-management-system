@@ -35,12 +35,19 @@ export interface SuperAdminUser {
   full_name: string;
   is_super_admin: boolean;
   role?: PortalRole;
+  is_instructor?: boolean;
+  instructor_status?: string;
+  can_publish_directly?: boolean;
   last_login: string | null;
   created_at: string;
 }
 
 export function resolvePortalRole(user: SuperAdminUser): PortalRole {
-  if (user.role === "super_admin" || user.role === "learner") {
+  if (
+    user.role === "super_admin" ||
+    user.role === "learner" ||
+    user.role === "instructor"
+  ) {
     return user.role;
   }
   return user.is_super_admin ? "super_admin" : "learner";
@@ -246,7 +253,9 @@ export async function refreshAccessToken(): Promise<string> {
     const refreshPath =
       activeRole === "learner"
         ? "/api/v1/learner/auth/refresh/"
-        : "/api/v1/auth/refresh/";
+        : activeRole === "instructor"
+          ? "/api/v1/instructor/auth/refresh/"
+          : "/api/v1/auth/refresh/";
 
     const response = await fetch(`${API_BASE_URL}${refreshPath}`, {
       method: "POST",
@@ -343,7 +352,11 @@ export async function fetchCurrentPortalUser(
   role: PortalRole = getPortalRole() ?? "super_admin"
 ): Promise<SuperAdminUser> {
   const endpoint =
-    role === "learner" ? "/api/v1/learner/auth/me/" : "/api/v1/auth/me/";
+    role === "learner"
+      ? "/api/v1/learner/auth/me/"
+      : role === "instructor"
+        ? "/api/v1/instructor/auth/me/"
+        : "/api/v1/auth/me/";
   const response = await authenticatedFetch(endpoint, {
     method: "GET",
   });
@@ -353,12 +366,42 @@ export async function fetchCurrentPortalUser(
       response,
       role === "learner"
         ? "Failed to load Learner profile."
-        : "Failed to load Super Admin profile."
+        : role === "instructor"
+          ? "Failed to load Instructor profile."
+          : "Failed to load Super Admin profile."
     );
     throw new ApiError(response.status, message);
   }
 
   return (await response.json()) as SuperAdminUser;
+}
+
+export async function switchPortalSession(
+  targetPortal: "learner" | "instructor"
+): Promise<LoginResponse> {
+  const response = await authenticatedFetch("/api/v1/auth/switch-portal/", {
+    method: "POST",
+    body: JSON.stringify({
+      target_portal: targetPortal,
+      refresh: getRefreshToken() ?? "",
+    }),
+  });
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to switch portal with your current permissions."
+    );
+    throw new ApiError(response.status, message);
+  }
+
+  const data = (await response.json()) as LoginResponse;
+  setTokens({
+    access: data.access,
+    refresh: data.refresh,
+    role: targetPortal,
+  });
+  return data;
 }
 
 export async function fetchCurrentSuperAdmin(): Promise<SuperAdminUser> {
@@ -605,7 +648,9 @@ export async function logoutSuperAdmin(): Promise<void> {
   const logoutEndpoint =
     activeRole === "learner"
       ? "/api/v1/learner/auth/logout/"
-      : "/api/v1/auth/logout/";
+      : activeRole === "instructor"
+        ? "/api/v1/instructor/auth/logout/"
+        : "/api/v1/auth/logout/";
 
   try {
     if (refresh && getAccessToken()) {

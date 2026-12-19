@@ -1,0 +1,981 @@
+import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
+import {
+  buildDemoInstructorDashboard,
+  getDemoInstructorCourses,
+} from "@/data/demoInstructorData";
+import {
+  getDemoInstructorData,
+  updateDemoInstructorData,
+} from "@/data/demoPlatformStore";
+
+export const INSTRUCTOR_DEMO_MODE_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_HRX_INSTRUCTOR_DEMO_MODE === "true";
+
+export function isInstructorDemoMode(): boolean {
+  return INSTRUCTOR_DEMO_MODE_ENABLED;
+}
+
+function demoTimestamp(): string {
+  return new Date().toISOString();
+}
+
+function nextDemoId(prefix: string): string {
+  return `demo-${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export type InstructorApplicationStatus = "pending" | "approved" | "rejected";
+export type InstructorProfileStatus = "active" | "suspended" | "deactivated";
+export type InstructorCourseStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "published"
+  | "rejected"
+  | "archived";
+
+export interface InstructorApplicationRecord {
+  id: string;
+  applicant_id: string;
+  applicant_email: string;
+  full_name: string;
+  email: string;
+  area_of_expertise: string;
+  professional_experience: string;
+  teaching_experience: string;
+  biography: string;
+  portfolio_url: string;
+  profile_photo_name: string;
+  resume_file_name: string;
+  status: InstructorApplicationStatus;
+  rejection_reason: string;
+  reviewed_by_email: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstructorProfileRecord {
+  id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  profile_image_url?: string;
+  status: InstructorProfileStatus;
+  headline: string;
+  area_of_expertise: string;
+  professional_experience: string;
+  teaching_experience: string;
+  biography: string;
+  portfolio_url: string;
+  payout_method: "bank_transfer" | "paypal" | "stripe_connect";
+  payout_account_label: string;
+  payout_currency: string;
+  can_publish_directly: boolean;
+  approved_at: string | null;
+  status_reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LearnerOnboardingState {
+  is_instructor: boolean;
+  instructor_status: string;
+  can_publish_directly: boolean;
+  application: InstructorApplicationRecord | null;
+  profile: InstructorProfileRecord | null;
+}
+
+export interface CourseLectureItem {
+  id: string;
+  section: string;
+  title: string;
+  lecture_type: "video" | "article" | "resource";
+  video_url: string;
+  duration_minutes: number;
+  resource_title: string;
+  resource_url: string;
+  content_summary: string;
+  is_free_preview: boolean;
+  order_index: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CourseSectionItem {
+  id: string;
+  course: string;
+  title: string;
+  order_index: number;
+  lectures: CourseLectureItem[];
+}
+
+export interface InstructorAssessmentItem {
+  id: string;
+  course: string;
+  title: string;
+  description: string;
+  passing_score_pct: number;
+  time_limit_minutes: number;
+  questions: Array<{
+    prompt: string;
+    options: string[];
+    correct_index: number;
+  }>;
+  is_published: boolean;
+  created_at: string;
+  attempt_count?: number;
+  average_score_pct?: number;
+  recent_results?: InstructorAssessmentResult[];
+}
+
+export interface InstructorAssessmentResult {
+  id: string;
+  learner_name: string;
+  learner_email: string;
+  score_pct: number;
+  status: "passed" | "needs_review";
+  submitted_at: string;
+}
+
+export interface InstructorAssignmentItem {
+  id: string;
+  course: string;
+  title: string;
+  description: string;
+  instructions: string;
+  max_marks: number;
+  due_days: number;
+  created_at: string;
+  submissions_count?: number;
+  recent_submissions?: InstructorAssignmentSubmission[];
+}
+
+export interface InstructorAssignmentSubmission {
+  id: string;
+  learner_name: string;
+  learner_email: string;
+  status: "pending_review" | "graded";
+  submitted_at: string;
+  marks: number | null;
+  feedback: string;
+}
+
+export interface InstructorCourseRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  domain: string;
+  category: string;
+  level: "Beginner" | "Intermediate" | "Advanced";
+  thumbnail_url: string;
+  price: string | number;
+  currency: string;
+  duration_label: string;
+  learning_outcomes: string[];
+  status: InstructorCourseStatus;
+  review_notes: string;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  published_at: string | null;
+  instructor_name: string;
+  instructor_email: string;
+  sections: CourseSectionItem[];
+  assessments: InstructorAssessmentItem[];
+  assignments: InstructorAssignmentItem[];
+  enrollments_count: number;
+  average_rating: number | null;
+  reviews_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstructorCourseMutationPayload {
+  title: string;
+  subtitle?: string;
+  description: string;
+  domain: string;
+  category: string;
+  level: "Beginner" | "Intermediate" | "Advanced";
+  thumbnail_url?: string;
+  price: number;
+  duration_label?: string;
+  learning_outcomes?: string[];
+}
+
+export interface InstructorStudentEnrollmentItem {
+  id: string;
+  course: string;
+  course_title: string;
+  learner_name: string;
+  learner_email: string;
+  progress_pct: number;
+  amount_paid: string | number;
+  status: "active" | "completed" | "cancelled";
+  created_at: string;
+}
+
+export interface InstructorReviewItem {
+  id: string;
+  course: string;
+  course_title: string;
+  reviewer_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface InstructorQuestionItem {
+  id: string;
+  course: string;
+  course_title: string;
+  student_name: string;
+  student_email: string;
+  question_text: string;
+  instructor_reply: string;
+  replied_at: string | null;
+  status: "open" | "answered";
+  created_at: string;
+}
+
+export interface InstructorAnnouncementItem {
+  id: string;
+  course: string;
+  course_title: string;
+  title: string;
+  body: string;
+  created_at: string;
+}
+
+export interface InstructorDashboardPayload {
+  demo_mode?: boolean;
+  kpis: {
+    total_courses: number;
+    published_courses: number;
+    draft_courses: number;
+    submitted_courses: number;
+    approved_courses: number;
+    rejected_courses: number;
+    total_students: number;
+    total_enrollments: number;
+    total_revenue: number;
+    average_rating: number | null;
+  };
+  status_summary: Record<string, number>;
+  course_performance: Array<{
+    id: string;
+    title: string;
+    status: InstructorCourseStatus;
+    category: string;
+    price: number;
+    enrollments: number;
+    revenue: number;
+    average_rating: number | null;
+  }>;
+  recent_enrollments: InstructorStudentEnrollmentItem[];
+  recent_reviews: InstructorReviewItem[];
+  recent_activities?: InstructorActivityItem[];
+  monthly_revenue?: InstructorMonthlyRevenueItem[];
+  revenue_transactions?: InstructorRevenueTransactionItem[];
+}
+
+export interface InstructorActivityItem {
+  id: string;
+  learner_name: string;
+  course_title: string;
+  activity: string;
+  created_at: string;
+}
+
+export interface InstructorMonthlyRevenueItem {
+  month: string;
+  revenue: number;
+  enrollments: number;
+}
+
+export interface InstructorRevenueTransactionItem {
+  id: string;
+  course: string;
+  course_title: string;
+  learner_name: string;
+  learner_email: string;
+  amount: number;
+  currency: string;
+  created_at: string;
+}
+
+export interface BackendAuditLogItem {
+  id: string;
+  actor_email: string;
+  portal: "super_admin" | "instructor" | "learner";
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  summary: string;
+  created_at: string;
+}
+
+async function requestJson<T>(
+  path: string,
+  init: RequestInit = {},
+  fallbackError = "Request failed."
+): Promise<T> {
+  const response = await authenticatedFetch(path, init);
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await parseErrorMessage(response, `${fallbackError} (HTTP ${response.status})`)
+    );
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+/* ---------- Learner Onboarding ---------- */
+
+export function fetchLearnerInstructorOnboarding(): Promise<LearnerOnboardingState> {
+  return requestJson<LearnerOnboardingState>(
+    "/api/v1/learner/instructor-onboarding/",
+    { method: "GET" },
+    "Failed to load instructor onboarding status"
+  );
+}
+
+export function submitInstructorApplication(payload: {
+  full_name: string;
+  email: string;
+  area_of_expertise: string;
+  professional_experience: string;
+  teaching_experience: string;
+  biography: string;
+  portfolio_url?: string;
+  profile_photo_name?: string;
+  resume_file_name?: string;
+}): Promise<{
+  is_instructor: boolean;
+  instructor_status: string;
+  application: InstructorApplicationRecord;
+}> {
+  return requestJson(
+    "/api/v1/learner/instructor-onboarding/",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to submit instructor application"
+  );
+}
+
+/* ---------- Super Admin Instructor & Course Review ---------- */
+
+export function fetchAdminInstructorApplications(
+  statusFilter = "all",
+  search = ""
+): Promise<{ count: number; results: InstructorApplicationRecord[] }> {
+  const params = new URLSearchParams();
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  if (search.trim()) params.set("search", search.trim());
+  const qs = params.toString();
+  return requestJson(
+    `/api/v1/admin/instructors/applications/${qs ? `?${qs}` : ""}`,
+    { method: "GET" },
+    "Failed to load instructor applications"
+  );
+}
+
+export function approveInstructorApplication(applicationId: string): Promise<{
+  application: InstructorApplicationRecord;
+  profile: InstructorProfileRecord;
+}> {
+  return requestJson(
+    `/api/v1/admin/instructors/applications/${encodeURIComponent(applicationId)}/approve/`,
+    { method: "POST", body: JSON.stringify({}) },
+    "Failed to approve instructor application"
+  );
+}
+
+export function rejectInstructorApplication(
+  applicationId: string,
+  reason: string
+): Promise<{ application: InstructorApplicationRecord }> {
+  return requestJson(
+    `/api/v1/admin/instructors/applications/${encodeURIComponent(applicationId)}/reject/`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+    "Failed to reject instructor application"
+  );
+}
+
+export function fetchAdminInstructorProfiles(): Promise<{
+  count: number;
+  results: InstructorProfileRecord[];
+}> {
+  return requestJson(
+    "/api/v1/admin/instructors/profiles/",
+    { method: "GET" },
+    "Failed to load instructor profiles"
+  );
+}
+
+export function updateInstructorProfileStatus(
+  profileId: string,
+  status: InstructorProfileStatus,
+  reason = ""
+): Promise<InstructorProfileRecord> {
+  return requestJson(
+    `/api/v1/admin/instructors/profiles/${encodeURIComponent(profileId)}/status/`,
+    { method: "POST", body: JSON.stringify({ status, reason }) },
+    "Failed to update instructor status"
+  );
+}
+
+export function fetchAdminCourseReviews(): Promise<{
+  count: number;
+  results: InstructorCourseRecord[];
+}> {
+  return requestJson(
+    "/api/v1/admin/course-reviews/",
+    { method: "GET" },
+    "Failed to load submitted instructor courses"
+  );
+}
+
+export function reviewAdminCourse(
+  courseId: string,
+  action: "start_review" | "approve" | "publish" | "reject",
+  reviewNotes = ""
+): Promise<InstructorCourseRecord> {
+  return requestJson(
+    `/api/v1/admin/course-reviews/${encodeURIComponent(courseId)}/review/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ action, review_notes: reviewNotes }),
+    },
+    "Failed to review course"
+  );
+}
+
+export function fetchBackendAuditLogs(): Promise<{
+  count: number;
+  results: BackendAuditLogItem[];
+}> {
+  return requestJson(
+    "/api/v1/audit/",
+    { method: "GET" },
+    "Failed to load platform audit logs"
+  );
+}
+
+/* ---------- Instructor Portal APIs ---------- */
+
+export function fetchInstructorDashboard(): Promise<InstructorDashboardPayload> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve(buildDemoInstructorDashboard(getDemoInstructorData()));
+  }
+  return requestJson(
+    "/api/v1/instructor/dashboard/",
+    { method: "GET" },
+    "Failed to load instructor dashboard"
+  );
+}
+
+export function fetchInstructorProfile(): Promise<InstructorProfileRecord> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve(getDemoInstructorData().profile);
+  }
+  return requestJson(
+    "/api/v1/instructor/profile/",
+    { method: "GET" },
+    "Failed to load instructor profile"
+  );
+}
+
+export function updateInstructorProfile(
+  patch: Partial<
+    Pick<
+      InstructorProfileRecord,
+      | "headline"
+      | "area_of_expertise"
+      | "professional_experience"
+      | "teaching_experience"
+      | "biography"
+      | "portfolio_url"
+      | "payout_method"
+      | "payout_account_label"
+      | "payout_currency"
+    >
+  >
+): Promise<InstructorProfileRecord> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const updated = updateDemoInstructorData((current) => ({
+      ...current,
+      profile: { ...current.profile, ...patch, updated_at: demoTimestamp() },
+    }));
+    return Promise.resolve(updated.profile);
+  }
+  return requestJson(
+    "/api/v1/instructor/profile/",
+    { method: "PATCH", body: JSON.stringify(patch) },
+    "Failed to update instructor settings"
+  );
+}
+
+export function fetchInstructorCourses(): Promise<{
+  count: number;
+  results: InstructorCourseRecord[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const data = getDemoInstructorData();
+    const results = getDemoInstructorCourses(data);
+    return Promise.resolve({ count: results.length, results });
+  }
+  return requestJson(
+    "/api/v1/instructor/courses/",
+    { method: "GET" },
+    "Failed to load instructor courses"
+  );
+}
+
+export function createInstructorCourse(
+  payload: InstructorCourseMutationPayload
+): Promise<InstructorCourseRecord> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const now = demoTimestamp();
+    const created: InstructorCourseRecord = {
+      id: nextDemoId("instructor-course"),
+      title: payload.title,
+      subtitle: payload.subtitle ?? "",
+      description: payload.description,
+      domain: payload.domain,
+      category: payload.category,
+      level: payload.level,
+      thumbnail_url: payload.thumbnail_url ?? "",
+      price: payload.price,
+      currency: "USD",
+      duration_label: payload.duration_label ?? "Self-paced",
+      learning_outcomes: payload.learning_outcomes ?? [],
+      status: "draft",
+      review_notes: "",
+      submitted_at: null,
+      reviewed_at: null,
+      published_at: null,
+      instructor_name: "Alex Morgan",
+      instructor_email: "alex.morgan@hrx-demo.test",
+      sections: [],
+      assessments: [],
+      assignments: [],
+      enrollments_count: 0,
+      average_rating: null,
+      reviews_count: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: [created, ...current.courses],
+    }));
+    return Promise.resolve(created);
+  }
+  return requestJson(
+    "/api/v1/instructor/courses/",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to create course draft"
+  );
+}
+
+export function updateInstructorCourse(
+  courseId: string,
+  patch: Partial<InstructorCourseMutationPayload>
+): Promise<InstructorCourseRecord> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const now = demoTimestamp();
+    let updatedCourse: InstructorCourseRecord | undefined;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => {
+        if (course.id !== courseId) return course;
+        updatedCourse = { ...course, ...patch, updated_at: now };
+        return updatedCourse;
+      }),
+    }));
+    if (!updatedCourse) throw new Error("Course was not found in Instructor Demo Mode.");
+    return Promise.resolve(updatedCourse);
+  }
+  return requestJson(
+    `/api/v1/instructor/courses/${encodeURIComponent(courseId)}/`,
+    { method: "PATCH", body: JSON.stringify(patch) },
+    "Failed to update course"
+  );
+}
+
+export function submitInstructorCourseForReview(
+  courseId: string
+): Promise<InstructorCourseRecord> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const now = demoTimestamp();
+    let updatedCourse: InstructorCourseRecord | undefined;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => {
+        if (course.id !== courseId) return course;
+        if (course.status !== "draft" && course.status !== "rejected") {
+          throw new Error(`Course in '${course.status}' status cannot be submitted again.`);
+        }
+        if (course.sections.length === 0) {
+          throw new Error("Add at least one curriculum section before submitting for review.");
+        }
+        updatedCourse = {
+          ...course,
+          status: "submitted",
+          submitted_at: now,
+          review_notes: "",
+          updated_at: now,
+        };
+        return updatedCourse;
+      }),
+    }));
+    if (!updatedCourse) throw new Error("Course was not found in Instructor Demo Mode.");
+    return Promise.resolve(updatedCourse);
+  }
+  return requestJson(
+    `/api/v1/instructor/courses/${encodeURIComponent(courseId)}/submit/`,
+    { method: "POST", body: JSON.stringify({}) },
+    "Failed to submit course for review"
+  );
+}
+
+export function createCourseSection(
+  courseId: string,
+  title: string
+): Promise<CourseSectionItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const now = demoTimestamp();
+    let createdSection: CourseSectionItem | undefined;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => {
+        if (course.id !== courseId) return course;
+        createdSection = {
+          id: nextDemoId("section"),
+          course: course.id,
+          title: title.trim(),
+          order_index: course.sections.length + 1,
+          lectures: [],
+        };
+        return {
+          ...course,
+          sections: [...course.sections, createdSection],
+          updated_at: now,
+        };
+      }),
+    }));
+    if (!createdSection) throw new Error("Course was not found in Instructor Demo Mode.");
+    return Promise.resolve(createdSection);
+  }
+  return requestJson(
+    `/api/v1/instructor/courses/${encodeURIComponent(courseId)}/sections/`,
+    { method: "POST", body: JSON.stringify({ title }) },
+    "Failed to add course section"
+  );
+}
+
+export function createCourseLecture(
+  sectionId: string,
+  payload: {
+    title: string;
+    lecture_type: "video" | "article" | "resource";
+    video_url?: string;
+    duration_minutes?: number;
+    resource_title?: string;
+    resource_url?: string;
+    content_summary?: string;
+    is_free_preview?: boolean;
+  }
+): Promise<CourseLectureItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const now = demoTimestamp();
+    let createdLecture: CourseLectureItem | undefined;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => ({
+        ...course,
+        sections: course.sections.map((section) => {
+          if (section.id !== sectionId) return section;
+          createdLecture = {
+            id: nextDemoId("lecture"),
+            section: section.id,
+            title: payload.title.trim(),
+            lecture_type: payload.lecture_type,
+            video_url: payload.video_url ?? "",
+            duration_minutes: payload.duration_minutes ?? 10,
+            resource_title: payload.resource_title ?? "",
+            resource_url: payload.resource_url ?? "",
+            content_summary: payload.content_summary ?? "",
+            is_free_preview: payload.is_free_preview ?? false,
+            order_index: section.lectures.length + 1,
+            created_at: now,
+            updated_at: now,
+          };
+          return {
+            ...section,
+            lectures: [...section.lectures, createdLecture],
+          };
+        }),
+        updated_at: now,
+      })),
+    }));
+    if (!createdLecture) throw new Error("Course section was not found in Instructor Demo Mode.");
+    return Promise.resolve(createdLecture);
+  }
+  return requestJson(
+    `/api/v1/instructor/sections/${encodeURIComponent(sectionId)}/lectures/`,
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to add lecture"
+  );
+}
+
+export function deleteCourseLecture(lectureId: string): Promise<void> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    let found = false;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => ({
+        ...course,
+        sections: course.sections.map((section) => {
+          if (!section.lectures.some((lecture) => lecture.id === lectureId)) return section;
+          found = true;
+          return {
+            ...section,
+            lectures: section.lectures.filter((lecture) => lecture.id !== lectureId),
+          };
+        }),
+      })),
+    }));
+    if (!found) throw new Error("Lecture was not found in Instructor Demo Mode.");
+    return Promise.resolve();
+  }
+  return requestJson(
+    `/api/v1/instructor/lectures/${encodeURIComponent(lectureId)}/`,
+    { method: "DELETE" },
+    "Failed to delete lecture"
+  );
+}
+
+export function fetchInstructorAssessments(): Promise<{
+  results: InstructorAssessmentItem[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve({ results: getDemoInstructorData().assessments });
+  }
+  return requestJson(
+    "/api/v1/instructor/assessments/",
+    { method: "GET" },
+    "Failed to load assessments"
+  );
+}
+
+export function createInstructorAssessment(payload: {
+  course: string;
+  title: string;
+  description?: string;
+  passing_score_pct?: number;
+  time_limit_minutes?: number;
+  questions?: Array<{ prompt: string; options: string[]; correct_index: number }>;
+}): Promise<InstructorAssessmentItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const created: InstructorAssessmentItem = {
+      id: nextDemoId("assessment"),
+      course: payload.course,
+      title: payload.title.trim(),
+      description: payload.description ?? "",
+      passing_score_pct: payload.passing_score_pct ?? 70,
+      time_limit_minutes: payload.time_limit_minutes ?? 30,
+      questions: payload.questions ?? [],
+      is_published: true,
+      created_at: demoTimestamp(),
+      attempt_count: 0,
+      average_score_pct: 0,
+      recent_results: [],
+    };
+    updateDemoInstructorData((current) => ({
+      ...current,
+      assessments: [created, ...current.assessments],
+    }));
+    return Promise.resolve(created);
+  }
+  return requestJson(
+    "/api/v1/instructor/assessments/",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to create assessment"
+  );
+}
+
+export function fetchInstructorAssignments(): Promise<{
+  results: InstructorAssignmentItem[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve({ results: getDemoInstructorData().assignments });
+  }
+  return requestJson(
+    "/api/v1/instructor/assignments/",
+    { method: "GET" },
+    "Failed to load assignments"
+  );
+}
+
+export function createInstructorAssignment(payload: {
+  course: string;
+  title: string;
+  description?: string;
+  instructions: string;
+  max_marks?: number;
+  due_days?: number;
+}): Promise<InstructorAssignmentItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const course = getDemoInstructorData().courses.find(
+      (item) => item.id === payload.course
+    );
+    if (!course) throw new Error("Course was not found in Instructor Demo Mode.");
+    const created: InstructorAssignmentItem = {
+      id: nextDemoId("assignment"),
+      course: course.id,
+      title: payload.title.trim(),
+      description: payload.description ?? "",
+      instructions: payload.instructions,
+      max_marks: payload.max_marks ?? 100,
+      due_days: payload.due_days ?? 7,
+      created_at: demoTimestamp(),
+      submissions_count: 0,
+      recent_submissions: [],
+    };
+    updateDemoInstructorData((current) => ({
+      ...current,
+      assignments: [created, ...current.assignments],
+    }));
+    return Promise.resolve(created);
+  }
+  return requestJson(
+    "/api/v1/instructor/assignments/",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to create assignment"
+  );
+}
+
+export function fetchInstructorQuestions(): Promise<{
+  results: InstructorQuestionItem[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve({ results: getDemoInstructorData().questions });
+  }
+  return requestJson(
+    "/api/v1/instructor/questions/",
+    { method: "GET" },
+    "Failed to load Q&A threads"
+  );
+}
+
+export function replyInstructorQuestion(
+  questionId: string,
+  reply: string
+): Promise<InstructorQuestionItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    let updatedQuestion: InstructorQuestionItem | undefined;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      questions: current.questions.map((question) => {
+        if (question.id !== questionId) return question;
+        updatedQuestion = {
+          ...question,
+          instructor_reply: reply.trim(),
+          replied_at: demoTimestamp(),
+          status: "answered",
+        };
+        return updatedQuestion;
+      }),
+    }));
+    if (!updatedQuestion) throw new Error("Question was not found in Instructor Demo Mode.");
+    return Promise.resolve(updatedQuestion);
+  }
+  return requestJson(
+    `/api/v1/instructor/questions/${encodeURIComponent(questionId)}/reply/`,
+    { method: "POST", body: JSON.stringify({ reply }) },
+    "Failed to reply to question"
+  );
+}
+
+export function fetchInstructorAnnouncements(): Promise<{
+  results: InstructorAnnouncementItem[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    return Promise.resolve({ results: getDemoInstructorData().announcements });
+  }
+  return requestJson(
+    "/api/v1/instructor/announcements/",
+    { method: "GET" },
+    "Failed to load announcements"
+  );
+}
+
+export function createInstructorAnnouncement(payload: {
+  course: string;
+  title: string;
+  body: string;
+}): Promise<InstructorAnnouncementItem> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const course = getDemoInstructorData().courses.find(
+      (item) => item.id === payload.course
+    );
+    if (!course) throw new Error("Course was not found in Instructor Demo Mode.");
+    const created: InstructorAnnouncementItem = {
+      id: nextDemoId("announcement"),
+      course: course.id,
+      course_title: course.title,
+      title: payload.title.trim(),
+      body: payload.body.trim(),
+      created_at: demoTimestamp(),
+    };
+    updateDemoInstructorData((current) => ({
+      ...current,
+      announcements: [created, ...current.announcements],
+    }));
+    return Promise.resolve(created);
+  }
+  return requestJson(
+    "/api/v1/instructor/announcements/",
+    { method: "POST", body: JSON.stringify(payload) },
+    "Failed to publish announcement"
+  );
+}
+
+export function fetchInstructorStudentsAndReviews(): Promise<{
+  students: InstructorStudentEnrollmentItem[];
+  reviews: InstructorReviewItem[];
+}> {
+  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+    const data = getDemoInstructorData();
+    return Promise.resolve({
+      students: data.students,
+      reviews: data.reviews,
+    });
+  }
+  return requestJson(
+    "/api/v1/instructor/students-reviews/",
+    { method: "GET" },
+    "Failed to load student enrollments and reviews"
+  );
+}
+
+export async function fetchPublicInstructorCourses(): Promise<
+  InstructorCourseRecord[]
+> {
+  try {
+    const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+    const res = await fetch(`${base}/api/v1/public/lms/courses/`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { results?: InstructorCourseRecord[] };
+    return Array.isArray(data.results) ? data.results : [];
+  } catch {
+    return [];
+  }
+}

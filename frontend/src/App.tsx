@@ -5,10 +5,32 @@ import {
   SessionLoadingScreen,
 } from "@/components/ProtectedRoute";
 import { PublicLayout } from "@/components/landing/PublicLayout";
+import { InstructorLayout } from "@/components/layout/InstructorLayout";
 import { LearnerLayout } from "@/components/layout/LearnerLayout";
+import { InstructorCoursesPage } from "@/pages/instructor/InstructorCoursesPage";
+import { InstructorCourseWizardPage } from "@/pages/instructor/InstructorCourseWizardPage";
+import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculumPage";
+import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
+import {
+  InstructorAnnouncementsPage,
+  InstructorPerformancePage,
+  InstructorQuestionsPage,
+  InstructorReviewsPage,
+  InstructorStudentsPage,
+} from "@/pages/instructor/InstructorEngagementPages";
+import {
+  InstructorAssessmentsPage,
+  InstructorAssignmentsPage,
+  InstructorPayoutSettingsPage,
+  InstructorProfilePage,
+  InstructorRevenuePage,
+  InstructorToolsPage,
+} from "@/pages/instructor/InstructorOperationsPages";
+import { InstructorManagementPage } from "@/pages/instructors/InstructorManagementPage";
 import { LearnerAssessmentsPage } from "@/pages/learner/LearnerAssessmentsPage";
 import { LearnerAssignmentsPage } from "@/pages/learner/LearnerAssignmentsPage";
 import { LearnerAttendancePage } from "@/pages/learner/LearnerAttendancePage";
+import { LearnerCartPage } from "@/pages/learner/LearnerCartPage";
 import { LearnerCertificatesPage } from "@/pages/learner/LearnerCertificatesPage";
 import { LearnerCourseDetailsPage } from "@/pages/learner/LearnerCourseDetailsPage";
 import { LearnerCoursePlayerPage } from "@/pages/learner/LearnerCoursePlayerPage";
@@ -21,6 +43,7 @@ import { LearnerProgressPage } from "@/pages/learner/LearnerProgressPage";
 import { LearnerPurchaseHistoryPage } from "@/pages/learner/LearnerPurchaseHistoryPage";
 import { LearnerSettingsPage } from "@/pages/learner/LearnerSettingsPage";
 import { LearnerWishlistPage } from "@/pages/learner/LearnerWishlistPage";
+import { TeachWithHrxPage } from "@/pages/learner/TeachWithHrxPage";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { AuthProvider } from "@/context/AuthContext";
 import { useAuth } from "@/context/useAuth";
@@ -72,6 +95,9 @@ function HomeRouteShell() {
   }
   if (isAuthenticated && portalRole === "learner") {
     return <Navigate to="/learn" replace />;
+  }
+  if (isAuthenticated && portalRole === "instructor") {
+    return <Navigate to="/instructor" replace />;
   }
   return isAuthenticated ? <DashboardLayout /> : <PublicLayout />;
 }
@@ -129,7 +155,62 @@ export function AppRoutes() {
           <Route path="/learn/orders" element={<LearnerPurchaseHistoryPage />} />
           <Route path="/learn/notifications" element={<LearnerNotificationsPage />} />
           <Route path="/learn/profile" element={<LearnerProfilePage />} />
+          <Route path="/learn/cart" element={<LearnerCartPage />} />
+          <Route path="/learn/teach" element={<TeachWithHrxPage />} />
           <Route path="/learn/settings" element={<LearnerSettingsPage />} />
+        </Route>
+      </Route>
+
+      {/* Protected Instructor Portal Routes */}
+      <Route element={<ProtectedRoute allowedRole="instructor" />}>
+        <Route element={<InstructorLayout />}>
+          <Route path="/instructor" element={<InstructorDashboardPage />} />
+          <Route path="/instructor/courses" element={<InstructorCoursesPage />} />
+          <Route
+            path="/instructor/courses/new"
+            element={<InstructorCourseWizardPage />}
+          />
+          <Route
+            path="/instructor/courses/:id/edit"
+            element={<InstructorCourseWizardPage />}
+          />
+          <Route
+            path="/instructor/courses/:id/curriculum"
+            element={<InstructorCurriculumPage />}
+          />
+          <Route
+            path="/instructor/curriculum"
+            element={<InstructorCurriculumPage />}
+          />
+          <Route
+            path="/instructor/performance"
+            element={<InstructorPerformancePage />}
+          />
+          <Route path="/instructor/students" element={<InstructorStudentsPage />} />
+          <Route path="/instructor/reviews" element={<InstructorReviewsPage />} />
+          <Route
+            path="/instructor/questions"
+            element={<InstructorQuestionsPage />}
+          />
+          <Route
+            path="/instructor/announcements"
+            element={<InstructorAnnouncementsPage />}
+          />
+          <Route
+            path="/instructor/assignments"
+            element={<InstructorAssignmentsPage />}
+          />
+          <Route
+            path="/instructor/assessments"
+            element={<InstructorAssessmentsPage />}
+          />
+          <Route path="/instructor/revenue" element={<InstructorRevenuePage />} />
+          <Route
+            path="/instructor/payouts"
+            element={<InstructorPayoutSettingsPage />}
+          />
+          <Route path="/instructor/profile" element={<InstructorProfilePage />} />
+          <Route path="/instructor/tools" element={<InstructorToolsPage />} />
         </Route>
       </Route>
 
@@ -171,6 +252,7 @@ export function AppRoutes() {
           <Route path="/assignments" element={<AssignmentsPage />} />
           <Route path="/certificates" element={<CertificatesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/instructors" element={<InstructorManagementPage />} />
           <Route path="/audit-logs" element={<AuditLogsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

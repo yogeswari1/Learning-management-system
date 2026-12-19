@@ -298,16 +298,18 @@ function getInitials(name: string): string {
   return (name.slice(0, 2) || "LR").toUpperCase();
 }
 
-/** Udemy-inspired Learner Home with welcome banner, horizontal course carousels, compact summary, and upcoming tasks. */
+/** Learner Home with welcome banner, horizontal course carousels, compact summary, and upcoming tasks. */
 export function LearnerDashboardPage() {
   const { user } = useAuth();
   const {
     enrollments,
     wishlistIds,
+    cartIds,
     assessments,
     certificates,
     notifications,
     kpis,
+    addToCart,
     toggleWishlist,
     markNotificationRead,
   } = useLearnerDemo();
@@ -405,6 +407,7 @@ export function LearnerDashboardPage() {
 
   const enrolledIds = new Set(enrollments.map((e) => e.courseId));
   const wishlistSet = new Set(wishlistIds);
+  const cartSet = new Set(cartIds);
 
   const recommendedCourses = publishedCourses.filter(
     (c) => !enrolledIds.has(c.id)
@@ -424,7 +427,7 @@ export function LearnerDashboardPage() {
     <div className="space-y-6">
       <h1 className="sr-only">Learner Dashboard</h1>
 
-      {/* 1. Compact Udemy-style Welcome Header */}
+      {/* 1. Compact Learner Welcome Header */}
       <section
         aria-label="Learner welcome"
         className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 lg:flex-row lg:items-center"
@@ -575,6 +578,8 @@ export function LearnerDashboardPage() {
             course={course}
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isWishlisted={wishlistSet.has(course.id)}
+            isInCart={cartSet.has(course.id)}
+            onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
           />
         ))}
@@ -596,6 +601,8 @@ export function LearnerDashboardPage() {
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
             isWishlisted={wishlistSet.has(course.id)}
+            isInCart={cartSet.has(course.id)}
+            onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
           />
         ))}
@@ -617,6 +624,8 @@ export function LearnerDashboardPage() {
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
             isWishlisted={wishlistSet.has(course.id)}
+            isInCart={cartSet.has(course.id)}
+            onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
           />
         ))}

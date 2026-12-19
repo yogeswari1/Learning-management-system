@@ -23,9 +23,12 @@ def _issue_role_tokens(user: object, role: str) -> tuple[str, str]:
 
 
 class PortalUserSerializer(serializers.ModelSerializer):
-    """Read-only representation of an authenticated portal user (Super Admin or Learner)."""
+    """Read-only representation of an authenticated portal user (Super Admin, Learner, or Instructor)."""
 
     role = serializers.SerializerMethodField()
+    is_instructor = serializers.SerializerMethodField()
+    instructor_status = serializers.SerializerMethodField()
+    can_publish_directly = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -35,13 +38,33 @@ class PortalUserSerializer(serializers.ModelSerializer):
             "full_name",
             "is_super_admin",
             "role",
+            "is_instructor",
+            "instructor_status",
+            "can_publish_directly",
             "last_login",
             "created_at",
         )
         read_only_fields = fields
 
+    def _instructor_summary(self, obj: object) -> dict[str, object]:
+        from apps.instructors.models import get_user_instructor_summary
+
+        return get_user_instructor_summary(obj)
+
     def get_role(self, obj: object) -> str:
+        explicit_role = self.context.get("portal_role")
+        if explicit_role == "instructor" and getattr(obj, "has_instructor_access", False):
+            return "instructor"
         return "super_admin" if getattr(obj, "has_portal_access", False) else "learner"
+
+    def get_is_instructor(self, obj: object) -> bool:
+        return bool(self._instructor_summary(obj)["is_instructor"])
+
+    def get_instructor_status(self, obj: object) -> str:
+        return str(self._instructor_summary(obj)["instructor_status"])
+
+    def get_can_publish_directly(self, obj: object) -> bool:
+        return bool(self._instructor_summary(obj)["can_publish_directly"])
 
 
 SuperAdminUserSerializer = PortalUserSerializer
@@ -136,6 +159,55 @@ class LearnerTokenRefreshSerializer(_BaseRoleTokenRefreshSerializer):
 
     access_attr = "has_learner_access"
     inactive_message = "Learner account is inactive or unauthorized."
+
+
+class InstructorTokenRefreshSerializer(_BaseRoleTokenRefreshSerializer):
+    """Refresh access tokens while verifying the user remains an active approved Instructor."""
+
+    access_attr = "has_instructor_access"
+    inactive_message = "Instructor account is suspended, unapproved, or inactive."
+
+
+class PortalSwitchSerializer(serializers.Serializer):
+    """Switch active portal context between Learner and Instructor without re-entering credentials."""
+
+    target_portal = serializers.ChoiceField(choices=("learner", "instructor"))
+    refresh = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+    def validate(self, attrs: dict) -> dict:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            raise AuthenticationFailed("Authentication is required.")
+
+        if getattr(user, "has_portal_access", False):
+            raise PermissionDenied("Super Admin sessions remain scoped to the Admin Portal.")
+
+        target_portal = attrs["target_portal"]
+        if target_portal == "instructor" and not getattr(user, "has_instructor_access", False):
+            raise PermissionDenied(
+                "Approved instructor status is required before opening the Instructor Portal."
+            )
+        if target_portal == "learner" and not getattr(user, "has_learner_access", False):
+            raise PermissionDenied("Active learner privileges are required.")
+
+        raw_refresh = str(attrs.get("refresh", "")).strip()
+        if raw_refresh:
+            try:
+                old_token = RefreshToken(raw_refresh)
+                old_token.blacklist()
+            except TokenError:
+                pass
+
+        access, refresh = _issue_role_tokens(user, target_portal)
+        return {
+            "access": access,
+            "refresh": refresh,
+            "portal": target_portal,
+            "user": PortalUserSerializer(
+                user, context={"portal_role": target_portal}
+            ).data,
+        }
 
 
 class LearnerRegisterSerializer(serializers.Serializer):
