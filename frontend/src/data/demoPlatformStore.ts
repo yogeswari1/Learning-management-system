@@ -34,6 +34,7 @@ import { COURSE_SAMPLE_THUMBNAILS } from "@/data/sampleData/thumbnails";
 import {
   cloneDemoInstructorData,
   createInitialDemoInstructorData,
+  normalizeDemoInstructorData,
   type DemoInstructorPortalData,
 } from "@/data/demoInstructorData";
 import {
@@ -766,9 +767,11 @@ function loadPersistedSnapshot(): DemoPlatformSnapshot {
     ) {
       return {
         ...parsed.snapshot,
-        instructorDemo: parsed.snapshot.instructorDemo
-          ? cloneDemoInstructorData(parsed.snapshot.instructorDemo)
-          : createInitialDemoInstructorData(),
+        instructorDemo: normalizeDemoInstructorData(
+          parsed.snapshot.instructorDemo
+            ? cloneDemoInstructorData(parsed.snapshot.instructorDemo)
+            : undefined
+        ),
         learnerCartIds: Array.isArray(parsed.snapshot.learnerCartIds)
           ? parsed.snapshot.learnerCartIds
           : [],

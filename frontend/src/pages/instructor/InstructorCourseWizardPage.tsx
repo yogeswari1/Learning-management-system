@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
 import {
   createInstructorCourse,
   fetchInstructorCourses,
@@ -209,6 +210,7 @@ export function InstructorCourseWizardPage() {
           </div>
         }
       />
+      <InstructorSecondaryNavigation section="courses" />
 
       {error && (
         <div

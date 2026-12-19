@@ -5,9 +5,11 @@ import {
   ArrowDownWideNarrow,
   BookOpen,
   CheckCircle2,
+  ClipboardCheck,
   ChevronLeft,
   ChevronRight,
   Eye,
+  FileEdit,
   Grid2X2,
   Layers,
   List,
@@ -27,8 +29,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
+import { InstructorKpiGrid } from "@/pages/instructor/InstructorInsights";
 import {
   fetchInstructorCourses,
+  fetchInstructorDashboard,
   submitInstructorCourseForReview,
   type InstructorCourseRecord,
   type InstructorCourseStatus,
@@ -48,6 +53,7 @@ const STATUS_FILTERS: Array<{ value: "all" | InstructorCourseStatus; label: stri
 
 export function InstructorCoursesPage() {
   const [courses, setCourses] = useState<InstructorCourseRecord[]>([]);
+  const [revenueByCourse, setRevenueByCourse] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -67,8 +73,19 @@ export function InstructorCoursesPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchInstructorCourses();
+      const [res, dashboard] = await Promise.all([
+        fetchInstructorCourses(),
+        fetchInstructorDashboard(),
+      ]);
       setCourses(res.results ?? []);
+      setRevenueByCourse(
+        Object.fromEntries(
+          (dashboard.course_performance ?? []).map((course) => [
+            course.id,
+            course.revenue,
+          ])
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load courses.");
     } finally {
@@ -105,6 +122,12 @@ export function InstructorCoursesPage() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageCourses = filtered.slice((page - 1) * pageSize, page * pageSize);
   const categories = [...new Set(courses.map((course) => course.category))].sort();
+  const courseKpis = [
+    { label: "Total Courses", value: courses.length, icon: BookOpen, detail: "Across all statuses" },
+    { label: "Published", value: courses.filter((course) => course.status === "published").length, icon: CheckCircle2, detail: "Live in the course catalog" },
+    { label: "Drafts", value: courses.filter((course) => course.status === "draft").length, icon: FileEdit, detail: "Ready for further editing" },
+    { label: "Under Review", value: courses.filter((course) => course.status === "submitted" || course.status === "under_review").length, icon: ClipboardCheck, detail: "Awaiting a review decision" },
+  ];
   const allPageSelected =
     pageCourses.length > 0 && pageCourses.every((course) => selectedIds.includes(course.id));
 
@@ -164,6 +187,7 @@ export function InstructorCoursesPage() {
           </Link>
         }
       />
+      <InstructorSecondaryNavigation section="courses" />
 
       {error && (
         <div
@@ -184,6 +208,8 @@ export function InstructorCoursesPage() {
           <span>{feedback}</span>
         </div>
       )}
+
+      <InstructorKpiGrid items={courseKpis} loading={loading} />
 
       <Card className="border-[#E8E4F3] shadow-sm">
         <CardContent className="space-y-3 p-4">
@@ -367,7 +393,7 @@ export function InstructorCoursesPage() {
       ) : (
         <Card className="overflow-hidden border-[#E8E4F3] shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1050px] text-left text-xs">
+            <table className="w-full min-w-[1120px] text-left text-xs">
               <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]">
                 <tr>
                   <th className="w-10 px-4 py-3">
@@ -377,6 +403,7 @@ export function InstructorCoursesPage() {
                   <th className="px-3 py-3 font-semibold">Category</th>
                   <th className="px-3 py-3 text-right font-semibold">Price</th>
                   <th className="px-3 py-3 text-right font-semibold">Students</th>
+                  <th className="px-3 py-3 text-right font-semibold">Revenue</th>
                   <th className="px-3 py-3 text-right font-semibold">Rating</th>
                   <th className="px-3 py-3 font-semibold">Status</th>
                   <th className="px-3 py-3 font-semibold">Last updated</th>
@@ -402,6 +429,7 @@ export function InstructorCoursesPage() {
                       <td className="px-3 py-3 text-[#64748B]">{course.category}</td>
                       <td className="px-3 py-3 text-right tabular-nums text-[#334155]">${Number(course.price).toFixed(2)}</td>
                       <td className="px-3 py-3 text-right tabular-nums text-[#64748B]">{course.enrollments_count}</td>
+                      <td className="px-3 py-3 text-right font-medium tabular-nums text-[#334155]">${(revenueByCourse[course.id] ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
                       <td className="px-3 py-3 text-right">
                         <span className="inline-flex items-center gap-1 text-[#475569]"><Star className="size-3 fill-amber-400 text-amber-500" />{course.average_rating?.toFixed(1) ?? "—"}</span>
                       </td>

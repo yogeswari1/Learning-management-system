@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
+  CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
@@ -9,6 +10,7 @@ import {
   PlusCircle,
   Save,
   User,
+  Users,
   Wallet,
   Wrench,
 } from "lucide-react";
@@ -18,8 +20,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
+import { InstructorKpiGrid, InstructorPanel } from "@/pages/instructor/InstructorInsights";
 import { useAuth } from "@/context/useAuth";
-import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import {
+  updateDemoInstructorData,
+  useDemoPlatformStore,
+} from "@/data/demoPlatformStore";
 import {
   createInstructorAssessment,
   createInstructorAssignment,
@@ -40,15 +47,25 @@ import {
 export function InstructorAssignmentsPage() {
   const [courses, setCourses] = useState<InstructorCourseRecord[]>([]);
   const [assignments, setAssignments] = useState<InstructorAssignmentItem[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
   const [courseId, setCourseId] = useState("");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [maxMarks, setMaxMarks] = useState("100");
   const [dueDays, setDueDays] = useState("7");
+  const [assignmentSearch, setAssignmentSearch] = useState("");
+  const [assignmentCourseFilter, setAssignmentCourseFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [reviewDraft, setReviewDraft] = useState<{
+    assignmentId: string;
+    submissionId: string;
+    marks: string;
+    feedback: string;
+  } | null>(null);
+  const demoMode = isInstructorDemoMode();
 
   useEffect(() => {
     Promise.all([fetchInstructorCourses(), fetchInstructorAssignments()])
@@ -56,6 +73,7 @@ export function InstructorAssignmentsPage() {
         setCourses(cRes.results ?? []);
         setCourseId(cRes.results?.[0]?.id ?? "");
         setAssignments(aRes.results ?? []);
+        setSelectedAssignmentId(aRes.results?.[0]?.id ?? "");
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Failed to load assignments.")
@@ -78,6 +96,7 @@ export function InstructorAssignmentsPage() {
         due_days: Math.max(1, Number.parseInt(dueDays, 10) || 7),
       });
       setAssignments((prev) => [created, ...prev]);
+      setSelectedAssignmentId(created.id);
       setTitle("");
       setInstructions("");
       setFeedback("Assignment attached to course.");
@@ -88,6 +107,66 @@ export function InstructorAssignmentsPage() {
     }
   }
 
+  function handleReviewSubmission(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reviewDraft || !demoMode) return;
+    const assignment = assignments.find((item) => item.id === reviewDraft.assignmentId);
+    const marks = Number(reviewDraft.marks);
+    if (
+      !assignment ||
+      !Number.isFinite(marks) ||
+      marks < 0 ||
+      marks > assignment.max_marks ||
+      !reviewDraft.feedback.trim()
+    ) {
+      setError("Enter a valid mark and feedback before saving the review.");
+      return;
+    }
+    const updateSubmission = (item: InstructorAssignmentItem): InstructorAssignmentItem => ({
+      ...item,
+      recent_submissions: item.recent_submissions?.map((submission) =>
+        submission.id === reviewDraft.submissionId
+          ? {
+              ...submission,
+              status: "graded",
+              marks,
+              feedback: reviewDraft.feedback.trim(),
+            }
+          : submission
+      ),
+    });
+    updateDemoInstructorData((current) => ({
+      ...current,
+      assignments: current.assignments.map((item) =>
+        item.id === reviewDraft.assignmentId ? updateSubmission(item) : item
+      ),
+    }));
+    setAssignments((current) =>
+      current.map((item) =>
+        item.id === reviewDraft.assignmentId ? updateSubmission(item) : item
+      )
+    );
+    setReviewDraft(null);
+    setFeedback("Submission review saved to the local demo.");
+    setError(null);
+  }
+
+  const allSubmissions = assignments.flatMap((assignment) => assignment.recent_submissions ?? []);
+  const assignmentKpis = [
+    { label: "Total Assignments", value: assignments.length, icon: ClipboardList, detail: "Across your instructor courses" },
+    { label: "Submissions Received", value: allSubmissions.length, icon: Users, detail: "Submission records available here" },
+    { label: "Pending Reviews", value: allSubmissions.filter((submission) => submission.status === "pending_review").length, icon: AlertCircle, detail: "Awaiting marks and feedback" },
+    { label: "Evaluated Submissions", value: allSubmissions.filter((submission) => submission.status === "graded").length, icon: CheckCircle2, detail: "Marked and returned to learners" },
+  ];
+  const selectedAssignment = assignments.find((item) => item.id === selectedAssignmentId);
+  const filteredAssignments = assignments.filter((item) => {
+    const query = assignmentSearch.trim().toLowerCase();
+    return (
+      (assignmentCourseFilter === "all" || item.course === assignmentCourseFilter) &&
+      (!query || item.title.toLowerCase().includes(query) || item.instructions.toLowerCase().includes(query))
+    );
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -95,6 +174,7 @@ export function InstructorAssignmentsPage() {
         title="Course Assignments"
         description="Design practical project deliverables with clear rubrics and due timelines."
       />
+      <InstructorSecondaryNavigation section="communication" />
       {error && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -105,6 +185,7 @@ export function InstructorAssignmentsPage() {
           {feedback}
         </div>
       )}
+      <InstructorKpiGrid items={assignmentKpis} loading={loading} />
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="h-fit">
           <CardHeader className="pb-3">
@@ -179,69 +260,124 @@ export function InstructorAssignmentsPage() {
           </CardContent>
         </Card>
 
-        <div className="space-y-3 lg:col-span-2">
-          {loading ? (
-            <Card>
-              <CardContent className="p-6 text-xs text-[#64748B]">Loading assignments...</CardContent>
-            </Card>
-          ) : assignments.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <ClipboardList className="mx-auto h-8 w-8 text-[#94A3B8]" />
-                <p className="mt-2 text-sm font-semibold text-[#171717]">No assignments yet</p>
-                <p className="text-xs text-[#64748B]">
-                  Add a project assignment on the left to attach it to one of your courses.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            assignments.map((item) => (
-              <Card key={item.id}>
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#171717]">{item.title}</h3>
-                    <div className="flex gap-1.5">
-                      <Badge variant="outline">{item.max_marks} marks</Badge>
-                      <Badge variant="secondary">{item.due_days}d window</Badge>
-                    </div>
-                  </div>
-                  <p className="text-xs text-[#475569]">{item.instructions}</p>
-                  {item.recent_submissions && item.recent_submissions.length > 0 && (
-                    <div className="border-t border-[#E2E8F0] pt-2">
-                      <p className="mb-1.5 text-[11px] font-semibold text-[#475569]">
-                        Recent submissions · {item.submissions_count ?? item.recent_submissions.length} total
-                      </p>
-                      <div className="space-y-1.5">
-                        {item.recent_submissions.map((submission) => (
-                          <div
-                            key={submission.id}
-                            className="flex flex-wrap items-center justify-between gap-2 text-xs"
-                          >
-                            <span className="text-[#334155]">
-                              {submission.learner_name}
-                            </span>
-                            <span className="flex items-center gap-2">
-                              <Badge
-                                variant={
-                                  submission.status === "graded" ? "success" : "warning"
-                                }
-                              >
-                                {submission.status === "graded"
-                                  ? `${submission.marks ?? 0}/${item.max_marks}`
-                                  : "Pending review"}
-                              </Badge>
-                              <span className="text-[#64748B]">
-                                {new Date(submission.submitted_at).toLocaleDateString()}
-                              </span>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
+        <div className="space-y-4 lg:col-span-2">
+          <InstructorPanel
+            title="Assignment overview"
+            description="Review submissions and select an assignment to see learner work."
+          >
+            <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_200px]">
+              <Input value={assignmentSearch} onChange={(event) => setAssignmentSearch(event.target.value)} placeholder="Search assignments..." aria-label="Search assignments" />
+              <select value={assignmentCourseFilter} onChange={(event) => setAssignmentCourseFilter(event.target.value)} aria-label="Filter assignments by course" className="h-9 rounded-md border border-[#E2E8F0] bg-white px-3 text-xs">
+                <option value="all">All courses</option>
+                {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
+              </select>
+            </div>
+            {loading ? (
+              <p className="py-6 text-center text-xs text-[#64748B]">Loading assignments...</p>
+            ) : filteredAssignments.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#64748B]">
+                {assignments.length ? "No assignments match the active search or course filter." : "Create an assignment to start collecting learner submissions."}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[660px] text-left text-xs">
+                  <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]">
+                    <tr>
+                      <th className="px-3 py-3 font-semibold">Assignment</th>
+                      <th className="px-3 py-3 font-semibold">Course</th>
+                      <th className="px-3 py-3 text-right font-semibold">Submissions</th>
+                      <th className="px-3 py-3 text-right font-semibold">To review</th>
+                      <th className="px-3 py-3 text-right font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9]">
+                    {filteredAssignments.map((item) => {
+                      const submissions = item.recent_submissions ?? [];
+                      const pending = submissions.filter((submission) => submission.status === "pending_review").length;
+                      return (
+                        <tr key={item.id} className="transition-colors hover:bg-[#FAF9FC]">
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-[#334155]">{item.title}</p>
+                            <p className="mt-1 text-[11px] text-[#64748B]">{item.max_marks} marks · {item.due_days} day window</p>
+                          </td>
+                          <td className="max-w-48 truncate px-3 py-3 text-[#64748B]">{courses.find((course) => course.id === item.course)?.title ?? "Course"}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{item.submissions_count ?? submissions.length}</td>
+                          <td className="px-3 py-3 text-right"><Badge variant={pending ? "warning" : "success"}>{pending} pending</Badge></td>
+                          <td className="px-3 py-3 text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-pressed={selectedAssignmentId === item.id}
+                              onClick={() => {
+                                setSelectedAssignmentId(item.id);
+                                const pending = submissions.find((submission) => submission.status === "pending_review");
+                                setReviewDraft(pending ? {
+                                  assignmentId: item.id,
+                                  submissionId: pending.id,
+                                  marks: "",
+                                  feedback: "",
+                                } : null);
+                              }}
+                            >
+                              Review
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </InstructorPanel>
+
+          {selectedAssignment && (
+            <InstructorPanel
+              title="Submission reviews"
+              description={`${courses.find((course) => course.id === selectedAssignment.course)?.title ?? "Course"} · ${selectedAssignment.instructions}`}
+            >
+              {(selectedAssignment.recent_submissions ?? []).length === 0 ? (
+                <p className="text-sm text-[#64748B]">No submissions are available for this assignment yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]">
+                      <tr><th className="px-3 py-3 font-semibold">Student</th><th className="px-3 py-3 font-semibold">Submitted</th><th className="px-3 py-3 font-semibold">Status / grade</th><th className="px-3 py-3 font-semibold">Feedback and action</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9]">
+                      {(selectedAssignment.recent_submissions ?? []).map((submission) => (
+                        <tr key={submission.id} className="align-top transition-colors hover:bg-[#FAF9FC]">
+                          <td className="px-3 py-3 font-semibold text-[#334155]">{submission.learner_name}</td>
+                          <td className="whitespace-nowrap px-3 py-3 text-[#64748B]">{new Date(submission.submitted_at).toLocaleDateString()}</td>
+                          <td className="px-3 py-3">
+                            <Badge variant={submission.status === "graded" ? "success" : "warning"}>
+                              {submission.status === "graded" ? `${submission.marks ?? 0}/${selectedAssignment.max_marks}` : "Pending review"}
+                            </Badge>
+                          </td>
+                          <td className="min-w-[320px] px-3 py-3">
+                            {submission.status === "graded" && submission.feedback ? (
+                              <p className="text-[#64748B]">{submission.feedback}</p>
+                            ) : demoMode ? (
+                              <div className="space-y-2">
+                                <Button type="button" size="sm" variant="outline" onClick={() => setReviewDraft({ assignmentId: selectedAssignment.id, submissionId: submission.id, marks: "", feedback: "" })}>Add review</Button>
+                                {reviewDraft?.submissionId === submission.id && (
+                                  <form onSubmit={handleReviewSubmission} className="grid gap-2 sm:grid-cols-[100px_minmax(0,1fr)_auto]">
+                                    <Input type="number" min="0" max={selectedAssignment.max_marks} value={reviewDraft.marks} onChange={(event) => setReviewDraft({ ...reviewDraft, marks: event.target.value })} aria-label="Submission mark" placeholder={`0–${selectedAssignment.max_marks}`} required />
+                                    <Input value={reviewDraft.feedback} onChange={(event) => setReviewDraft({ ...reviewDraft, feedback: event.target.value })} aria-label="Submission feedback" placeholder="Feedback for the learner" required />
+                                    <Button type="submit" size="sm">Save review</Button>
+                                  </form>
+                                )}
+                              </div>
+                            ) : <span className="text-[#94A3B8]">Review action unavailable.</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </InstructorPanel>
           )}
         </div>
       </div>
@@ -487,10 +623,51 @@ export function InstructorAssessmentsPage() {
   );
 }
 
+function RevenueTrendChart({
+  items,
+}: {
+  items: NonNullable<InstructorDashboardPayload["monthly_revenue"]>;
+}) {
+  if (!items.length) {
+    return <p className="py-8 text-center text-sm text-[#64748B]">Monthly revenue records are not available.</p>;
+  }
+  const width = 640;
+  const height = 220;
+  const padding = { left: 18, right: 18, top: 20, bottom: 32 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const max = Math.max(1, ...items.map((item) => item.revenue));
+  const points = items.map((item, index) => ({
+    x: padding.left + (items.length === 1 ? plotWidth / 2 : (index / (items.length - 1)) * plotWidth),
+    y: padding.top + plotHeight - (item.revenue / max) * plotHeight,
+    item,
+  }));
+  const line = points.map((point) => `${point.x},${point.y}`).join(" ");
+  const area = `${padding.left},${padding.top + plotHeight} ${line} ${padding.left + plotWidth},${padding.top + plotHeight}`;
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label="Monthly revenue area chart">
+      {[0, 1, 2, 3].map((lineIndex) => {
+        const y = padding.top + (plotHeight / 3) * lineIndex;
+        return <line key={lineIndex} x1={padding.left} x2={width - padding.right} y1={y} y2={y} stroke="#E2E8F0" strokeDasharray="4 5" />;
+      })}
+      <defs><linearGradient id="instructor-revenue-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.28" /><stop offset="100%" stopColor="#8B5CF6" stopOpacity="0.02" /></linearGradient></defs>
+      <polygon points={area} fill="url(#instructor-revenue-area)" />
+      <polyline points={line} fill="none" stroke="#6D28D9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      {points.map(({ x, y, item }) => (
+        <g key={item.month}>
+          <circle cx={x} cy={y} r="4" fill="white" stroke="#6D28D9" strokeWidth="2"><title>{`${item.month}: $${item.revenue.toFixed(2)}`}</title></circle>
+          <text x={x} y={height - 8} textAnchor="middle" fontSize="11" fill="#64748B">{item.month}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function InstructorRevenuePage() {
   const [data, setData] = useState<InstructorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => new Date());
 
   useEffect(() => {
     fetchInstructorDashboard()
@@ -500,6 +677,21 @@ export function InstructorRevenuePage() {
       )
       .finally(() => setLoading(false));
   }, []);
+  const transactions = data?.revenue_transactions ?? [];
+  const thisMonthRevenue = transactions
+    .filter((transaction) => {
+      const date = new Date(transaction.created_at);
+      return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+    })
+    .reduce((sum, transaction) => sum + transaction.amount, 0);
+  const revenueKpis = [
+    { label: "Total Revenue", value: `$${Number(data?.kpis.total_revenue ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`, icon: DollarSign, detail: "Recorded enrollment payments" },
+    { label: "This Month", value: `$${thisMonthRevenue.toLocaleString(undefined, { maximumFractionDigits: 2 })}`, icon: CalendarDays, detail: "Transactions dated this month" },
+    { label: "Pending Payout", value: "Not tracked", icon: Wallet, detail: "Payout ledger is not connected" },
+    { label: "Completed Payouts", value: "Not tracked", icon: CheckCircle2, detail: "Payout ledger is not connected" },
+  ];
+  const topCourses = [...(data?.course_performance ?? [])].sort((a, b) => b.revenue - a.revenue);
+  const maximumCourseRevenue = Math.max(1, ...topCourses.map((course) => course.revenue));
 
   return (
     <div className="space-y-6">
@@ -512,68 +704,41 @@ export function InstructorRevenuePage() {
             : "Course revenue totaled from recorded course enrollment payments."
         }
       />
+      <InstructorSecondaryNavigation section="performance" />
       {error && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
       )}
-      {data?.monthly_revenue && data.monthly_revenue.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold text-[#171717]">
-              Monthly Revenue
-            </CardTitle>
-            <p className="text-xs text-[#64748B]">
-              Revenue and enrollments aggregated from the same transaction records
-            </p>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-              {data.monthly_revenue.map((month) => {
-                const maxRevenue = Math.max(
-                  1,
-                  ...data.monthly_revenue!.map((item) => item.revenue)
-                );
-                return (
-                  <div
-                    key={month.month}
-                    className="flex min-w-0 flex-col items-center gap-2"
-                  >
-                    <span className="text-xs font-semibold text-[#334155]">
-                      ${month.revenue.toFixed(2)}
-                    </span>
-                    <div className="flex h-24 w-full items-end rounded-t bg-[#F5F3FF]">
-                      <div
-                        className="w-full rounded-t bg-[#6D28D9]"
-                        style={{
-                          height: `${Math.max(8, (month.revenue / maxRevenue) * 100)}%`,
-                        }}
-                        title={`${month.enrollments} enrollments`}
-                      />
-                    </div>
-                    <span className="text-[11px] text-[#64748B]">
-                      {month.month} · {month.enrollments} enrollments
-                    </span>
+      <InstructorKpiGrid items={revenueKpis} loading={loading} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <InstructorPanel title="Monthly revenue" description="Recorded enrollment revenue by month.">
+          <RevenueTrendChart items={data?.monthly_revenue ?? []} />
+        </InstructorPanel>
+        <InstructorPanel title="Course-wise revenue" description="Gross revenue aggregated from recorded transactions.">
+          {topCourses.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#64748B]">No course revenue is available.</p>
+          ) : (
+            <div className="space-y-4">
+              {topCourses.slice(0, 6).map((course) => (
+                <div key={course.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="min-w-0 truncate font-medium text-[#334155]">{course.title}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-[#475569]">${course.revenue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
                   </div>
-                );
-              })}
+                  <div className="h-2 overflow-hidden rounded-full bg-[#F1F5F9]">
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#6D28D9] to-[#A78BFA]" style={{ width: `${course.revenue ? Math.max(3, (course.revenue / maximumCourseRevenue) * 100) : 0}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
-          </CardContent>
-        </Card>
-      )}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <div>
-            <CardTitle className="text-base font-bold text-[#171717]">
-              Recorded Earnings Summary
-            </CardTitle>
-            <p className="text-xs text-[#64748B]">
-              Total accrued tuition: ${Number(data?.kpis.total_revenue ?? 0).toFixed(2)}
-            </p>
-          </div>
-          <DollarSign className="h-5 w-5 text-[#16A34A]" />
-        </CardHeader>
-        <CardContent>
+          )}
+        </InstructorPanel>
+      </div>
+      <InstructorPanel
+        title="Recorded earnings summary"
+        description={`Total recorded revenue: $${Number(data?.kpis.total_revenue ?? 0).toFixed(2)}`}
+      >
           {loading ? (
             <p className="text-xs text-[#64748B]">Loading revenue records...</p>
           ) : !data?.course_performance.length ? (
@@ -582,24 +747,19 @@ export function InstructorRevenuePage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#E2E8F0] text-xs uppercase text-[#64748B]">
-                    <th className="py-2 pr-4">Course</th>
-                    <th className="py-2 pr-4 text-right">Price</th>
-                    <th className="py-2 pr-4 text-right">Enrollments</th>
-                    <th className="py-2 text-right">Gross Revenue</th>
-                  </tr>
+              <table className="w-full min-w-[640px] text-left text-xs">
+                <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]">
+                  <tr><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 text-right font-semibold">Price</th><th className="px-3 py-3 text-right font-semibold">Enrollments</th><th className="px-3 py-3 text-right font-semibold">Gross revenue</th></tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#F1F5F9]">
                   {data.course_performance.map((row) => (
-                    <tr key={row.id}>
-                      <td className="py-3 pr-4 font-medium text-[#171717]">{row.title}</td>
-                      <td className="py-3 pr-4 text-right text-xs text-[#64748B]">
+                    <tr key={row.id} className="hover:bg-[#FAF9FC]">
+                      <td className="px-3 py-3 font-medium text-[#334155]">{row.title}</td>
+                      <td className="px-3 py-3 text-right text-[#64748B]">
                         ${row.price.toFixed(2)}
                       </td>
-                      <td className="py-3 pr-4 text-right">{row.enrollments}</td>
-                      <td className="py-3 text-right font-bold text-[#16A34A]">
+                      <td className="px-3 py-3 text-right tabular-nums">{row.enrollments}</td>
+                      <td className="px-3 py-3 text-right font-bold text-emerald-700">
                         ${row.revenue.toFixed(2)}
                       </td>
                     </tr>
@@ -608,29 +768,18 @@ export function InstructorRevenuePage() {
               </table>
             </div>
           )}
-        </CardContent>
-      </Card>
-      {data?.revenue_transactions && data.revenue_transactions.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold text-[#171717]">
-              Recent Revenue Transactions
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="overflow-x-auto">
+      </InstructorPanel>
+      {transactions.length > 0 && (
+        <InstructorPanel title="Recent revenue transactions" description="Individual enrollment payments recorded for your courses.">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] text-xs uppercase text-[#64748B]">
-                  <th className="py-2 pr-4">Learner</th>
-                  <th className="py-2 pr-4">Course</th>
-                  <th className="py-2 pr-4">Date</th>
-                  <th className="py-2 text-right">Amount</th>
-                </tr>
+              <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]">
+                <tr><th className="px-3 py-3 font-semibold">Learner</th><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 font-semibold">Date</th><th className="px-3 py-3 text-right font-semibold">Amount</th></tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {data.revenue_transactions.map((transaction) => (
-                  <tr key={transaction.id}>
-                    <td className="py-2.5 pr-4">
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {transactions.map((transaction) => (
+                  <tr key={transaction.id} className="hover:bg-[#FAF9FC]">
+                    <td className="px-3 py-3">
                       <p className="font-medium text-[#171717]">
                         {transaction.learner_name}
                       </p>
@@ -638,21 +787,21 @@ export function InstructorRevenuePage() {
                         {transaction.learner_email}
                       </p>
                     </td>
-                    <td className="py-2.5 pr-4 text-xs text-[#334155]">
+                    <td className="px-3 py-3 text-xs text-[#334155]">
                       {transaction.course_title}
                     </td>
-                    <td className="py-2.5 pr-4 text-xs text-[#64748B]">
+                    <td className="px-3 py-3 text-xs text-[#64748B]">
                       {new Date(transaction.created_at).toLocaleDateString()}
                     </td>
-                    <td className="py-2.5 text-right font-semibold text-[#16A34A]">
+                    <td className="px-3 py-3 text-right font-semibold text-emerald-700">
                       {transaction.currency} {transaction.amount.toFixed(2)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </CardContent>
-        </Card>
+          </div>
+        </InstructorPanel>
       )}
     </div>
   );

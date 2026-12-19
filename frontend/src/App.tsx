@@ -13,7 +13,6 @@ import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculu
 import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
 import {
   InstructorAnnouncementsPage,
-  InstructorPerformancePage,
   InstructorQuestionsPage,
   InstructorReviewsPage,
   InstructorStudentsPage,
@@ -24,8 +23,17 @@ import {
   InstructorPayoutSettingsPage,
   InstructorProfilePage,
   InstructorRevenuePage,
-  InstructorToolsPage,
 } from "@/pages/instructor/InstructorOperationsPages";
+import {
+  InstructorContentQualityPage,
+  InstructorCourseBundlesPage,
+  InstructorEngagementPage,
+  InstructorMessagesPage,
+  InstructorResourceDetailPage,
+  InstructorResourcesPage,
+  InstructorToolsPage,
+  InstructorTrafficConversionPage,
+} from "@/pages/instructor/InstructorWorkspacePages";
 import { InstructorManagementPage } from "@/pages/instructors/InstructorManagementPage";
 import { LearnerAssessmentsPage } from "@/pages/learner/LearnerAssessmentsPage";
 import { LearnerAssignmentsPage } from "@/pages/learner/LearnerAssignmentsPage";
@@ -184,7 +192,26 @@ export function AppRoutes() {
           />
           <Route
             path="/instructor/performance"
-            element={<InstructorPerformancePage />}
+            element={<Navigate to="/instructor" replace />}
+          />
+          <Route
+            path="/instructor/course-bundles"
+            element={<InstructorCourseBundlesPage />}
+          />
+          <Route path="/instructor/messages" element={<InstructorMessagesPage />} />
+          <Route path="/instructor/engagement" element={<InstructorEngagementPage />} />
+          <Route
+            path="/instructor/content-quality"
+            element={<InstructorContentQualityPage />}
+          />
+          <Route
+            path="/instructor/traffic-conversion"
+            element={<InstructorTrafficConversionPage />}
+          />
+          <Route path="/instructor/resources" element={<InstructorResourcesPage />} />
+          <Route
+            path="/instructor/resources/:resourceId"
+            element={<InstructorResourceDetailPage />}
           />
           <Route path="/instructor/students" element={<InstructorStudentsPage />} />
           <Route path="/instructor/reviews" element={<InstructorReviewsPage />} />

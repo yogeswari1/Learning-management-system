@@ -20,9 +20,76 @@ export interface DemoInstructorPortalData {
   reviews: InstructorReviewItem[];
   activities: InstructorActivityItem[];
   questions: InstructorQuestionItem[];
-  announcements: InstructorAnnouncementItem[];
+  announcements: DemoInstructorAnnouncementItem[];
   assignments: InstructorAssignmentItem[];
   assessments: InstructorAssessmentItem[];
+  bundles: DemoInstructorCourseBundle[];
+  conversations: DemoInstructorConversation[];
+  coupons: DemoInstructorCoupon[];
+  traffic: DemoInstructorTrafficData;
+  learningSessions: DemoInstructorLearningSession[];
+}
+
+export interface DemoInstructorAnnouncementItem extends InstructorAnnouncementItem {
+  status?: "published" | "archived";
+}
+
+export interface DemoInstructorCourseBundle {
+  id: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  price: number;
+  courseIds: string[];
+  status: "draft" | "published";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DemoInstructorMessage {
+  id: string;
+  sender: "student" | "instructor";
+  body: string;
+  createdAt: string;
+}
+
+export interface DemoInstructorConversation {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  studentName: string;
+  studentEmail: string;
+  unreadCount: number;
+  messages: DemoInstructorMessage[];
+}
+
+export interface DemoInstructorCoupon {
+  id: string;
+  code: string;
+  courseIds: string[];
+  discountType: "percentage" | "fixed";
+  discountValue: number;
+  validFrom: string;
+  validUntil: string;
+  status: "active" | "scheduled" | "expired";
+  createdAt: string;
+}
+
+export interface DemoInstructorTrafficData {
+  uniqueVisitors: number;
+  wishlistAdds: Array<{ courseId: string; count: number }>;
+  courseViews: Array<{ courseId: string; views: number }>;
+  sources: Array<{ source: string; visits: number }>;
+}
+
+export interface DemoInstructorLearningSession {
+  id: string;
+  courseId: string;
+  learnerName: string;
+  learnerEmail: string;
+  date: string;
+  durationMinutes: number;
+  lessonsCompleted: number;
 }
 
 const instructorId = "demo-instructor-alex";
@@ -437,10 +504,10 @@ export function createInitialDemoInstructorData(): DemoInstructorPortalData {
       { id: "demo-question-5", course: "demo-inst-course-web", course_title: "Modern Web Development: HTML, CSS & JavaScript", student_name: "Henry Wilson", student_email: "henry.wilson@example.test", question_text: "What is the best way to test keyboard focus order on the capstone?", instructor_reply: "", replied_at: null, status: "open", created_at: "2026-12-17T10:00:00Z" },
     ],
     announcements: [
-      { id: "demo-announcement-1", course: "demo-inst-course-web", course_title: "Modern Web Development: HTML, CSS & JavaScript", title: "New responsive layout practice files", body: "I added a small set of layout exercises and a checklist for testing at tablet and mobile breakpoints.", created_at: "2026-12-09T09:00:00Z" },
-      { id: "demo-announcement-2", course: "demo-inst-course-python", course_title: "Python Programming for Practical Automation", title: "Optional pytest walkthrough", body: "The new walkthrough shows how to isolate file-based tests with temporary directories. It is available in the testing module.", created_at: "2026-11-28T12:00:00Z" },
-      { id: "demo-announcement-3", course: "demo-inst-course-data", course_title: "Applied Data Science with Python and SQL", title: "Case study dataset updated", body: "The customer-retention dataset now includes a data dictionary and notes about missing-value assumptions.", created_at: "2026-11-19T15:30:00Z" },
-      { id: "demo-announcement-4", course: "demo-inst-course-cloud", course_title: "Cloud Computing Essentials: AWS Architecture", title: "Cloud cost review session", body: "A short cost-review checklist is now attached to the architecture lab. Bring your questions to the Q&A section.", created_at: "2026-10-24T10:15:00Z" },
+      { id: "demo-announcement-1", course: "demo-inst-course-web", course_title: "Modern Web Development: HTML, CSS & JavaScript", title: "New responsive layout practice files", body: "I added a small set of layout exercises and a checklist for testing at tablet and mobile breakpoints.", created_at: "2026-12-09T09:00:00Z", status: "published" },
+      { id: "demo-announcement-2", course: "demo-inst-course-python", course_title: "Python Programming for Practical Automation", title: "Optional pytest walkthrough", body: "The new walkthrough shows how to isolate file-based tests with temporary directories. It is available in the testing module.", created_at: "2026-11-28T12:00:00Z", status: "published" },
+      { id: "demo-announcement-3", course: "demo-inst-course-data", course_title: "Applied Data Science with Python and SQL", title: "Case study dataset updated", body: "The customer-retention dataset now includes a data dictionary and notes about missing-value assumptions.", created_at: "2026-11-19T15:30:00Z", status: "published" },
+      { id: "demo-announcement-4", course: "demo-inst-course-cloud", course_title: "Cloud Computing Essentials: AWS Architecture", title: "Cloud cost review session", body: "A short cost-review checklist is now attached to the architecture lab. Bring your questions to the Q&A section.", created_at: "2026-10-24T10:15:00Z", status: "published" },
     ],
     assignments: [
       {
@@ -559,6 +626,124 @@ export function createInitialDemoInstructorData(): DemoInstructorPortalData {
           { id: "demo-result-cloud-2", learner_name: "Zara Ahmed", learner_email: "zara.ahmed@example.test", score_pct: 97, status: "passed", submitted_at: "2026-10-06T09:20:00Z" },
         ],
       },
+    ],
+    bundles: [
+      {
+        id: "demo-bundle-web-career",
+        title: "Web Developer Career Starter",
+        description: "A practical path from responsive web foundations to a full-stack React portfolio.",
+        thumbnailUrl: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=960&q=80",
+        price: 119,
+        courseIds: ["demo-inst-course-web", "demo-inst-course-react"],
+        status: "published",
+        createdAt: "2026-11-20T09:00:00Z",
+        updatedAt: "2026-12-12T09:00:00Z",
+      },
+      {
+        id: "demo-bundle-data-cloud",
+        title: "Data and Cloud Foundations",
+        description: "Combine applied analytics with secure, resilient cloud architecture.",
+        thumbnailUrl: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=960&q=80",
+        price: 149,
+        courseIds: ["demo-inst-course-data", "demo-inst-course-cloud"],
+        status: "draft",
+        createdAt: "2026-12-01T09:00:00Z",
+        updatedAt: "2026-12-14T09:00:00Z",
+      },
+    ],
+    conversations: [
+      {
+        id: "demo-conversation-maya",
+        courseId: "demo-inst-course-web",
+        courseTitle: "Modern Web Development: HTML, CSS & JavaScript",
+        studentName: "Maya Patel",
+        studentEmail: "maya.patel@example.test",
+        unreadCount: 1,
+        messages: [
+          { id: "demo-message-maya-1", sender: "student", body: "I have finished the responsive layout module. Is there a good way to check the page at tablet widths?", createdAt: "2026-12-15T13:10:00Z" },
+          { id: "demo-message-maya-2", sender: "instructor", body: "Try the browser responsive tools at 768px and 1024px, then check keyboard navigation at both widths.", createdAt: "2026-12-15T14:05:00Z" },
+          { id: "demo-message-maya-3", sender: "student", body: "Thanks, I will include those checks in my portfolio notes.", createdAt: "2026-12-17T09:25:00Z" },
+        ],
+      },
+      {
+        id: "demo-conversation-ethan",
+        courseId: "demo-inst-course-python",
+        courseTitle: "Python Programming for Practical Automation",
+        studentName: "Ethan Brooks",
+        studentEmail: "ethan.brooks@example.test",
+        unreadCount: 0,
+        messages: [
+          { id: "demo-message-ethan-1", sender: "student", body: "The API automation section helped me simplify a weekly report.", createdAt: "2026-12-11T11:00:00Z" },
+          { id: "demo-message-ethan-2", sender: "instructor", body: "Great work. Keep the report parsing isolated from the API client so each part stays easy to test.", createdAt: "2026-12-11T12:15:00Z" },
+        ],
+      },
+      {
+        id: "demo-conversation-priya",
+        courseId: "demo-inst-course-data",
+        courseTitle: "Applied Data Science with Python and SQL",
+        studentName: "Priya Nair",
+        studentEmail: "priya.nair@example.test",
+        unreadCount: 2,
+        messages: [
+          { id: "demo-message-priya-1", sender: "student", body: "I submitted my data-cleaning assessment. Could you clarify whether to explain imputation choices?", createdAt: "2026-12-18T10:30:00Z" },
+        ],
+      },
+    ],
+    coupons: [
+      {
+        id: "demo-coupon-welcome",
+        code: "ALEXWELCOME",
+        courseIds: ["demo-inst-course-web", "demo-inst-course-python"],
+        discountType: "percentage",
+        discountValue: 15,
+        validFrom: "2026-12-01",
+        validUntil: "2027-01-31",
+        status: "active",
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+    ],
+    traffic: {
+      uniqueVisitors: 4080,
+      wishlistAdds: [
+        { courseId: "demo-inst-course-web", count: 48 },
+        { courseId: "demo-inst-course-python", count: 37 },
+        { courseId: "demo-inst-course-java", count: 12 },
+        { courseId: "demo-inst-course-react", count: 29 },
+        { courseId: "demo-inst-course-data", count: 31 },
+        { courseId: "demo-inst-course-cloud", count: 24 },
+        { courseId: "demo-inst-course-devops", count: 18 },
+        { courseId: "demo-inst-course-ux", count: 15 },
+      ],
+      courseViews: [
+        { courseId: "demo-inst-course-web", views: 1520 },
+        { courseId: "demo-inst-course-python", views: 930 },
+        { courseId: "demo-inst-course-java", views: 160 },
+        { courseId: "demo-inst-course-react", views: 840 },
+        { courseId: "demo-inst-course-data", views: 1180 },
+        { courseId: "demo-inst-course-cloud", views: 760 },
+        { courseId: "demo-inst-course-devops", views: 480 },
+        { courseId: "demo-inst-course-ux", views: 520 },
+      ],
+      sources: [
+        { source: "Search", visits: 2430 },
+        { source: "Direct", visits: 1680 },
+        { source: "Social", visits: 1320 },
+        { source: "Referrals", visits: 960 },
+      ],
+    },
+    learningSessions: [
+      { id: "demo-session-01", courseId: "demo-inst-course-web", learnerName: "Maya Patel", learnerEmail: "maya.patel@example.test", date: "2026-12-18T14:10:00Z", durationMinutes: 46, lessonsCompleted: 2 },
+      { id: "demo-session-02", courseId: "demo-inst-course-python", learnerName: "Ethan Brooks", learnerEmail: "ethan.brooks@example.test", date: "2026-12-17T16:30:00Z", durationMinutes: 52, lessonsCompleted: 3 },
+      { id: "demo-session-03", courseId: "demo-inst-course-data", learnerName: "Priya Nair", learnerEmail: "priya.nair@example.test", date: "2026-12-16T10:20:00Z", durationMinutes: 38, lessonsCompleted: 1 },
+      { id: "demo-session-04", courseId: "demo-inst-course-cloud", learnerName: "Noah Williams", learnerEmail: "noah.williams@example.test", date: "2026-12-15T12:40:00Z", durationMinutes: 61, lessonsCompleted: 2 },
+      { id: "demo-session-05", courseId: "demo-inst-course-web", learnerName: "Sofia Chen", learnerEmail: "sofia.chen@example.test", date: "2026-12-14T09:35:00Z", durationMinutes: 33, lessonsCompleted: 1 },
+      { id: "demo-session-06", courseId: "demo-inst-course-python", learnerName: "Lucas Martin", learnerEmail: "lucas.martin@example.test", date: "2026-12-12T18:05:00Z", durationMinutes: 44, lessonsCompleted: 2 },
+      { id: "demo-session-07", courseId: "demo-inst-course-data", learnerName: "Amara Okafor", learnerEmail: "amara.okafor@example.test", date: "2026-12-11T13:15:00Z", durationMinutes: 57, lessonsCompleted: 2 },
+      { id: "demo-session-08", courseId: "demo-inst-course-cloud", learnerName: "Oliver James", learnerEmail: "oliver.james@example.test", date: "2026-12-09T15:50:00Z", durationMinutes: 41, lessonsCompleted: 1 },
+      { id: "demo-session-09", courseId: "demo-inst-course-web", learnerName: "Ava Rodriguez", learnerEmail: "ava.rodriguez@example.test", date: "2026-12-07T11:25:00Z", durationMinutes: 49, lessonsCompleted: 2 },
+      { id: "demo-session-10", courseId: "demo-inst-course-python", learnerName: "Maya Patel", learnerEmail: "maya.patel@example.test", date: "2026-12-05T17:10:00Z", durationMinutes: 36, lessonsCompleted: 1 },
+      { id: "demo-session-11", courseId: "demo-inst-course-data", learnerName: "Gabriel Silva", learnerEmail: "gabriel.silva@example.test", date: "2026-12-03T08:55:00Z", durationMinutes: 55, lessonsCompleted: 2 },
+      { id: "demo-session-12", courseId: "demo-inst-course-cloud", learnerName: "Zara Ahmed", learnerEmail: "zara.ahmed@example.test", date: "2026-12-01T14:00:00Z", durationMinutes: 42, lessonsCompleted: 1 },
     ],
   };
 }
@@ -686,4 +871,34 @@ export function cloneDemoInstructorData(
   data: DemoInstructorPortalData
 ): DemoInstructorPortalData {
   return structuredClone(data);
+}
+
+export function normalizeDemoInstructorData(
+  data: Partial<DemoInstructorPortalData> | undefined
+): DemoInstructorPortalData {
+  const initial = createInitialDemoInstructorData();
+  return {
+    ...initial,
+    ...data,
+    profile: data?.profile ?? initial.profile,
+    courses: data?.courses ?? initial.courses,
+    students: data?.students ?? initial.students,
+    reviews: data?.reviews ?? initial.reviews,
+    activities: data?.activities ?? initial.activities,
+    questions: data?.questions ?? initial.questions,
+    announcements: data?.announcements ?? initial.announcements,
+    assignments: data?.assignments ?? initial.assignments,
+    assessments: data?.assessments ?? initial.assessments,
+    bundles: data?.bundles ?? initial.bundles,
+    conversations: data?.conversations ?? initial.conversations,
+    coupons: data?.coupons ?? initial.coupons,
+    traffic: {
+      ...initial.traffic,
+      ...data?.traffic,
+      wishlistAdds: data?.traffic?.wishlistAdds ?? initial.traffic.wishlistAdds,
+      courseViews: data?.traffic?.courseViews ?? initial.traffic.courseViews,
+      sources: data?.traffic?.sources ?? initial.traffic.sources,
+    },
+    learningSessions: data?.learningSessions ?? initial.learningSessions,
+  };
 }

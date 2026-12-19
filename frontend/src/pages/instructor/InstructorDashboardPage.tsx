@@ -20,6 +20,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InstructorDashboardCharts } from "@/pages/instructor/InstructorDashboardCharts";
+import { InstructorKpiGrid } from "@/pages/instructor/InstructorInsights";
+import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
 import {
   fetchInstructorDashboard,
   type InstructorDashboardPayload,
@@ -75,11 +77,11 @@ export function InstructorDashboardPage() {
     (data?.status_summary?.submitted ?? 0) +
     (data?.status_summary?.under_review ?? 0);
   const kpiItems = [
-    { label: "Total Courses", value: kpis?.total_courses ?? 0, icon: BookOpen, tone: "violet" },
-    { label: "Published Courses", value: kpis?.published_courses ?? 0, icon: Globe, tone: "green" },
-    { label: "Total Students", value: kpis?.total_students ?? 0, icon: Users, tone: "blue" },
-    { label: "Total Enrollments", value: kpis?.total_enrollments ?? 0, icon: GraduationCap, tone: "violet" },
-    { label: "Total Revenue", value: formatMoney(kpis?.total_revenue ?? 0), icon: DollarSign, tone: "green" },
+    { label: "Total Courses", value: kpis?.total_courses ?? 0, icon: BookOpen, detail: "Current instructor portfolio" },
+    { label: "Published Courses", value: kpis?.published_courses ?? 0, icon: Globe, detail: "Available in the course catalog" },
+    { label: "Total Students", value: kpis?.total_students ?? 0, icon: Users, detail: "Unique enrolled learners" },
+    { label: "Total Enrollments", value: kpis?.total_enrollments ?? 0, icon: GraduationCap, detail: "Active and completed records" },
+    { label: "Total Revenue", value: formatMoney(kpis?.total_revenue ?? 0), icon: DollarSign, detail: "Recorded enrollment payments" },
     {
       label: "Average Course Rating",
       value:
@@ -87,10 +89,10 @@ export function InstructorDashboardPage() {
           ? `${kpis.average_rating.toFixed(1)} / 5`
           : "—",
       icon: Star,
-      tone: "amber",
+      detail: "Across submitted learner reviews",
     },
-    { label: "Pending Course Reviews", value: pendingReviews, icon: ClipboardCheck, tone: "amber" },
-    { label: "Draft Courses", value: kpis?.draft_courses ?? 0, icon: FileEdit, tone: "slate" },
+    { label: "Pending Course Reviews", value: pendingReviews, icon: ClipboardCheck, detail: "Submitted and awaiting review" },
+    { label: "Draft Courses", value: kpis?.draft_courses ?? 0, icon: FileEdit, detail: "Not yet submitted for review" },
   ] as const;
   const performance = [...(data?.course_performance ?? [])].sort(
     (a, b) => b.revenue - a.revenue || b.enrollments - a.enrollments
@@ -128,6 +130,7 @@ export function InstructorDashboardPage() {
           </div>
         }
       />
+      <InstructorSecondaryNavigation section="performance" />
 
       {error && (
         <div
@@ -140,49 +143,7 @@ export function InstructorDashboardPage() {
       )}
 
       <section aria-label="Instructor overview KPIs">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {kpiItems.map(({ label, value, icon: Icon, tone }) => (
-            <Card
-              key={label}
-              className="border-[#E8E4F3] py-0 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-md"
-            >
-              <CardContent className="flex min-h-28 items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#64748B]">{label}</p>
-                  {loading ? (
-                    <Skeleton className="mt-2 h-8 w-20" />
-                  ) : (
-                    <p className="mt-1.5 truncate text-2xl font-bold tracking-tight text-[#171717] tabular-nums">
-                      {value}
-                    </p>
-                  )}
-                  <p className="mt-1 text-[11px] text-[#94A3B8]">
-                    {label === "Pending Course Reviews"
-                      ? "Submitted and awaiting review"
-                      : label === "Average Course Rating"
-                        ? "Across submitted learner reviews"
-                        : "Current instructor portfolio"}
-                  </p>
-                </div>
-                <span
-                  className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
-                    tone === "green"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : tone === "amber"
-                        ? "bg-amber-50 text-amber-700"
-                        : tone === "blue"
-                          ? "bg-sky-50 text-sky-700"
-                          : tone === "slate"
-                            ? "bg-slate-100 text-slate-700"
-                            : "bg-violet-50 text-[#6D28D9]"
-                  }`}
-                >
-                  <Icon className="size-5" />
-                </span>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <InstructorKpiGrid items={[...kpiItems]} loading={loading} />
       </section>
 
       {loading ? (

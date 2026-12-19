@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
 import {
   createCourseLecture,
   createCourseSection,
@@ -184,6 +185,7 @@ export function InstructorCurriculumPage() {
           )
         }
       />
+      <InstructorSecondaryNavigation section="courses" />
 
       {error && (
         <div
