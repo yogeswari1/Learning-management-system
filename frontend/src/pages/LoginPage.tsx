@@ -73,6 +73,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loginRole, setLoginRole] = useState<"super_admin" | "learner">("super_admin");
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -136,8 +137,10 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
     setIsSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(redirectTo, { replace: true });
+      if(loginRole==="learner"){  await loginLearner(email.trim(), password);
+  navigate("/learn", { replace: true });} else{  await login(email.trim(), password);
+  navigate("/", { replace: true });}
+
     } catch (err) {
       if (err instanceof ApiError) {
         setSubmitError(err.message);
@@ -236,12 +239,31 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
               <h1 className="text-2xl font-extrabold tracking-tight text-[#171717]">
                 Sign in to HRX LMS
               </h1>
-              <p className="text-xs text-[#64748B]">
-                Authorized Super Administrators only · Enter provisioned console
-                credentials
-              </p>
+               <p className="text-xs text-[#64748B]">
+  {loginRole === "learner"
+    ? "Sign in with your Learner account"
+    : "Authorized Super Administrators only · Enter provisioned console credentials"}
+</p>
             </div>
+                                  <div className="grid grid-cols-2 gap-2">
+  <Button
+    type="button"
+    variant={loginRole === "super_admin" ? "default" : "outline"}
+    onClick={() => setLoginRole("super_admin")}
+    disabled={isSubmitting}
+  >
+    Super Admin
+  </Button>
 
+  <Button
+    type="button"
+    variant={loginRole === "learner" ? "default" : "outline"}
+    onClick={() => setLoginRole("learner")}
+    disabled={isSubmitting}
+  >
+    Learner
+  </Button>
+</div>
             <form
               onSubmit={(e) => void handleSubmit(e)}
               noValidate
@@ -269,7 +291,11 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="superadmin@company.com"
+                  placeholder={
+  loginRole === "learner"
+    ? "learner@example.com"
+    : "superadmin@company.com"
+}
                   value={email}
                   onChange={(e) => handleEmailChange(e.target.value)}
                   onBlur={() => {
