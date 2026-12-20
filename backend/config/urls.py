@@ -16,4 +16,5 @@ urlpatterns = [
     path("api/v1/public/lms/", include("apps.lms.public_urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),
+    path("api/v1/", include("apps.lms.superadmin_urls")),
 ]

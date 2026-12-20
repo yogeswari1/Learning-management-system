@@ -9,10 +9,10 @@ import {
 } from "@/data/demoPlatformStore";
 
 export const INSTRUCTOR_DEMO_MODE_ENABLED =
-  import.meta.env.DEV || import.meta.env.VITE_HRX_INSTRUCTOR_DEMO_MODE === "true";
+  import.meta.env.VITE_HRX_INSTRUCTOR_DEMO_MODE === "true";
 
 export function isInstructorDemoMode(): boolean {
-  return INSTRUCTOR_DEMO_MODE_ENABLED;
+  return import.meta.env.VITE_HRX_INSTRUCTOR_DEMO_MODE === "true";
 }
 
 function demoTimestamp(): string {
@@ -316,17 +316,74 @@ export interface BackendAuditLogItem {
   created_at: string;
 }
 
+let instructorAccessDeniedHandler: ((message: string) => void) | null = null;
+
+export function setInstructorAccessDeniedHandler(
+  handler: ((message: string) => void) | null
+): void {
+  instructorAccessDeniedHandler = handler;
+}
+
+async function parseInstructorError(
+  response: Response,
+  fallback: string
+): Promise<string> {
+  const fallbackWithStatus = `${fallback} (HTTP ${response.status})`;
+  try {
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const clone = response.clone();
+      const baseMessage = await parseErrorMessage(response, fallbackWithStatus);
+      if (baseMessage !== fallbackWithStatus) {
+        return baseMessage;
+      }
+      const data = (await clone.json()) as Record<string, unknown>;
+      for (const [field, value] of Object.entries(data)) {
+        if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim()) {
+          return `${field}: ${value[0]}`;
+        }
+        if (typeof value === "string" && value.trim()) {
+          return `${field}: ${value}`;
+        }
+      }
+    }
+  } catch {
+    // Ignore parse error and inspect HTTP status fallback below.
+  }
+
+  if (response.status >= 502 && response.status <= 504) {
+    return `HRX LMS backend service is currently unavailable (HTTP ${response.status}).`;
+  }
+  return fallbackWithStatus;
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit = {},
   fallbackError = "Request failed."
 ): Promise<T> {
-  const response = await authenticatedFetch(path, init);
-  if (!response.ok) {
+  let response: Response;
+  try {
+    response = await authenticatedFetch(path, init);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      if (err.status === 403 && path.startsWith("/api/v1/instructor/")) {
+        instructorAccessDeniedHandler?.(err.message);
+      }
+      throw err;
+    }
     throw new ApiError(
-      response.status,
-      await parseErrorMessage(response, `${fallbackError} (HTTP ${response.status})`)
+      0,
+      "Unable to reach the HRX LMS backend server. Verify Django is running and try again."
     );
+  }
+
+  if (!response.ok) {
+    const message = await parseInstructorError(response, fallbackError);
+    if (response.status === 403 && path.startsWith("/api/v1/instructor/")) {
+      instructorAccessDeniedHandler?.(message);
+    }
+    throw new ApiError(response.status, message);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -467,19 +524,37 @@ export function fetchBackendAuditLogs(): Promise<{
 
 /* ---------- Instructor Portal APIs ---------- */
 
-export function fetchInstructorDashboard(): Promise<InstructorDashboardPayload> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
-    return Promise.resolve(buildDemoInstructorDashboard(getDemoInstructorData()));
+export async function fetchInstructorDashboard(): Promise<InstructorDashboardPayload> {
+  if (isInstructorDemoMode()) {
+    return buildDemoInstructorDashboard(getDemoInstructorData());
   }
-  return requestJson(
+  const payload = await requestJson<InstructorDashboardPayload>(
     "/api/v1/instructor/dashboard/",
     { method: "GET" },
     "Failed to load instructor dashboard"
   );
+  const derivedTransactions =
+    payload.revenue_transactions ??
+    (payload.recent_enrollments ?? []).map((item) => ({
+      id: item.id,
+      course: item.course,
+      course_title: item.course_title,
+      learner_name: item.learner_name,
+      learner_email: item.learner_email,
+      amount: Number(item.amount_paid) || 0,
+      currency: "USD",
+      created_at: item.created_at,
+    }));
+
+  return {
+    ...payload,
+    demo_mode: false,
+    revenue_transactions: derivedTransactions,
+  };
 }
 
 export function fetchInstructorProfile(): Promise<InstructorProfileRecord> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     return Promise.resolve(getDemoInstructorData().profile);
   }
   return requestJson(
@@ -505,7 +580,7 @@ export function updateInstructorProfile(
     >
   >
 ): Promise<InstructorProfileRecord> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const updated = updateDemoInstructorData((current) => ({
       ...current,
       profile: { ...current.profile, ...patch, updated_at: demoTimestamp() },
@@ -523,7 +598,7 @@ export function fetchInstructorCourses(): Promise<{
   count: number;
   results: InstructorCourseRecord[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const data = getDemoInstructorData();
     const results = getDemoInstructorCourses(data);
     return Promise.resolve({ count: results.length, results });
@@ -538,7 +613,7 @@ export function fetchInstructorCourses(): Promise<{
 export function createInstructorCourse(
   payload: InstructorCourseMutationPayload
 ): Promise<InstructorCourseRecord> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const now = demoTimestamp();
     const created: InstructorCourseRecord = {
       id: nextDemoId("instructor-course"),
@@ -586,7 +661,7 @@ export function updateInstructorCourse(
   courseId: string,
   patch: Partial<InstructorCourseMutationPayload>
 ): Promise<InstructorCourseRecord> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const now = demoTimestamp();
     let updatedCourse: InstructorCourseRecord | undefined;
     updateDemoInstructorData((current) => ({
@@ -607,10 +682,31 @@ export function updateInstructorCourse(
   );
 }
 
+export function deleteInstructorCourse(courseId: string): Promise<void> {
+  if (isInstructorDemoMode()) {
+    let found = false;
+    updateDemoInstructorData((current) => {
+      if (!current.courses.some((course) => course.id === courseId)) return current;
+      found = true;
+      return {
+        ...current,
+        courses: current.courses.filter((course) => course.id !== courseId),
+      };
+    });
+    if (!found) throw new Error("Course was not found in Instructor Demo Mode.");
+    return Promise.resolve();
+  }
+  return requestJson(
+    `/api/v1/instructor/courses/${encodeURIComponent(courseId)}/`,
+    { method: "DELETE" },
+    "Failed to delete course"
+  );
+}
+
 export function submitInstructorCourseForReview(
   courseId: string
 ): Promise<InstructorCourseRecord> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const now = demoTimestamp();
     let updatedCourse: InstructorCourseRecord | undefined;
     updateDemoInstructorData((current) => ({
@@ -647,7 +743,7 @@ export function createCourseSection(
   courseId: string,
   title: string
 ): Promise<CourseSectionItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const now = demoTimestamp();
     let createdSection: CourseSectionItem | undefined;
     updateDemoInstructorData((current) => ({
@@ -678,6 +774,32 @@ export function createCourseSection(
   );
 }
 
+export function deleteCourseSection(sectionId: string): Promise<void> {
+  if (isInstructorDemoMode()) {
+    let found = false;
+    updateDemoInstructorData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => {
+        if (!course.sections.some((section) => section.id === sectionId)) {
+          return course;
+        }
+        found = true;
+        return {
+          ...course,
+          sections: course.sections.filter((section) => section.id !== sectionId),
+        };
+      }),
+    }));
+    if (!found) throw new Error("Course section was not found in Instructor Demo Mode.");
+    return Promise.resolve();
+  }
+  return requestJson(
+    `/api/v1/instructor/sections/${encodeURIComponent(sectionId)}/`,
+    { method: "DELETE" },
+    "Failed to delete course section"
+  );
+}
+
 export function createCourseLecture(
   sectionId: string,
   payload: {
@@ -691,7 +813,7 @@ export function createCourseLecture(
     is_free_preview?: boolean;
   }
 ): Promise<CourseLectureItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const now = demoTimestamp();
     let createdLecture: CourseLectureItem | undefined;
     updateDemoInstructorData((current) => ({
@@ -734,7 +856,7 @@ export function createCourseLecture(
 }
 
 export function deleteCourseLecture(lectureId: string): Promise<void> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     let found = false;
     updateDemoInstructorData((current) => ({
       ...current,
@@ -763,7 +885,7 @@ export function deleteCourseLecture(lectureId: string): Promise<void> {
 export function fetchInstructorAssessments(): Promise<{
   results: InstructorAssessmentItem[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     return Promise.resolve({ results: getDemoInstructorData().assessments });
   }
   return requestJson(
@@ -781,7 +903,7 @@ export function createInstructorAssessment(payload: {
   time_limit_minutes?: number;
   questions?: Array<{ prompt: string; options: string[]; correct_index: number }>;
 }): Promise<InstructorAssessmentItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const created: InstructorAssessmentItem = {
       id: nextDemoId("assessment"),
       course: payload.course,
@@ -812,7 +934,7 @@ export function createInstructorAssessment(payload: {
 export function fetchInstructorAssignments(): Promise<{
   results: InstructorAssignmentItem[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     return Promise.resolve({ results: getDemoInstructorData().assignments });
   }
   return requestJson(
@@ -830,7 +952,7 @@ export function createInstructorAssignment(payload: {
   max_marks?: number;
   due_days?: number;
 }): Promise<InstructorAssignmentItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const course = getDemoInstructorData().courses.find(
       (item) => item.id === payload.course
     );
@@ -863,7 +985,7 @@ export function createInstructorAssignment(payload: {
 export function fetchInstructorQuestions(): Promise<{
   results: InstructorQuestionItem[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     return Promise.resolve({ results: getDemoInstructorData().questions });
   }
   return requestJson(
@@ -877,7 +999,7 @@ export function replyInstructorQuestion(
   questionId: string,
   reply: string
 ): Promise<InstructorQuestionItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     let updatedQuestion: InstructorQuestionItem | undefined;
     updateDemoInstructorData((current) => ({
       ...current,
@@ -905,7 +1027,7 @@ export function replyInstructorQuestion(
 export function fetchInstructorAnnouncements(): Promise<{
   results: InstructorAnnouncementItem[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     return Promise.resolve({ results: getDemoInstructorData().announcements });
   }
   return requestJson(
@@ -920,7 +1042,7 @@ export function createInstructorAnnouncement(payload: {
   title: string;
   body: string;
 }): Promise<InstructorAnnouncementItem> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const course = getDemoInstructorData().courses.find(
       (item) => item.id === payload.course
     );
@@ -950,7 +1072,7 @@ export function fetchInstructorStudentsAndReviews(): Promise<{
   students: InstructorStudentEnrollmentItem[];
   reviews: InstructorReviewItem[];
 }> {
-  if (INSTRUCTOR_DEMO_MODE_ENABLED) {
+  if (isInstructorDemoMode()) {
     const data = getDemoInstructorData();
     return Promise.resolve({
       students: data.students,

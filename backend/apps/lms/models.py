@@ -255,3 +255,27 @@ class CourseAnnouncement(UUIDTimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class Category(UUIDTimeStampedModel):
+    """Course category managed by Super Admins."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        INACTIVE = "inactive", "Inactive"
+
+    name = models.CharField(max_length=120, unique=True)
+    slug = models.SlugField(max_length=140, unique=True)
+    description = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        db_index=True,
+    )
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name

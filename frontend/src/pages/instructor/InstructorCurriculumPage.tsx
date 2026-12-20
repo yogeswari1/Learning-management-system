@@ -23,6 +23,7 @@ import {
   createCourseLecture,
   createCourseSection,
   deleteCourseLecture,
+  deleteCourseSection,
   fetchInstructorCourses,
   submitInstructorCourseForReview,
   type InstructorCourseRecord,
@@ -52,7 +53,6 @@ export function InstructorCurriculumPage() {
   const [addingLecture, setAddingLecture] = useState(false);
 
   async function refreshCourses(preferredId?: string) {
-    setLoading(true);
     setError(null);
     try {
       const res = await fetchInstructorCourses();
@@ -72,8 +72,27 @@ export function InstructorCurriculumPage() {
   }
 
   useEffect(() => {
-    void refreshCourses(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    fetchInstructorCourses()
+      .then((res) => {
+        if (!active) return;
+        const list = res.results ?? [];
+        setCourses(list);
+        const nextId = id || list[0]?.id || "";
+        setSelectedCourseId(nextId);
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load courses.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const activeCourse =
@@ -107,6 +126,14 @@ export function InstructorCurriculumPage() {
       activeSectionId || activeCourse?.sections[0]?.id || "";
     if (!targetSection || !lectureTitle.trim()) {
       setError("Select a section and enter a lecture title.");
+      return;
+    }
+    if (videoUrl.trim() && !/^https?:\/\/\S+$/i.test(videoUrl.trim())) {
+      setError("Video URL must start with http:// or https://.");
+      return;
+    }
+    if (resourceUrl.trim() && !/^https?:\/\/\S+$/i.test(resourceUrl.trim())) {
+      setError("Attachment URL must start with http:// or https://.");
       return;
     }
     setAddingLecture(true);
@@ -145,6 +172,21 @@ export function InstructorCurriculumPage() {
       await refreshCourses(activeCourse?.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remove lecture.");
+    }
+  }
+
+  async function handleDeleteSection(sectionId: string, title: string) {
+    setError(null);
+    setFeedback(null);
+    try {
+      await deleteCourseSection(sectionId);
+      if (activeSectionId === sectionId) {
+        setActiveSectionId("");
+      }
+      setFeedback(`Removed section "${title}".`);
+      await refreshCourses(activeCourse?.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove section.");
     }
   }
 
@@ -297,9 +339,22 @@ export function InstructorCurriculumPage() {
                         <CardTitle className="text-sm font-bold text-[#171717]">
                           Section {idx + 1}: {section.title}
                         </CardTitle>
-                        <Badge variant="outline" className="text-[11px]">
-                          {section.lectures.length} lectures
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="text-[11px]">
+                            {section.lectures.length} lectures
+                          </Badge>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Delete section ${section.title}`}
+                            onClick={() =>
+                              handleDeleteSection(section.id, section.title)
+                            }
+                          >
+                            <Trash2 className="h-4 w-4 text-red-600" />
+                          </Button>
+                        </div>
                       </CardHeader>
                       <CardContent className="divide-y divide-[#E2E8F0] p-0">
                         {section.lectures.length === 0 ? (

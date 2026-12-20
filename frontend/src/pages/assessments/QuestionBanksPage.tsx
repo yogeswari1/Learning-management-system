@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2,
+  AlertCircle,
   Database,
   Eye,
-  FileQuestion,
-  Layers,
   Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 
@@ -20,213 +19,225 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
 import { Select } from "@/components/ui/select";
-import { useAuth } from "@/context/useAuth";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import {
-  addQuestionToBank,
-  createDemoQuestionBank,
-  deleteDemoQuestionBank,
-  useDemoPlatformStore,
-  type DemoQuestionBank,
-} from "@/data/demoPlatformStore";
+  createAdminQuestionBank,
+  deleteAdminQuestionBank,
+  fetchAdminQuestionBanks,
+  updateAdminQuestionBank,
+  type AdminAssessmentRecord,
+} from "@/lib/admin-evaluations-api";
+import { fetchCourses, type CourseRecord } from "@/lib/courses-api";
 import { formatCount, formatShortDate } from "@/lib/formatters";
 
-type BankStatusTab = "all" | "active" | "draft";
+type BankStatusTab = "all" | "published" | "draft";
 
 const STATUS_TABS: readonly FilterTabOption<BankStatusTab>[] = [
   { value: "all", label: "All" },
-  { value: "active", label: "Active" },
+  { value: "published", label: "Published" },
   { value: "draft", label: "Draft" },
 ];
 
 const PAGE_SIZE = 8;
 
-/** Super Admin Question Banks management page linked to centralized demoPlatformStore. */
 export function QuestionBanksPage() {
-  const { user } = useAuth();
-  const { questionBanks, courses: storeCourses } = useDemoPlatformStore();
-
   const [searchInput, setSearchInput] = useState("");
   const [statusTab, setStatusTab] = useState<BankStatusTab>("all");
   const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [banks, setBanks] = useState<AdminAssessmentRecord[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [courses, setCourses] = useState<CourseRecord[]>([]);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [bankName, setBankName] = useState("");
-  const [bankCourseId, setBankCourseId] = useState(
-    storeCourses[0]?.id ?? ""
-  );
-  const [bankStatus, setBankStatus] = useState<"active" | "draft">("active");
+  const [bankTitle, setBankTitle] = useState("");
+  const [bankCourseId, setBankCourseId] = useState("");
   const [bankError, setBankError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const [inspectedBankId, setInspectedBankId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DemoQuestionBank | null>(
-    null
-  );
+  const [inspectedBank, setInspectedBank] =
+    useState<AdminAssessmentRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<AdminAssessmentRecord | null>(null);
 
-  const [prompt, setPrompt] = useState("");
-  const [difficulty, setDifficulty] = useState<
-    "Beginner" | "Intermediate" | "Advanced"
-  >("Intermediate");
-  const [optA, setOptA] = useState("");
-  const [optB, setOptB] = useState("");
-  const [optC, setOptC] = useState("");
-  const [optD, setOptD] = useState("");
-  const [correctIndex, setCorrectIndex] = useState("0");
-  const [questionError, setQuestionError] = useState("");
+  const [qPrompt, setQPrompt] = useState("");
+  const [qOptA, setQOptA] = useState("");
+  const [qOptB, setQOptB] = useState("");
 
-  const filteredBanks = useMemo(() => {
-    const q = searchInput.trim().toLowerCase();
-    return questionBanks.filter((bank) => {
-      if (statusTab !== "all" && bank.status !== statusTab) return false;
-      if (!q) return true;
-      return (
-        bank.name.toLowerCase().includes(q) ||
-        bank.courseTitle.toLowerCase().includes(q) ||
-        bank.category.toLowerCase().includes(q)
+  const loadBanks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [res, coursesRes] = await Promise.all([
+        fetchAdminQuestionBanks({
+          search: searchInput,
+          status: statusTab,
+          page,
+          pageSize: PAGE_SIZE,
+        }),
+        fetchCourses({ page: 1, pageSize: 100 }).catch(() => ({
+          count: 0,
+          next: null,
+          previous: null,
+          results: [] as CourseRecord[],
+        })),
+      ]);
+      setBanks(res.results ?? []);
+      setTotalCount(res.count ?? 0);
+      setCourses(coursesRes.results ?? []);
+    } catch (err) {
+      setBanks([]);
+      setTotalCount(0);
+      setError(
+        err instanceof Error ? err.message : "Failed to load question banks."
       );
-    });
-  }, [questionBanks, searchInput, statusTab]);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchInput, statusTab, page]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredBanks.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedBanks = filteredBanks.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  useEffect(() => {
+    void loadBanks();
+  }, [loadBanks]);
 
-  const totalQuestions = questionBanks.reduce(
-    (sum, bank) => sum + bank.questions.length,
-    0
-  );
-  const activeCount = questionBanks.filter((b) => b.status === "active").length;
-  const draftCount = questionBanks.filter((b) => b.status === "draft").length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   const kpis: KpiMetricItem[] = [
     {
-      id: "qb-total",
+      id: "total-banks",
       label: "Question Banks",
-      value: formatCount(questionBanks.length) ?? "--",
-      caption: "Reusable assessment pools",
+      value: loading ? "—" : (formatCount(totalCount) ?? "0"),
+      caption: "Backed by PostgreSQL assessments",
       icon: Database,
-      isAvailable: true,
+      isAvailable: !error,
+      loading,
       tone: "brand",
-    },
-    {
-      id: "qb-questions",
-      label: "Total Questions",
-      value: formatCount(totalQuestions) ?? "--",
-      caption: "Multiple-choice items",
-      icon: FileQuestion,
-      isAvailable: true,
-      tone: "brand",
-    },
-    {
-      id: "qb-active",
-      label: "Active Banks",
-      value: formatCount(activeCount) ?? "--",
-      caption: "Ready for quizzes",
-      icon: CheckCircle2,
-      isAvailable: true,
-      tone: "success",
-    },
-    {
-      id: "qb-draft",
-      label: "Draft Banks",
-      value: formatCount(draftCount) ?? "--",
-      caption: "In authoring queue",
-      icon: Layers,
-      isAvailable: true,
-      tone: "warning",
     },
   ];
 
-  const inspectedBank = useMemo(
-    () => questionBanks.find((b) => b.id === inspectedBankId) ?? null,
-    [inspectedBankId, questionBanks]
-  );
-
-  const handleCreateBank = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bankName.trim()) {
-      setBankError("Question bank name is required.");
+  const handleCreateBank = async () => {
+    if (!bankTitle.trim() || !bankCourseId) {
+      setBankError("Bank title and course are required.");
       return;
     }
-    const course =
-      storeCourses.find((c) => c.id === bankCourseId) ?? storeCourses[0];
-    if (!course) {
-      setBankError("Select a course first.");
-      return;
-    }
-    createDemoQuestionBank({
-      name: bankName.trim(),
-      courseId: course.id,
-      courseTitle: course.title,
-      category: course.category,
-      status: bankStatus,
-      actorEmail: user?.email,
-    });
-    setBankName("");
+    setSaving(true);
     setBankError("");
-    setCreateOpen(false);
+    try {
+      await createAdminQuestionBank({
+        course_id: bankCourseId,
+        title: bankTitle.trim(),
+        is_published: true,
+        questions: [],
+      });
+      setCreateOpen(false);
+      setBankTitle("");
+      await loadBanks();
+    } catch (err) {
+      setBankError(
+        err instanceof Error ? err.message : "Failed to create question bank."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleAddQuestion = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inspectedBank) return;
-    if (!prompt.trim() || !optA.trim() || !optB.trim()) {
-      setQuestionError("Enter a question prompt and at least two answer options.");
+  const handleAddQuestion = async () => {
+    if (!inspectedBank || !qPrompt.trim() || !qOptA.trim() || !qOptB.trim()) {
       return;
     }
-    const options = [
-      optA.trim(),
-      optB.trim(),
-      optC.trim() || "None of the above",
-      optD.trim() || "All of the above",
-    ];
-    addQuestionToBank(
-      inspectedBank.id,
+    const nextQuestions = [
+      ...(inspectedBank.questions ?? []),
       {
-        prompt: prompt.trim(),
-        difficulty,
-        options,
-        correctIndex: Number(correctIndex) || 0,
+        prompt: qPrompt.trim(),
+        options: [qOptA.trim(), qOptB.trim()],
+        correct_index: 0,
       },
-      user?.email
-    );
-    setPrompt("");
-    setOptA("");
-    setOptB("");
-    setOptC("");
-    setOptD("");
-    setCorrectIndex("0");
-    setQuestionError("");
+    ];
+    try {
+      const updated = await updateAdminQuestionBank(inspectedBank.id, {
+        questions: nextQuestions,
+      });
+      setInspectedBank(updated);
+      setQPrompt("");
+      setQOptA("");
+      setQOptB("");
+      await loadBanks();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to add question."
+      );
+    }
+  };
+
+  const handleDeleteBank = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminQuestionBank(deleteTarget.id);
+      setDeleteTarget(null);
+      await loadBanks();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete question bank."
+      );
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="HRX LMS · Assessment Authoring"
+        eyebrow="HRX LMS · Evaluations"
         title="Question Banks"
-        description="Organize reusable multiple-choice question repositories mapped to platform courses."
+        description="Manage reusable assessment question pools persisted in PostgreSQL."
         actions={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setBankError("");
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="size-4" />
-            <span>Create Question Bank</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadBanks()}
+              disabled={loading}
+            >
+              <RefreshCw
+                className={loading ? "animate-spin text-[#6D28D9]" : "text-[#6D28D9]"}
+              />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setBankCourseId(courses[0]?.id ?? "");
+                setBankError("");
+                setCreateOpen(true);
+              }}
+            >
+              <Plus />
+              <span>Create Question Bank</span>
+            </Button>
+          </div>
         }
       />
 
-      <KpiCardGrid
-        items={kpis}
-        ariaLabel="Question banks summary metrics"
-        showInlineBadges={false}
-      />
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void loadBanks()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      <KpiCardGrid items={kpis} columns={3} ariaLabel="Question banks summary" />
 
       <FilterToolbar
         searchValue={searchInput}
@@ -234,7 +245,7 @@ export function QuestionBanksPage() {
           setSearchInput(val);
           setPage(1);
         }}
-        searchPlaceholder="Search bank name, course, or category..."
+        searchPlaceholder="Search question bank or course..."
         searchAriaLabel="Search question banks"
         clearAriaLabel="Clear question bank search"
         tabs={STATUS_TABS}
@@ -246,291 +257,108 @@ export function QuestionBanksPage() {
         tabsAriaLabel="Question bank status filter"
       />
 
-      <DataTableShell
-        title="Question Bank Repository"
-        description={`${filteredBanks.length} banks matching active filters`}
-        page={currentPage}
-        totalPages={totalPages}
-        totalCount={filteredBanks.length}
-        itemLabelSingular="bank"
-        itemLabelPlural="banks"
-        hasPrevious={currentPage > 1}
-        hasNext={currentPage < totalPages}
-        onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
-        onNextPage={() => setPage((p) => Math.min(totalPages, p + 1))}
-      >
-        <table className="block w-full text-left text-sm lg:table">
-          <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
-            <tr>
-              <th className="px-5 py-3">Bank Name</th>
-              <th className="px-4 py-3">Course</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Questions</th>
-              <th className="px-4 py-3">Updated</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-5 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
-            {pagedBanks.map((bank) => (
-              <tr
-                key={bank.id}
-                className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs hover:bg-[#F8FAFC]/80 lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
-              >
-                <td className="block pb-1.5 font-semibold text-[#171717] lg:table-cell lg:px-5 lg:py-3.5">
-                  {bank.name}
-                </td>
-                <td className="flex items-center justify-between gap-2 py-1 text-xs text-[#171717] lg:table-cell lg:px-4 lg:py-3.5">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                    Course
-                  </span>
-                  <span className="truncate">{bank.courseTitle}</span>
-                </td>
-                <td className="flex items-center justify-between gap-2 py-1 text-xs text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                    Category
-                  </span>
-                  <span>{bank.category}</span>
-                </td>
-                <td className="flex items-center justify-between gap-2 py-1 text-xs font-semibold text-[#171717] tabular-nums lg:table-cell lg:px-4 lg:py-3.5">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                    Questions
-                  </span>
-                  <span>{bank.questions.length}</span>
-                </td>
-                <td className="flex items-center justify-between gap-2 py-1 text-xs text-[#64748B] tabular-nums lg:table-cell lg:px-4 lg:py-3.5">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                    Updated
-                  </span>
-                  <span>{formatShortDate(bank.updatedAt)}</span>
-                </td>
-                <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
-                  <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                    Status
-                  </span>
-                  <Badge
-                    variant={bank.status === "active" ? "success" : "secondary"}
-                  >
-                    {bank.status === "active" ? "Active" : "Draft"}
-                  </Badge>
-                </td>
-                <td className="block border-t border-[#E2E8F0] pt-2.5 lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => setInspectedBankId(bank.id)}
-                    >
-                      <Eye className="size-3.5 text-[#6D28D9]" />
-                      <span>Manage Items</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      aria-label={`Delete ${bank.name}`}
-                      onClick={() => setDeleteTarget(bank)}
-                    >
-                      <Trash2 className="size-3.5 text-[#DC2626]" />
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </DataTableShell>
-
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create Question Bank"
-        subtitle="Link a new reusable item pool to a course."
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCreateOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" form="create-qb-form" size="sm">
-              Create Bank
-            </Button>
-          </>
-        }
       >
-        <form id="create-qb-form" onSubmit={handleCreateBank} className="space-y-4">
+        <div className="space-y-3 text-sm">
           {bankError && (
-            <p className="text-xs font-medium text-[#DC2626]">{bankError}</p>
+            <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+              {bankError}
+            </p>
           )}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="qb-name"
-              className="text-xs font-semibold text-[#171717]"
-            >
-              Bank Name *
-            </label>
-            <Input
-              id="qb-name"
-              value={bankName}
-              onChange={(e) => setBankName(e.target.value)}
-              placeholder="e.g. Kubernetes Ingress & RBAC Pool"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="qb-course"
-              className="text-xs font-semibold text-[#171717]"
-            >
-              Course
-            </label>
+          <div>
+            <label className="text-xs font-semibold">Course *</label>
             <Select
-              id="qb-course"
               value={bankCourseId}
               onChange={(e) => setBankCourseId(e.target.value)}
             >
-              {storeCourses.map((c) => (
+              {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>
               ))}
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="qb-status"
-              className="text-xs font-semibold text-[#171717]"
-            >
-              Status
-            </label>
-            <Select
-              id="qb-status"
-              value={bankStatus}
-              onChange={(e) =>
-                setBankStatus(e.target.value as "active" | "draft")
-              }
-            >
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
-            </Select>
+          <div>
+            <label className="text-xs font-semibold">Bank Title *</label>
+            <Input
+              value={bankTitle}
+              onChange={(e) => setBankTitle(e.target.value)}
+              placeholder="Core Architecture Pool"
+            />
           </div>
-        </form>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleCreateBank()}
+            >
+              {saving ? "Creating..." : "Create"}
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <SlideOverDrawer
         open={Boolean(inspectedBank)}
-        onClose={() => setInspectedBankId(null)}
-        title={inspectedBank?.name ?? "Question Bank"}
-        subtitle={inspectedBank?.courseTitle}
+        onClose={() => setInspectedBank(null)}
+        title={inspectedBank?.title ?? "Question Bank"}
+        subtitle={inspectedBank?.course_title}
       >
         {inspectedBank && (
-          <div className="space-y-5 text-sm">
-            <form
-              onSubmit={handleAddQuestion}
-              className="space-y-3 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF]/50 p-4"
-            >
-              <p className="text-xs font-bold text-[#171717]">
-                Add Question to Bank
+          <div className="space-y-4 text-sm">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#64748B]">
+                Questions ({inspectedBank.questions_count})
               </p>
-              {questionError && (
-                <p className="text-xs text-[#DC2626]">{questionError}</p>
+              {(inspectedBank.questions ?? []).length === 0 ? (
+                <p className="text-xs text-[#64748B]">No questions yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {(inspectedBank.questions ?? []).map((q, idx) => (
+                    <li
+                      key={idx}
+                      className="rounded-lg border border-[#E2E8F0] p-3 text-xs"
+                    >
+                      <p className="font-semibold text-[#171717]">{q.prompt}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
+            </div>
+            <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
+              <p className="text-xs font-semibold">Add Question</p>
               <Input
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
+                value={qPrompt}
+                onChange={(e) => setQPrompt(e.target.value)}
                 placeholder="Question prompt..."
-                aria-label="Question prompt"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  value={optA}
-                  onChange={(e) => setOptA(e.target.value)}
-                  placeholder="Option A"
-                />
-                <Input
-                  value={optB}
-                  onChange={(e) => setOptB(e.target.value)}
-                  placeholder="Option B"
-                />
-                <Input
-                  value={optC}
-                  onChange={(e) => setOptC(e.target.value)}
-                  placeholder="Option C"
-                />
-                <Input
-                  value={optD}
-                  onChange={(e) => setOptD(e.target.value)}
-                  placeholder="Option D"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Select
-                  aria-label="Correct option"
-                  value={correctIndex}
-                  onChange={(e) => setCorrectIndex(e.target.value)}
-                >
-                  <option value="0">Correct: Option A</option>
-                  <option value="1">Correct: Option B</option>
-                  <option value="2">Correct: Option C</option>
-                  <option value="3">Correct: Option D</option>
-                </Select>
-                <Select
-                  aria-label="Question difficulty"
-                  value={difficulty}
-                  onChange={(e) =>
-                    setDifficulty(
-                      e.target.value as "Beginner" | "Intermediate" | "Advanced"
-                    )
-                  }
-                >
-                  <option value="Beginner">Beginner</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="Advanced">Advanced</option>
-                </Select>
-              </div>
-              <Button type="submit" size="sm" className="w-full">
+              <Input
+                value={qOptA}
+                onChange={(e) => setQOptA(e.target.value)}
+                placeholder="Correct option..."
+              />
+              <Input
+                value={qOptB}
+                onChange={(e) => setQOptB(e.target.value)}
+                placeholder="Distractor option..."
+              />
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void handleAddQuestion()}
+              >
                 Add Question
               </Button>
-            </form>
-
-            <div className="space-y-2.5">
-              {inspectedBank.questions.length === 0 ? (
-                <p className="text-center text-xs text-[#64748B]">
-                  No questions added yet.
-                </p>
-              ) : (
-                inspectedBank.questions.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-xs"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold text-[#171717]">
-                        {idx + 1}. {q.prompt}
-                      </p>
-                      <Badge variant="outline">{q.difficulty}</Badge>
-                    </div>
-                    <ul className="space-y-1 text-[11px] text-[#64748B]">
-                      {q.options.map((opt, optIdx) => (
-                        <li
-                          key={optIdx}
-                          className={
-                            optIdx === q.correctIndex
-                              ? "font-semibold text-[#16A34A]"
-                              : ""
-                          }
-                        >
-                          {String.fromCharCode(65 + optIdx)}. {opt}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
-              )}
             </div>
           </div>
         )}
@@ -538,22 +366,102 @@ export function QuestionBanksPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) {
-            deleteDemoQuestionBank(deleteTarget.id, user?.email);
-          }
-          setDeleteTarget(null);
-        }}
         title="Delete Question Bank"
-        description={
-          deleteTarget
-            ? `Delete "${deleteTarget.name}" and all ${deleteTarget.questions.length} demo items?`
-            : "Delete question bank?"
-        }
-        confirmLabel="Delete Bank"
-        tone="destructive"
+        description={`Delete "${deleteTarget?.title}"?`}
+        confirmLabel="Delete"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDeleteBank()}
       />
+
+      <DataTableShell
+        title="Question Banks"
+        description={`${totalCount} question banks`}
+        page={page}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        itemLabelSingular="question bank"
+        itemLabelPlural="question banks"
+        hasPrevious={page > 1}
+        hasNext={page < totalPages}
+        onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
+        onNextPage={() => setPage((p) => Math.min(totalPages, p + 1))}
+      >
+        {loading ? (
+          <div className="p-4">
+            <TableSkeleton rows={5} />
+          </div>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <tr>
+                <th className="px-5 py-3">Bank Title</th>
+                <th className="px-4 py-3">Course</th>
+                <th className="px-4 py-3">Questions</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Created</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+              {banks.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-12 text-center text-xs text-[#64748B]"
+                  >
+                    No question banks found.
+                  </td>
+                </tr>
+              ) : (
+                banks.map((bank) => (
+                  <tr key={bank.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-5 py-3.5 font-semibold text-[#171717]">
+                      {bank.title}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[#64748B]">
+                      {bank.course_title}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs">
+                      {bank.questions_count}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <Badge
+                        variant={bank.is_published ? "success" : "warning"}
+                      >
+                        {bank.is_published ? "Published" : "Draft"}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[#64748B]">
+                      {formatShortDate(bank.created_at)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setInspectedBank(bank)}
+                        >
+                          <Eye className="text-[#6D28D9]" />
+                          <span>Inspect</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setDeleteTarget(bank)}
+                        >
+                          <Trash2 className="size-3.5 text-red-600" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        )}
+      </DataTableShell>
     </div>
   );
 }

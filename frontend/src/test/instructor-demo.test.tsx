@@ -52,6 +52,7 @@ import {
 
 describe("Instructor Portal demo data", () => {
   beforeEach(() => {
+    vi.stubEnv("VITE_HRX_INSTRUCTOR_DEMO_MODE", "true");
     resetDemoPlatformStore();
     vi.spyOn(globalThis, "fetch");
     authMocks.switchPortal.mockReset().mockResolvedValue({});
@@ -59,6 +60,7 @@ describe("Instructor Portal demo data", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

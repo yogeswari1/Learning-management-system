@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Heart, Search, ShoppingCart, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -28,6 +28,10 @@ import {
   type CourseLevel,
 } from "@/data/demoPublicCourses";
 import { formatRevenue } from "@/lib/formatters";
+import {
+  fetchPublicInstructorCourses,
+  type InstructorCourseRecord,
+} from "@/lib/instructors-api";
 import { cn } from "@/lib/utils";
 
 type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
@@ -95,10 +99,52 @@ function LearnerExploreCoursesInner({
 
   const { courses: demoStoreCourses, categories: demoStoreCategories } =
     useDemoPlatformStore();
-  const publishedCourses = useMemo(
-    () => demoStoreCourses.filter((c) => c.status === "published"),
-    [demoStoreCourses]
-  );
+  const [liveInstructorCourses, setLiveInstructorCourses] = useState<
+    DemoUnifiedCourse[]
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicInstructorCourses().then((items: InstructorCourseRecord[]) => {
+      if (!active || items.length === 0) return;
+      const mapped: DemoUnifiedCourse[] = items.map((c) => ({
+        id: c.id,
+        title: c.title,
+        description: c.description,
+        category: c.category,
+        category_id: null,
+        thumbnail_url: c.thumbnail_url || null,
+        price: Number(c.price) || 0,
+        currency: c.currency || "USD",
+        status: "published",
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+        level: c.level,
+        durationLabel: c.duration_label || "Self-paced",
+        instructor: c.instructor_name,
+        instructor_name: c.instructor_name,
+        rating: c.average_rating ?? 0,
+        reviews_count: c.reviews_count,
+        enrollments_count: c.enrollments_count,
+        is_trending: false,
+        is_demo: true,
+        modulesCount: c.sections?.length ?? 0,
+      }));
+      setLiveInstructorCourses(mapped);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const publishedCourses = useMemo(() => {
+    const demoPublished = demoStoreCourses.filter((c) => c.status === "published");
+    const seen = new Set(liveInstructorCourses.map((c) => c.id));
+    return [
+      ...liveInstructorCourses,
+      ...demoPublished.filter((c) => !seen.has(c.id)),
+    ];
+  }, [demoStoreCourses, liveInstructorCourses]);
 
   const [search, setSearch] = useState(initialQuery);
   const [categoryFilter, setCategoryFilter] = useState(initialCategory);

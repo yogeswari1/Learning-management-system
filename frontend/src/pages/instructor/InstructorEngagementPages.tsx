@@ -235,12 +235,16 @@ export function InstructorStudentsPage() {
           </div>
         </InstructorPanel>
         <InstructorPanel title="Course-wise student statistics" description="Enrollment count and average learner progress.">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-left text-xs">
-              <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 text-right font-semibold">Enrollments</th><th className="px-3 py-3 text-right font-semibold">Average progress</th></tr></thead>
-              <tbody className="divide-y divide-[#F1F5F9]">{courseStats.map((row) => <tr key={row.course} className="hover:bg-[#FAF9FC]"><td className="px-3 py-3 font-medium">{row.course}</td><td className="px-3 py-3 text-right tabular-nums">{row.enrollments}</td><td className="px-3 py-3 text-right tabular-nums">{row.averageProgress.toFixed(0)}%</td></tr>)}</tbody>
-            </table>
-          </div>
+          {courseStats.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#64748B]">Course enrollment statistics will appear once learners enroll.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-xs">
+                <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 text-right font-semibold">Enrollments</th><th className="px-3 py-3 text-right font-semibold">Average progress</th></tr></thead>
+                <tbody className="divide-y divide-[#F1F5F9]">{courseStats.map((row) => <tr key={row.course} className="hover:bg-[#FAF9FC]"><td className="px-3 py-3 font-medium">{row.course}</td><td className="px-3 py-3 text-right tabular-nums">{row.enrollments}</td><td className="px-3 py-3 text-right tabular-nums">{row.averageProgress.toFixed(0)}%</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
         </InstructorPanel>
       </div>
       <div className="relative max-w-sm">
@@ -426,12 +430,16 @@ export function InstructorReviewsPage() {
           )}
         </InstructorPanel>
         <InstructorPanel title="Course-wise ratings" description="Average rating and review count by course.">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-left text-xs">
-              <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 text-right font-semibold">Reviews</th><th className="px-3 py-3 text-right font-semibold">Average</th></tr></thead>
-              <tbody className="divide-y divide-[#F1F5F9]">{courseRatings.map((row) => <tr key={row.course} className="hover:bg-[#FAF9FC]"><td className="px-3 py-3 font-medium">{row.course}</td><td className="px-3 py-3 text-right tabular-nums">{row.count}</td><td className="px-3 py-3 text-right"><span className="inline-flex items-center gap-1"><Star className="size-3 fill-amber-400 text-amber-500" />{row.average.toFixed(1)}</span></td></tr>)}</tbody>
-            </table>
-          </div>
+          {courseRatings.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#64748B]">Course rating breakdowns will appear once reviews are submitted.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left text-xs">
+                <thead className="bg-[#FAF9FC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr><th className="px-3 py-3 font-semibold">Course</th><th className="px-3 py-3 text-right font-semibold">Reviews</th><th className="px-3 py-3 text-right font-semibold">Average</th></tr></thead>
+                <tbody className="divide-y divide-[#F1F5F9]">{courseRatings.map((row) => <tr key={row.course} className="hover:bg-[#FAF9FC]"><td className="px-3 py-3 font-medium">{row.course}</td><td className="px-3 py-3 text-right tabular-nums">{row.count}</td><td className="px-3 py-3 text-right"><span className="inline-flex items-center gap-1"><Star className="size-3 fill-amber-400 text-amber-500" />{row.average.toFixed(1)}</span></td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
         </InstructorPanel>
       </div>
       <InstructorPanel title="Recent reviews" description="Recent learner ratings and written feedback.">

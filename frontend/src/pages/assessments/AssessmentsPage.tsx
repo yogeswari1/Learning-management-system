@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  Award,
+  AlertCircle,
   CheckCircle2,
   Eye,
   FileCheck2,
   FileEdit,
-  Plus,
   RefreshCw,
 } from "lucide-react";
 
@@ -16,137 +15,157 @@ import { SlideOverDrawer } from "@/components/shared/SlideOverDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
-import { Select } from "@/components/ui/select";
-import type {
-  SampleAssessmentRecord,
-  SampleAssessmentStatus,
-} from "@/data/sampleData/operations";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import {
-  querySampleAssessments,
-  querySampleCourses,
-} from "@/data/sampleData/sampleDataService";
+  fetchAdminAssessments,
+  type AdminAssessmentRecord,
+  type PaginatedAdminAssessmentsResponse,
+} from "@/lib/admin-evaluations-api";
 import { formatCount, formatShortDate } from "@/lib/formatters";
 
-type AssessmentStatusFilter = "all" | SampleAssessmentStatus;
+type AssessmentStatusFilter = "all" | "published" | "draft";
 
-const STATUS_TABS: readonly { value: AssessmentStatusFilter; label: string }[] =
-  [
-    { value: "all", label: "All" },
-    { value: "published", label: "Published" },
-    { value: "draft", label: "Draft" },
-    { value: "archived", label: "Archived" },
-  ];
+const STATUS_TABS: readonly { value: AssessmentStatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "published", label: "Published" },
+  { value: "draft", label: "Draft" },
+];
 
-const STATUS_BADGE: Record<
-  SampleAssessmentStatus,
-  { label: string; variant: "success" | "warning" | "secondary" }
-> = {
-  published: { label: "Published", variant: "success" },
-  draft: { label: "Draft", variant: "warning" },
-  archived: { label: "Archived", variant: "secondary" },
+const EMPTY_ASSESSMENTS: PaginatedAdminAssessmentsResponse = {
+  count: 0,
+  next: null,
+  previous: null,
+  summary: { total: 0, published: 0, draft: 0 },
+  results: [],
 };
 
 export function AssessmentsPage() {
   const [searchInput, setSearchInput] = useState("");
-  const [courseFilter, setCourseFilter] = useState("all");
   const [statusFilter, setStatusFilter] =
     useState<AssessmentStatusFilter>("all");
   const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pageData, setPageData] =
+    useState<PaginatedAdminAssessmentsResponse>(EMPTY_ASSESSMENTS);
   const [selectedAssessment, setSelectedAssessment] =
-    useState<SampleAssessmentRecord | null>(null);
+    useState<AdminAssessmentRecord | null>(null);
 
-  const courseOptions = querySampleCourses({ page: 1, pageSize: 100 }).results;
-  const pageData = querySampleAssessments({
-    search: searchInput,
-    courseId: courseFilter,
-    status: statusFilter,
-    page,
-    pageSize: 8,
-  });
+  const loadAssessments = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetchAdminAssessments(
+          { search: searchInput, status: statusFilter, page, pageSize: 8 },
+          signal
+        );
+        if (!signal?.aborted) {
+          setPageData(res);
+        }
+      } catch (err) {
+        if (!signal?.aborted) {
+          setPageData(EMPTY_ASSESSMENTS);
+          setError(
+            err instanceof Error ? err.message : "Failed to load assessments."
+          );
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [searchInput, statusFilter, page]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAssessments(controller.signal);
+    return () => controller.abort();
+  }, [loadAssessments]);
 
   const totalPages = Math.max(1, Math.ceil(pageData.count / 8));
   const hasActiveFilters =
-    Boolean(searchInput.trim()) ||
-    courseFilter !== "all" ||
-    statusFilter !== "all";
+    Boolean(searchInput.trim()) || statusFilter !== "all";
 
   const assessmentKpis: KpiMetricItem[] = [
     {
       id: "total-assessments",
       label: "Total Assessments",
-      value: formatCount(pageData.summary.total) ?? "--",
+      value: loading ? "—" : (formatCount(pageData.summary.total) ?? "0"),
       caption: "Quizzes & exams",
       icon: FileCheck2,
-      badgeText: "Sample Data",
-      badgeVariant: "warning",
-      isAvailable: true,
+      isAvailable: !error,
+      loading,
+      tone: "brand",
     },
     {
       id: "published-assessments",
       label: "Published",
-      value: formatCount(pageData.summary.published) ?? "--",
+      value: loading ? "—" : (formatCount(pageData.summary.published) ?? "0"),
       caption: "Active evaluations",
       icon: CheckCircle2,
-      badgeText: "Sample Data",
-      badgeVariant: "warning",
-      isAvailable: true,
+      isAvailable: !error,
+      loading,
+      tone: "success",
     },
     {
       id: "draft-assessments",
       label: "Draft",
-      value: formatCount(pageData.summary.draft) ?? "--",
-      caption: "Question banks in progress",
+      value: loading ? "—" : (formatCount(pageData.summary.draft) ?? "0"),
+      caption: "Unpublished quizzes",
       icon: FileEdit,
-      badgeText: "Sample Data",
-      badgeVariant: "warning",
-      isAvailable: true,
-    },
-    {
-      id: "avg-pass-rate",
-      label: "Average Score",
-      value: `${pageData.summary.avgPassRate}%`,
-      caption: "Across graded attempts",
-      icon: Award,
-      badgeText: "Sample Data",
-      badgeVariant: "warning",
-      isAvailable: true,
+      isAvailable: !error,
+      loading,
+      tone: "warning",
     },
   ];
-
-  const handleClearFilters = () => {
-    setSearchInput("");
-    setCourseFilter("all");
-    setStatusFilter("all");
-    setPage(1);
-  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="HRX LMS · Evaluation & Grading"
+        eyebrow="HRX LMS · Evaluations"
         title="Assessments"
-        description="Configure course quizzes, question banks, passing score thresholds, time limits, and learner attempt policies."
+        description="Review course quizzes, passing thresholds, time limits, and question counts across PostgreSQL courses."
         actions={
-          <>
-            <Button variant="outline" size="sm" onClick={() => setPage(1)}>
-              <RefreshCw className="text-[#6D28D9]" />
-              <span>Refresh</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled
-              title="Backend assessments API pending"
-            >
-              <Plus />
-              <span>Create Assessment</span>
-            </Button>
-          </>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadAssessments()}
+            disabled={loading}
+          >
+            <RefreshCw
+              className={loading ? "animate-spin text-[#6D28D9]" : "text-[#6D28D9]"}
+            />
+            <span>Refresh</span>
+          </Button>
         }
       />
 
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void loadAssessments()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       <KpiCardGrid
         items={assessmentKpis}
+        columns={3}
         ariaLabel="Assessments summary metrics"
         showInlineBadges={false}
       />
@@ -157,7 +176,7 @@ export function AssessmentsPage() {
           setSearchInput(val);
           setPage(1);
         }}
-        searchPlaceholder="Search assessments or courses..."
+        searchPlaceholder="Search assessment title or course..."
         searchAriaLabel="Search assessments"
         clearAriaLabel="Clear assessment search"
         tabs={STATUS_TABS}
@@ -167,84 +186,40 @@ export function AssessmentsPage() {
           setPage(1);
         }}
         tabsAriaLabel="Assessment status filter"
-        extraControls={
-          <div className="w-full sm:w-56">
-            <Select
-              aria-label="Filter assessments by course"
-              value={courseFilter}
-              onChange={(e) => {
-                setCourseFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All Courses</option>
-              {courseOptions.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.title}
-                </option>
-              ))}
-            </Select>
-          </div>
-        }
       />
 
       <SlideOverDrawer
         open={Boolean(selectedAssessment)}
         onClose={() => setSelectedAssessment(null)}
         title={selectedAssessment?.title ?? "Assessment Detail"}
-        subtitle={
-          selectedAssessment
-            ? `${selectedAssessment.course_title} · ${selectedAssessment.assessment_type}`
-            : undefined
-        }
+        subtitle={selectedAssessment?.course_title}
       >
         {selectedAssessment && (
           <div className="space-y-4 text-sm">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-xs text-[#64748B]">Questions</p>
-                <p className="mt-1 font-bold tabular-nums text-[#171717]">
-                  {selectedAssessment.questions_count}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-xs text-[#64748B]">Passing Score</p>
-                <p className="mt-1 font-bold tabular-nums text-[#171717]">
-                  {selectedAssessment.passing_score_percent}%
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-xs text-[#64748B]">Attempts</p>
-                <p className="mt-1 font-bold tabular-nums text-[#171717]">
-                  {selectedAssessment.attempts_count}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-xs text-[#64748B]">Average Score</p>
-                <p className="mt-1 font-bold tabular-nums text-[#171717]">
-                  {selectedAssessment.avg_score_percent !== null
-                    ? `${selectedAssessment.avg_score_percent}%`
-                    : "--"}
-                </p>
-              </div>
-            </div>
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <p className="text-xs text-[#64748B]">Time Limit</p>
-              <p className="mt-1 font-medium text-[#171717]">
-                {selectedAssessment.time_limit_minutes
-                  ? `${selectedAssessment.time_limit_minutes} minutes`
-                  : "Untimed"}
+              <p className="text-xs text-[#64748B]">Description</p>
+              <p className="mt-1 text-[#171717]">
+                {selectedAssessment.description || "No description provided."}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <p className="text-xs text-[#64748B]">Status &amp; Last Updated</p>
-              <div className="mt-1.5 flex items-center justify-between gap-2">
-                <Badge variant={STATUS_BADGE[selectedAssessment.status].variant}>
-                  {STATUS_BADGE[selectedAssessment.status].label}
-                </Badge>
-                <span className="text-xs tabular-nums text-[#64748B]">
-                  {formatShortDate(selectedAssessment.updated_at)}
-                </span>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <p className="text-xs text-[#64748B]">Passing Score</p>
+                <p className="mt-1 font-bold text-[#171717]">
+                  {selectedAssessment.passing_score_pct}%
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <p className="text-xs text-[#64748B]">Time Limit</p>
+                <p className="mt-1 font-bold text-[#171717]">
+                  {selectedAssessment.time_limit_minutes}m
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                <p className="text-xs text-[#64748B]">Questions</p>
+                <p className="mt-1 font-bold text-[#171717]">
+                  {selectedAssessment.questions_count}
+                </p>
               </div>
             </div>
           </div>
@@ -252,7 +227,7 @@ export function AssessmentsPage() {
       </SlideOverDrawer>
 
       <DataTableShell
-        title="Assessment Catalog"
+        title="Course Assessments"
         description={`${pageData.count} ${
           pageData.count === 1 ? "assessment" : "assessments"
         } matching filters`}
@@ -266,113 +241,66 @@ export function AssessmentsPage() {
         onPreviousPage={() => setPage((p) => Math.max(1, p - 1))}
         onNextPage={() => setPage((p) => p + 1)}
       >
-        <table className="block w-full text-left text-sm lg:table">
-          <thead className="hidden border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:table-header-group">
-            <tr>
-              <th className="px-5 py-3">Assessment</th>
-              <th className="px-4 py-3">Course</th>
-              <th className="px-4 py-3">Questions</th>
-              <th className="px-4 py-3">Pass / Time</th>
-              <th className="px-4 py-3">Attempts</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Updated</th>
-              <th className="px-5 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="block space-y-3 bg-[#F8FAFC]/60 p-3 lg:table-row-group lg:space-y-0 lg:divide-y lg:divide-[#E2E8F0] lg:bg-white lg:p-0">
-            {pageData.results.length === 0 ? (
-              <tr className="block rounded-xl border border-[#E2E8F0] bg-white lg:table-row lg:rounded-none lg:border-0">
-                <td colSpan={8} className="block px-5 py-14 text-center lg:table-cell">
-                  <div className="mx-auto flex max-w-md flex-col items-center space-y-2.5">
-                    <div className="flex size-11 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
-                      <FileCheck2 className="size-5" />
-                    </div>
-                    <h2 className="text-sm font-semibold text-[#171717]">
-                      No sample assessments match your filters
-                    </h2>
-                    <p className="text-xs text-[#64748B]">
-                      Adjust your search query, course selection, or status
-                      filter.
-                    </p>
-                    {hasActiveFilters && (
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={handleClearFilters}
-                      >
-                        Clear Filters
-                      </Button>
-                    )}
-                  </div>
-                </td>
+        {loading ? (
+          <div className="p-4">
+            <TableSkeleton rows={5} />
+          </div>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <tr>
+                <th className="px-5 py-3">Assessment</th>
+                <th className="px-4 py-3">Course</th>
+                <th className="px-4 py-3">Pass %</th>
+                <th className="px-4 py-3">Questions</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Created</th>
+                <th className="px-5 py-3 text-right">Actions</th>
               </tr>
-            ) : (
-              pageData.results.map((item) => {
-                const statusMeta = STATUS_BADGE[item.status];
-                return (
-                  <tr
-                    key={item.id}
-                    className="block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs transition-colors hover:bg-[#F8FAFC] lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none"
-                  >
-                    <td className="block pb-2 lg:table-cell lg:px-5 lg:py-3.5">
-                      <p className="font-semibold text-[#171717]">
-                        {item.title}
-                      </p>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] bg-white">
+              {pageData.results.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-14 text-center">
+                    <div className="mx-auto flex max-w-md flex-col items-center space-y-2">
+                      <FileCheck2 className="size-8 text-[#94A3B8]" />
+                      <h2 className="text-sm font-semibold text-[#171717]">
+                        {hasActiveFilters
+                          ? "No assessments match your filters"
+                          : "No assessments created yet"}
+                      </h2>
                       <p className="text-xs text-[#64748B]">
-                        {item.assessment_type}
+                        Assessments created by instructors will appear here.
                       </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                pageData.results.map((item) => (
+                  <tr key={item.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-5 py-3.5 font-semibold text-[#171717]">
+                      {item.title}
                     </td>
-                    <td className="flex items-center justify-between gap-2 py-1 text-xs font-medium text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Course
-                      </span>
-                      <span className="truncate">{item.course_title}</span>
+                    <td className="px-4 py-3.5 text-xs text-[#64748B]">
+                      {item.course_title}
                     </td>
-                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Questions
-                      </span>
-                      <span>{item.questions_count}</span>
+                    <td className="px-4 py-3.5 text-xs font-medium">
+                      {item.passing_score_pct}%
                     </td>
-                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Pass / Time
-                      </span>
-                      <span>
-                        {item.passing_score_percent}% ·{" "}
-                        {item.time_limit_minutes
-                          ? `${item.time_limit_minutes}m`
-                          : "Untimed"}
-                      </span>
+                    <td className="px-4 py-3.5 text-xs">
+                      {item.questions_count}
                     </td>
-                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#171717] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Attempts
-                      </span>
-                      <span>
-                        {item.attempts_count}
-                        {item.avg_score_percent !== null && (
-                          <span className="ml-1.5 text-xs text-[#64748B]">
-                            ({item.avg_score_percent}% avg)
-                          </span>
-                        )}
-                      </span>
-                    </td>
-                    <td className="flex items-center justify-between gap-2 py-1 lg:table-cell lg:px-4 lg:py-3.5">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Status
-                      </span>
-                      <Badge variant={statusMeta.variant}>
-                        {statusMeta.label}
+                    <td className="px-4 py-3.5">
+                      <Badge
+                        variant={item.is_published ? "success" : "warning"}
+                      >
+                        {item.is_published ? "Published" : "Draft"}
                       </Badge>
                     </td>
-                    <td className="flex items-center justify-between gap-2 py-1 text-xs tabular-nums text-[#64748B] lg:table-cell lg:px-4 lg:py-3.5 lg:text-sm">
-                      <span className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase lg:hidden">
-                        Updated
-                      </span>
-                      <span>{formatShortDate(item.updated_at)}</span>
+                    <td className="px-4 py-3.5 text-xs text-[#64748B]">
+                      {formatShortDate(item.created_at)}
                     </td>
-                    <td className="block border-t border-[#E2E8F0] pt-2.5 text-right lg:table-cell lg:border-0 lg:px-5 lg:py-3.5">
+                    <td className="px-5 py-3.5 text-right">
                       <Button
                         type="button"
                         variant="outline"
@@ -384,11 +312,11 @@ export function AssessmentsPage() {
                       </Button>
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                ))
+              )}
+            </tbody>
+          </table>
+        )}
       </DataTableShell>
     </div>
   );

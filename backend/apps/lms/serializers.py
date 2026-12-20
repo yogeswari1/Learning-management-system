@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from .models import (
+    Category,
     Course,
     CourseAnnouncement,
     CourseAssessment,
@@ -234,3 +235,77 @@ class CourseSerializer(serializers.ModelSerializer):
         if not ratings:
             return None
         return round(sum(ratings) / len(ratings), 2)
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    course_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Category
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "description",
+            "status",
+            "course_count",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "course_count", "created_at", "updated_at")
+
+    def get_course_count(self, obj: Category) -> int:
+        return Course.objects.filter(category__iexact=obj.name).count()
+
+
+class AdminEnrollmentSerializer(serializers.ModelSerializer):
+    learner_id = serializers.SerializerMethodField()
+    learner_status = serializers.SerializerMethodField()
+    course_id = serializers.UUIDField(source="course.id", read_only=True)
+    course_title = serializers.CharField(source="course.title", read_only=True)
+    course_category = serializers.CharField(source="course.category", read_only=True)
+    course_status = serializers.CharField(source="course.status", read_only=True)
+    enrolled_at = serializers.DateTimeField(source="created_at", read_only=True)
+    progress_percent = serializers.IntegerField(source="progress_pct", read_only=True)
+    completed_at = serializers.SerializerMethodField()
+    cancelled_at = serializers.SerializerMethodField()
+    cancellation_reason = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseEnrollment
+        fields = (
+            "id",
+            "learner_id",
+            "learner_name",
+            "learner_email",
+            "learner_status",
+            "course_id",
+            "course_title",
+            "course_category",
+            "course_status",
+            "enrolled_at",
+            "progress_percent",
+            "status",
+            "completed_at",
+            "cancelled_at",
+            "cancellation_reason",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_learner_id(self, obj: CourseEnrollment) -> str:
+        return str(obj.learner_id or "")
+
+    def get_learner_status(self, obj: CourseEnrollment) -> str | None:
+        if obj.learner_id and obj.learner:
+            return "active" if obj.learner.is_active else "inactive"
+        return "active"
+
+    def get_completed_at(self, obj: CourseEnrollment):
+        return obj.updated_at if obj.status == CourseEnrollment.Status.COMPLETED else None
+
+    def get_cancelled_at(self, obj: CourseEnrollment):
+        return obj.updated_at if obj.status == CourseEnrollment.Status.CANCELLED else None
+
+    def get_cancellation_reason(self, obj: CourseEnrollment) -> str | None:
+        return None

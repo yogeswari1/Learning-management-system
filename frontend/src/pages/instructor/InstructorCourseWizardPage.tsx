@@ -133,8 +133,20 @@ export function InstructorCourseWizardPage() {
     e.preventDefault();
     setError(null);
     setFeedback(null);
+    const numericPrice = Number.parseFloat(price);
     if (!title.trim() || !category.trim() || !description.trim()) {
       setError("Course title, category, and full description are required.");
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      setError("Course price must be a non-negative number.");
+      return;
+    }
+    if (
+      thumbnailUrl.trim() &&
+      !/^https?:\/\/\S+$/i.test(thumbnailUrl.trim())
+    ) {
+      setError("Course thumbnail URL must start with http:// or https://.");
       return;
     }
 

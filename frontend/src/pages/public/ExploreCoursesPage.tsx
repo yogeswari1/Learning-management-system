@@ -24,6 +24,10 @@ import {
 } from "@/data/demoPlatformStore";
 import { PUBLIC_MARKETPLACE_CATEGORIES } from "@/data/demoPublicCourses";
 import { fetchPublicCourses, type CourseRecord } from "@/lib/courses-api";
+import {
+  fetchPublicInstructorCourses,
+  type InstructorCourseRecord,
+} from "@/lib/instructors-api";
 import { formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +39,26 @@ type CourseSortOption =
   | "price_asc"
   | "price_desc";
 type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
+
+function mapInstructorCourseToCatalog(c: InstructorCourseRecord): CourseRecord {
+  return {
+    id: c.id,
+    title: c.title,
+    description: c.description,
+    category: c.category,
+    category_id: null,
+    thumbnail_url: c.thumbnail_url || null,
+    price: Number(c.price) || 0,
+    currency: c.currency || "USD",
+    status: c.status,
+    created_at: c.created_at,
+    updated_at: c.updated_at,
+    rating: c.average_rating,
+    reviews_count: c.reviews_count,
+    instructor_name: c.instructor_name,
+    enrollments_count: c.enrollments_count,
+  };
+}
 
 /** Public course catalog explorer prioritizing live PostgreSQL courses with separate demo catalog preview when unavailable. */
 export function ExploreCoursesPage() {
@@ -100,22 +124,42 @@ export function ExploreCoursesPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchPublicCourses(
-      { search: debouncedSearch, page: 1, pageSize: 24 },
-      controller.signal
-    )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setCourses(res.results);
-          setLoadState("ready");
+    Promise.allSettled([
+      fetchPublicCourses(
+        { search: debouncedSearch, page: 1, pageSize: 24 },
+        controller.signal
+      ),
+      fetchPublicInstructorCourses(),
+    ]).then(([legacyRes, instructorRes]) => {
+      if (controller.signal.aborted) return;
+
+      const legacyCourses =
+        legacyRes.status === "fulfilled" ? legacyRes.value.results : [];
+      const instructorCourses =
+        instructorRes.status === "fulfilled"
+          ? instructorRes.value.map(mapInstructorCourseToCatalog)
+          : [];
+
+      const seen = new Set<string>();
+      const merged: CourseRecord[] = [];
+      for (const course of [...instructorCourses, ...legacyCourses]) {
+        if (!seen.has(course.id)) {
+          seen.add(course.id);
+          merged.push(course);
         }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setCourses([]);
-          setLoadState("unavailable");
-        }
-      });
+      }
+
+      if (
+        legacyRes.status === "fulfilled" ||
+        instructorCourses.length > 0
+      ) {
+        setCourses(merged);
+        setLoadState("ready");
+      } else {
+        setCourses([]);
+        setLoadState("unavailable");
+      }
+    });
 
     return () => controller.abort();
   }, [debouncedSearch]);

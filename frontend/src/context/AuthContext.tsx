@@ -1,13 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AuthContext, type AuthContextValue } from "@/context/useAuth";
 import {
+  ApiError,
   fetchCurrentPortalUser,
   loginLearner as loginLearnerApi,
   loginSuperAdmin,
@@ -17,6 +12,7 @@ import {
   switchPortalSession,
   type SuperAdminUser,
 } from "@/lib/api";
+import { setInstructorAccessDeniedHandler } from "@/lib/instructors-api";
 import {
   clearTokens,
   getAccessToken,
@@ -31,13 +27,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     Boolean(getAccessToken() || getRefreshToken())
   );
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const accessRecoveryRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     setSessionExpiredHandler((message) => {
       setUser(null);
       setSessionNotice(message);
     });
-    return () => setSessionExpiredHandler(null);
+    setInstructorAccessDeniedHandler((message) => {
+      if (accessRecoveryRef.current) {
+        return;
+      }
+      accessRecoveryRef.current = (async () => {
+        try {
+          const result = await switchPortalSession("learner");
+          const verifiedRole = resolvePortalRole(result.user);
+          setPortalRole(verifiedRole);
+          setUser(result.user);
+          setSessionNotice(message);
+        } catch {
+          clearTokens();
+          setUser(null);
+          setSessionNotice(message);
+        } finally {
+          accessRecoveryRef.current = null;
+        }
+      })();
+    });
+    return () => {
+      setSessionExpiredHandler(null);
+      setInstructorAccessDeniedHandler(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -58,16 +78,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSessionNotice(null);
         }
       })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          clearTokens();
-          setUser(null);
-          setSessionNotice(
-            err instanceof Error
-              ? err.message
-              : "Your session has expired. Please sign in again."
-          );
+      .catch(async (err: unknown) => {
+        if (cancelled) {
+          return;
         }
+        if (
+          storedRole === "instructor" &&
+          err instanceof ApiError &&
+          err.status === 403
+        ) {
+          try {
+            const recovered = await switchPortalSession("learner");
+            if (!cancelled) {
+              setPortalRole(resolvePortalRole(recovered.user));
+              setUser(recovered.user);
+              setSessionNotice(err.message);
+            }
+            return;
+          } catch {
+            // Fall through to clearing tokens if learner fallback also fails.
+          }
+        }
+        clearTokens();
+        setUser(null);
+        setSessionNotice(
+          err instanceof Error
+            ? err.message
+            : "Your session has expired. Please sign in again."
+        );
       })
       .finally(() => {
         if (!cancelled) {

@@ -54,6 +54,84 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       if (url.endsWith("/api/v1/dashboard/overview/")) {
         return overviewPromise;
       }
+      if (url.includes("/api/v1/assessments/")) {
+        if (url.includes("status=draft")) {
+          return jsonResponse({
+            count: 1,
+            next: null,
+            previous: null,
+            summary: { total: 1, published: 0, draft: 1 },
+            results: [
+              {
+                id: "asmt-2",
+                course_id: "c-2",
+                course_title: "AWS Cloud",
+                title: "AWS VPC & IAM Boundary Lab Check",
+                description: "Draft lab quiz",
+                passing_score_pct: 75,
+                time_limit_minutes: 30,
+                questions_count: 8,
+                questions: [],
+                status: "draft",
+                is_published: false,
+                created_at: "2026-12-18T10:00:00Z",
+                updated_at: "2026-12-18T10:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          summary: { total: 1, published: 1, draft: 0 },
+          results: [
+            {
+              id: "asmt-1",
+              course_id: "c-1",
+              course_title: "Enterprise Django",
+              title: "Architecture Checkpoint",
+              description: "Core patterns quiz",
+              passing_score_pct: 70,
+              time_limit_minutes: 20,
+              questions_count: 5,
+              questions: [],
+              status: "published",
+              is_published: true,
+              created_at: "2026-12-18T10:00:00Z",
+              updated_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/certificates/")) {
+        return jsonResponse({
+          results: [
+            {
+              id: "cert-1",
+              certificate_code: "HRX-2026-PY-8841",
+              learner_id: "learner-1",
+              learner_name: "Ananya Verma",
+              learner_email: "ananya.verma@hrxlms.com",
+              course_id: "course-1",
+              course_title: "Complete Web Development Bootcamp",
+              course_slug: "complete-web-development-bootcamp",
+              status: "issued",
+              issued_at: "2026-12-18T10:00:00Z",
+              completed_at: "2026-12-18T10:00:00Z",
+              progress_percentage: 100,
+              verification_code: "HRX-2026-PY-8841",
+            },
+          ],
+          count: 1,
+          summary: {
+            total_certificates: 1,
+            issued_certificates: 1,
+            revoked_certificates: 0,
+            courses_with_certificates: 1,
+          },
+        });
+      }
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
@@ -135,6 +213,84 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       if (url.endsWith("/api/v1/auth/me/")) {
         return jsonResponse(mockUser, 200);
       }
+      if (url.includes("/api/v1/assessments/")) {
+        if (url.includes("status=draft")) {
+          return jsonResponse({
+            count: 1,
+            next: null,
+            previous: null,
+            summary: { total: 1, published: 0, draft: 1 },
+            results: [
+              {
+                id: "asmt-2",
+                course_id: "c-2",
+                course_title: "AWS Cloud",
+                title: "AWS VPC & IAM Boundary Lab Check",
+                description: "Draft lab quiz",
+                passing_score_pct: 75,
+                time_limit_minutes: 30,
+                questions_count: 8,
+                questions: [],
+                status: "draft",
+                is_published: false,
+                created_at: "2026-12-18T10:00:00Z",
+                updated_at: "2026-12-18T10:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          summary: { total: 1, published: 1, draft: 0 },
+          results: [
+            {
+              id: "asmt-1",
+              course_id: "c-1",
+              course_title: "Enterprise Django",
+              title: "Architecture Checkpoint",
+              description: "Core patterns quiz",
+              passing_score_pct: 70,
+              time_limit_minutes: 20,
+              questions_count: 5,
+              questions: [],
+              status: "published",
+              is_published: true,
+              created_at: "2026-12-18T10:00:00Z",
+              updated_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/certificates/")) {
+        return jsonResponse({
+          results: [
+            {
+              id: "cert-1",
+              certificate_code: "HRX-2026-PY-8841",
+              learner_id: "learner-1",
+              learner_name: "Ananya Verma",
+              learner_email: "ananya.verma@hrxlms.com",
+              course_id: "course-1",
+              course_title: "Complete Web Development Bootcamp",
+              course_slug: "complete-web-development-bootcamp",
+              status: "issued",
+              issued_at: "2026-12-18T10:00:00Z",
+              completed_at: "2026-12-18T10:00:00Z",
+              progress_percentage: 100,
+              verification_code: "HRX-2026-PY-8841",
+            },
+          ],
+          count: 1,
+          summary: {
+            total_certificates: 1,
+            issued_certificates: 1,
+            revoked_certificates: 0,
+            courses_with_certificates: 1,
+          },
+        });
+      }
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
@@ -192,6 +348,118 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       if (url.endsWith("/api/v1/auth/me/")) {
         return jsonResponse(mockUser, 200);
       }
+      if (url.includes("/api/v1/orders/")) {
+        if (url.includes("NO_SUCH_ORDER")) {
+          return jsonResponse({
+            count: 0,
+            next: null,
+            previous: null,
+            summary: { total_revenue: 0, paid_count: 0, pending_count: 0, refunded_count: 0 },
+            results: [],
+          });
+        }
+        return jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          summary: { total_revenue: 149, paid_count: 1, pending_count: 0, refunded_count: 0 },
+          results: [
+            {
+              id: "ord-1048",
+              order_number: "ORD-2026-1048",
+              enrollment_id: "ord-1048",
+              learner_name: "Priya Nair",
+              learner_email: "priya@example.com",
+              course_id: "c-1",
+              course_title: "Enterprise Django",
+              amount: 149,
+              currency: "USD",
+              payment_method: "LMS Checkout",
+              status: "paid",
+              enrollment_status: "active",
+              created_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/assessments/")) {
+        if (url.includes("status=draft")) {
+          return jsonResponse({
+            count: 1,
+            next: null,
+            previous: null,
+            summary: { total: 1, published: 0, draft: 1 },
+            results: [
+              {
+                id: "asmt-2",
+                course_id: "c-2",
+                course_title: "AWS Cloud",
+                title: "AWS VPC & IAM Boundary Lab Check",
+                description: "Draft lab quiz",
+                passing_score_pct: 75,
+                time_limit_minutes: 30,
+                questions_count: 8,
+                questions: [],
+                status: "draft",
+                is_published: false,
+                created_at: "2026-12-18T10:00:00Z",
+                updated_at: "2026-12-18T10:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          summary: { total: 1, published: 1, draft: 0 },
+          results: [
+            {
+              id: "asmt-1",
+              course_id: "c-1",
+              course_title: "Enterprise Django",
+              title: "Architecture Checkpoint",
+              description: "Core patterns quiz",
+              passing_score_pct: 70,
+              time_limit_minutes: 20,
+              questions_count: 5,
+              questions: [],
+              status: "published",
+              is_published: true,
+              created_at: "2026-12-18T10:00:00Z",
+              updated_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/certificates/")) {
+        return jsonResponse({
+          results: [
+            {
+              id: "cert-1",
+              certificate_code: "HRX-2026-PY-8841",
+              learner_id: "learner-1",
+              learner_name: "Ananya Verma",
+              learner_email: "ananya.verma@hrxlms.com",
+              course_id: "course-1",
+              course_title: "Complete Web Development Bootcamp",
+              course_slug: "complete-web-development-bootcamp",
+              status: "issued",
+              issued_at: "2026-12-18T10:00:00Z",
+              completed_at: "2026-12-18T10:00:00Z",
+              progress_percentage: 100,
+              verification_code: "HRX-2026-PY-8841",
+            },
+          ],
+          count: 1,
+          summary: {
+            total_certificates: 1,
+            issued_certificates: 1,
+            revoked_certificates: 0,
+            courses_with_certificates: 1,
+          },
+        });
+      }
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
@@ -201,7 +469,7 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
     expect(
       await screen.findByRole("heading", { name: "Orders & Payments" })
     ).toBeInTheDocument();
-    expect(screen.getByText("ORD-2026-1048")).toBeInTheDocument();
+    expect(await screen.findByText("ORD-2026-1048")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "View" })[0]);
     expect(
       screen.getByText("Invoice Detail · ORD-2026-1048")
@@ -211,7 +479,7 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       "NO_SUCH_ORDER"
     );
     expect(
-      screen.getByText("No sample orders match your filters")
+      await screen.findByText("No orders match your filters")
     ).toBeInTheDocument();
     ordersView.unmount();
 
@@ -220,11 +488,11 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       await screen.findByRole("heading", { name: "Assessments" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Web Development Bootcamp Capstone Exam")
+      await screen.findByText("Architecture Checkpoint")
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Draft" }));
     expect(
-      screen.getByText("AWS VPC & IAM Boundary Lab Check")
+      await screen.findByText("AWS VPC & IAM Boundary Lab Check")
     ).toBeInTheDocument();
   });
 
@@ -233,6 +501,84 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/me/")) {
         return jsonResponse(mockUser, 200);
+      }
+      if (url.includes("/api/v1/assessments/")) {
+        if (url.includes("status=draft")) {
+          return jsonResponse({
+            count: 1,
+            next: null,
+            previous: null,
+            summary: { total: 1, published: 0, draft: 1 },
+            results: [
+              {
+                id: "asmt-2",
+                course_id: "c-2",
+                course_title: "AWS Cloud",
+                title: "AWS VPC & IAM Boundary Lab Check",
+                description: "Draft lab quiz",
+                passing_score_pct: 75,
+                time_limit_minutes: 30,
+                questions_count: 8,
+                questions: [],
+                status: "draft",
+                is_published: false,
+                created_at: "2026-12-18T10:00:00Z",
+                updated_at: "2026-12-18T10:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          summary: { total: 1, published: 1, draft: 0 },
+          results: [
+            {
+              id: "asmt-1",
+              course_id: "c-1",
+              course_title: "Enterprise Django",
+              title: "Architecture Checkpoint",
+              description: "Core patterns quiz",
+              passing_score_pct: 70,
+              time_limit_minutes: 20,
+              questions_count: 5,
+              questions: [],
+              status: "published",
+              is_published: true,
+              created_at: "2026-12-18T10:00:00Z",
+              updated_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/v1/certificates/")) {
+        return jsonResponse({
+          results: [
+            {
+              id: "cert-1",
+              certificate_code: "HRX-2026-PY-8841",
+              learner_id: "learner-1",
+              learner_name: "Ananya Verma",
+              learner_email: "ananya.verma@hrxlms.com",
+              course_id: "course-1",
+              course_title: "Complete Web Development Bootcamp",
+              course_slug: "complete-web-development-bootcamp",
+              status: "issued",
+              issued_at: "2026-12-18T10:00:00Z",
+              completed_at: "2026-12-18T10:00:00Z",
+              progress_percentage: 100,
+              verification_code: "HRX-2026-PY-8841",
+            },
+          ],
+          count: 1,
+          summary: {
+            total_certificates: 1,
+            issued_certificates: 1,
+            revoked_certificates: 0,
+            courses_with_certificates: 1,
+          },
+        });
       }
       return jsonResponse({ detail: "Not found" }, 404);
     });
@@ -243,9 +589,9 @@ describe("HRX LMS Frontend UI & Sample Data Population", () => {
     expect(
       await screen.findByRole("heading", { name: "Certificates" })
     ).toBeInTheDocument();
-    expect(screen.getByText("HRX-2026-PY-8841")).toBeInTheDocument();
+    expect(await screen.findByText("HRX-2026-PY-8841")).toBeInTheDocument();
     await user.click(
-      screen.getByRole("tab", { name: "Credential Templates" })
+      screen.getByRole("button", { name: /Preview Templates/i })
     );
     expect(
       screen.getByText("HRX Enterprise Track Completion")
