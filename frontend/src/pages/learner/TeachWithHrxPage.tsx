@@ -368,7 +368,7 @@ export function TeachWithHrxPage() {
       )}
 
       {/* Application Form (hidden when already approved or pending) */}
-      {!loading && !isApproved && !isPending && !isSuspended && (
+      {!loading && !loadError && !isApproved && !isPending && !isSuspended && (
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="border-b border-[#E2E8F0]">
             <CardTitle className="text-base font-bold text-[#171717]">

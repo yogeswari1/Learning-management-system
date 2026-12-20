@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/context/AuthContext";
 import { clearTokens, getPortalRole, setTokens } from "@/lib/auth-storage";
 import {
@@ -388,5 +389,47 @@ describe("Instructor Portal real Django API integration (non-demo)", () => {
       ).toBeInTheDocument();
     });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("hides the Instructor Onboarding Application form when onboarding status API fails", async () => {
+    window.sessionStorage.setItem("lms_super_admin_access_token", "demo-token");
+    window.sessionStorage.setItem("lms_super_admin_refresh_token", "demo-refresh");
+    window.sessionStorage.setItem("lms_portal_role", "learner");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/learner/auth/me/")) {
+        return jsonResponse({
+          id: "learner-1",
+          email: "demo.learner@hrxlms.com",
+          full_name: "HRX Demo Learner",
+          is_super_admin: false,
+          role: "learner",
+          is_instructor: false,
+          instructor_status: "none",
+          last_login: null,
+          created_at: "2026-12-16T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/learner/instructor-onboarding/")) {
+        return jsonResponse({ detail: "Service unavailable" }, 503);
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/learn/teach"]}>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByText(/Service unavailable/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Instructor Onboarding Application")
+    ).not.toBeInTheDocument();
   });
 });
