@@ -176,9 +176,7 @@ export function ManualEnrollmentForm({
       }
 
       const created = await createEnrollment({
-        learner_id: trimmedLearner,
         course_id: trimmedCourse,
-        status: initialStatus,
       });
       markResourceBackendMode("enrollments", "live");
       onSuccess(created, false);

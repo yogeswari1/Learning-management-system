@@ -53,9 +53,7 @@ export interface EnrollmentListQuery {
 }
 
 export interface CreateEnrollmentPayload {
-  learner_id: string;
   course_id: string;
-  status?: EnrollmentStatus;
 }
 
 export interface CancelEnrollmentPayload {

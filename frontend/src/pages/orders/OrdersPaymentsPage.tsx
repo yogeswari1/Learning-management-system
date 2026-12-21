@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
+import { ManualPaymentReviewPanel } from "@/components/orders/ManualPaymentReviewPanel";
 import { DataTableShell } from "@/components/shared/DataTableShell";
 import { FilterToolbar } from "@/components/shared/FilterToolbar";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -234,6 +235,8 @@ export function OrdersPaymentsPage() {
         ariaLabel="Orders and payments metrics"
         showInlineBadges={false}
       />
+
+      <ManualPaymentReviewPanel />
 
       <FilterToolbar
         searchValue={searchInput}

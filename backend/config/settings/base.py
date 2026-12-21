@@ -46,8 +46,15 @@ LOCAL_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.audit.apps.AuditConfig",
+<<<<<<< HEAD
     "apps.instructors.apps.InstructorsConfig",
     "apps.lms.apps.LmsConfig",
+=======
+    "apps.categories.apps.CategoriesConfig",
+    "apps.courses.apps.CoursesConfig",
+    "apps.enrollments.apps.EnrollmentsConfig",
+    "apps.payments.apps.PaymentsConfig",
+>>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -184,3 +191,6 @@ if _render_hostname:
     _render_origin = f"https://{_render_hostname}"
     if _render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"

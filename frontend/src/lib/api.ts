@@ -311,9 +311,12 @@ export async function authenticatedFetch(
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
     headers.set("Authorization", `Bearer ${token}`);
-    if (init.body && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
+    if (init.body &&
+    !(typeof FormData !== "undefined" && init.body instanceof FormData) &&
+  !headers.has("Content-Type")
+) {
+  headers.set("Content-Type", "application/json");
+}
     return fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers,

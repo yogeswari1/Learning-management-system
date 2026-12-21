@@ -1,8 +1,18 @@
+<<<<<<< HEAD
 import { useEffect, useMemo, useState } from "react";
 import { Heart, Search, ShoppingCart, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+=======
+>>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
 
-import { CourseCard } from "@/components/shared/CourseCard";
+import { useEffect, useMemo, useState } from "react";
+import { Heart, Search, X } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+
+import {
+  CourseCard,
+  type UnifiedCourseCardData,
+} from "@/components/shared/CourseCard";
 import { CourseCarousel } from "@/components/shared/CourseCarousel";
 import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -19,22 +29,34 @@ import {
   findSubcategoryBySlug,
   findTopicBySlug,
 } from "@/data/domainCategories";
-import {
-  useDemoPlatformStore,
-  type DemoUnifiedCourse,
-} from "@/data/demoPlatformStore";
+import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import {
   PUBLIC_MARKETPLACE_CATEGORIES,
   type CourseLevel,
 } from "@/data/demoPublicCourses";
+import {
+  createEnrollment,
+  fetchEnrollments,
+} from "@/lib/enrollments-api";
+import { fetchPublicCourses } from "@/lib/courses-api";
 import { formatRevenue } from "@/lib/formatters";
 import {
   fetchPublicInstructorCourses,
   type InstructorCourseRecord,
 } from "@/lib/instructors-api";
 import { cn } from "@/lib/utils";
+import {
+  getBackendCourseId,
+  getDemoCourseId,
+} from "@/data/demoCourseBackendMap";
 
-type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
+type PriceFilter =
+  | "all"
+  | "free"
+  | "under_500"
+  | "500_to_700"
+  | "over_700";
+
 type SortOption =
   | "newest"
   | "popular"
@@ -44,12 +66,14 @@ type SortOption =
 
 export function LearnerExploreCoursesPage() {
   const [searchParams] = useSearchParams();
+
   const urlQuery = searchParams.get("search") ?? "";
   const urlCategory = searchParams.get("category") ?? "all";
   const urlDomain = searchParams.get("domain") ?? "";
   const urlSubcategory = searchParams.get("subcategory") ?? "";
   const urlTopic = searchParams.get("topic") ?? "";
   const rawSort = searchParams.get("sort");
+
   const urlSort: SortOption =
     rawSort === "popular" ||
     rawSort === "highest_rated" ||
@@ -87,6 +111,7 @@ function LearnerExploreCoursesInner({
   urlTopic: string;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const {
     enrollments,
@@ -99,6 +124,7 @@ function LearnerExploreCoursesInner({
 
   const { courses: demoStoreCourses, categories: demoStoreCategories } =
     useDemoPlatformStore();
+<<<<<<< HEAD
   const [liveInstructorCourses, setLiveInstructorCourses] = useState<
     DemoUnifiedCourse[]
   >([]);
@@ -145,43 +171,182 @@ function LearnerExploreCoursesInner({
       ...demoPublished.filter((c) => !seen.has(c.id)),
     ];
   }, [demoStoreCourses, liveInstructorCourses]);
+=======
+
+  const [backendCourses, setBackendCourses] = useState<
+    UnifiedCourseCardData[]
+  >([]);
+
+  const [backendEnrolledIds, setBackendEnrolledIds] = useState<string[]>([]);
+  const [backendLoading, setBackendLoading] = useState(true);
+  const [backendError, setBackendError] = useState("");
+  const [enrollingCourseId, setEnrollingCourseId] = useState<string | null>(
+    null
+  );
+>>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
+
+  // Load published backend courses and learner enrollments.
+  useEffect(() => {
+    let active = true;
+
+    async function loadBackendData() {
+      setBackendLoading(true);
+      setBackendError("");
+
+      const [coursesResult, enrollmentsResult] = await Promise.allSettled([
+        fetchPublicCourses(),
+        fetchEnrollments({ pageSize: 100 }),
+      ]);
+
+      if (!active) return;
+
+      if (coursesResult.status === "fulfilled") {
+        const realCourses = coursesResult.value.results
+          .filter((course) => course.status === "published")
+          .map(
+            (course): UnifiedCourseCardData => ({
+              ...course,
+              category: course.category || "Uncategorized",
+              description: course.description || "",
+              price: Number(course.price ?? 0),
+              currency: course.currency || "INR",
+            })
+          );
+
+        setBackendCourses(realCourses);
+      } else {
+        setBackendError(
+          coursesResult.reason instanceof Error
+            ? coursesResult.reason.message
+            : "Unable to load published courses from the server."
+        );
+      }
+
+      if (enrollmentsResult.status === "fulfilled") {
+        const realEnrollmentIds = enrollmentsResult.value.results
+          .filter(
+            (enrollment) =>
+              enrollment.status === "active" ||
+              enrollment.status === "completed"
+          )
+          .map((enrollment) => enrollment.course_id);
+
+        setBackendEnrolledIds(
+          realEnrollmentIds.map(
+            (backendId) => getDemoCourseId(backendId) ?? backendId
+          )
+        );
+      } else {
+        setBackendError((previous) =>
+          previous
+            ? `${previous} Unable to load your backend enrollments.`
+            : "Unable to load your existing enrollments."
+        );
+      }
+
+      setBackendLoading(false);
+    }
+
+    void loadBackendData();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Combine demo courses with backend courses.
+  // Imported demo courses use their mapped backend UUID for payment/enrollment.
+  const publishedCourses = useMemo<UnifiedCourseCardData[]>(() => {
+    const backendById = new Map(
+      backendCourses.map((course) => [course.id, course])
+    );
+
+    const demoCourses = demoStoreCourses
+      .filter((course) => course.status === "published")
+      .map((course) => {
+        const backendId = getBackendCourseId(course.id);
+        const backendCourse = backendId
+          ? backendById.get(backendId)
+          : undefined;
+
+        const level = course.level ?? "Beginner";
+
+        const fallbackPrice =
+          level === "Advanced"
+            ? 899
+            : level === "Intermediate"
+              ? 699
+              : 499;
+
+        return {
+          ...course,
+          price: Number(backendCourse?.price ?? fallbackPrice),
+          currency: backendCourse?.currency ?? "INR",
+          category: backendCourse?.category || course.category,
+          description:
+            backendCourse?.description || course.description || "",
+        };
+      });
+
+    // Do not show imported sample courses twice.
+    const additionalBackendCourses = backendCourses.filter(
+      (course) => !getDemoCourseId(course.id)
+    );
+
+    return [...demoCourses, ...additionalBackendCourses];
+  }, [demoStoreCourses, backendCourses]);
 
   const [search, setSearch] = useState(initialQuery);
   const [categoryFilter, setCategoryFilter] = useState(initialCategory);
   const [levelFilter, setLevelFilter] = useState<"all" | CourseLevel>("all");
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>(initialSort);
+
   const [selectedCourse, setSelectedCourse] =
-    useState<DemoUnifiedCourse | null>(null);
+    useState<UnifiedCourseCardData | null>(null);
 
   const activeDomainObj = useMemo(
     () => findDomainBySlug(urlDomain),
     [urlDomain]
   );
+
   const activeSubObj = useMemo(
     () => findSubcategoryBySlug(activeDomainObj, urlSubcategory),
     [activeDomainObj, urlSubcategory]
   );
+
   const activeTopicObj = useMemo(
     () => findTopicBySlug(activeSubObj, urlTopic),
     [activeSubObj, urlTopic]
   );
-  const hasHierarchyFilter = Boolean(urlDomain || urlSubcategory || urlTopic);
+
+  const hasHierarchyFilter = Boolean(
+    urlDomain || urlSubcategory || urlTopic
+  );
 
   const categoryOptions = useMemo(() => {
-    const set = new Set<string>(PUBLIC_MARKETPLACE_CATEGORIES);
+    const categories = new Set<string>(PUBLIC_MARKETPLACE_CATEGORIES);
+
     demoStoreCategories
-      .filter((c) => c.status === "active")
-      .forEach((c) => set.add(c.name));
-    publishedCourses.forEach((c) => {
-      if (c.category && c.category !== "—") set.add(c.category);
+      .filter((category) => category.status === "active")
+      .forEach((category) => categories.add(category.name));
+
+    publishedCourses.forEach((course) => {
+      if (course.category && course.category !== "—") {
+        categories.add(course.category);
+      }
     });
-    return Array.from(set);
+
+    return Array.from(categories);
   }, [demoStoreCategories, publishedCourses]);
 
   const enrolledIds = useMemo(
-    () => new Set(enrollments.map((e) => e.courseId)),
-    [enrollments]
+    () =>
+      new Set([
+        ...enrollments.map((enrollment) => enrollment.courseId),
+        ...backendEnrolledIds,
+      ]),
+    [enrollments, backendEnrolledIds]
   );
 
   const hasActiveFilter =
@@ -192,9 +357,10 @@ function LearnerExploreCoursesInner({
     priceFilter !== "all";
 
   const trendingCourses = useMemo(
-    () => publishedCourses.filter((c) => c.is_trending).slice(0, 8),
+    () => publishedCourses.filter((course) => course.is_trending).slice(0, 8),
     [publishedCourses]
   );
+
   const topRankedCourses = useMemo(
     () =>
       [...publishedCourses]
@@ -202,64 +368,99 @@ function LearnerExploreCoursesInner({
         .slice(0, 8),
     [publishedCourses]
   );
+
   const recommendedCourses = useMemo(
-    () => publishedCourses.filter((c) => !enrolledIds.has(c.id)).slice(0, 8),
+    () =>
+      publishedCourses
+        .filter((course) => !enrolledIds.has(course.id))
+        .slice(0, 8),
     [enrolledIds, publishedCourses]
   );
 
   const filteredCourses = useMemo(() => {
     const needle = search.trim().toLowerCase();
+
     const list = publishedCourses.filter((course) => {
       if (
         hasHierarchyFilter &&
-        !doesCourseMatchDomainSelection(course, {
-          domain: urlDomain || undefined,
-          subcategory: urlSubcategory || undefined,
-          topic: urlTopic || undefined,
-        })
+        !doesCourseMatchDomainSelection(
+          {
+            title: course.title,
+            description: course.description ?? "",
+            category: course.category,
+          },
+          {
+            domain: urlDomain || undefined,
+            subcategory: urlSubcategory || undefined,
+            topic: urlTopic || undefined,
+          }
+        )
       ) {
         return false;
       }
+
       if (
         categoryFilter !== "all" &&
         course.category.toLowerCase() !== categoryFilter.toLowerCase()
       ) {
         return false;
       }
-      if (levelFilter !== "all" && course.level !== levelFilter) {
-        return false;
-      }
-      if (priceFilter === "free" && course.price !== 0) return false;
-      if (priceFilter === "under_100" && course.price >= 100) return false;
+
       if (
-        priceFilter === "100_to_150" &&
-        (course.price < 100 || course.price > 150)
+        levelFilter !== "all" &&
+        course.level &&
+        course.level !== levelFilter
       ) {
         return false;
       }
-      if (priceFilter === "over_150" && course.price <= 150) return false;
+
+      const price = Number(course.price ?? 0);
+
+      if (priceFilter === "free" && price !== 0) return false;
+
+      if (priceFilter === "under_500" && (price <= 0 || price >= 500)) {
+        return false;
+      }
+
+      if (
+        priceFilter === "500_to_700" &&
+        (price < 500 || price > 700)
+      ) {
+        return false;
+      }
+
+      if (priceFilter === "over_700" && price <= 700) {
+        return false;
+      }
 
       if (needle) {
         return (
           course.title.toLowerCase().includes(needle) ||
-          course.description.toLowerCase().includes(needle) ||
+          (course.description ?? "").toLowerCase().includes(needle) ||
           course.category.toLowerCase().includes(needle)
         );
       }
+
       return true;
     });
 
     const sorted = [...list];
+
     if (sortBy === "highest_rated") {
       sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     } else if (sortBy === "popular") {
       sorted.sort(
-        (a, b) => (b.enrollments_count ?? 0) - (a.enrollments_count ?? 0)
+        (a, b) =>
+          (b.enrollments_count ?? 0) - (a.enrollments_count ?? 0)
       );
     } else if (sortBy === "price_asc") {
-      sorted.sort((a, b) => a.price - b.price);
+      sorted.sort(
+        (a, b) => Number(a.price ?? 0) - Number(b.price ?? 0)
+      );
     } else if (sortBy === "price_desc") {
-      sorted.sort((a, b) => b.price - a.price);
+      sorted.sort(
+        (a, b) => Number(b.price ?? 0) - Number(a.price ?? 0)
+      );
     } else {
       sorted.sort(
         (a, b) =>
@@ -267,6 +468,7 @@ function LearnerExploreCoursesInner({
           (Date.parse(a.created_at ?? "") || 0)
       );
     }
+
     return sorted;
   }, [
     publishedCourses,
@@ -281,25 +483,100 @@ function LearnerExploreCoursesInner({
     sortBy,
   ]);
 
-  const handleSelectFlatCategory = (nextCat: string) => {
-    setCategoryFilter(nextCat);
+  // Handle demo courses and real backend courses.
+  const handleCourseAction = async (course: UnifiedCourseCardData) => {
+    if (enrolledIds.has(course.id)) {
+      navigate(
+        `/learn/courses/${encodeURIComponent(course.id)}/play`
+      );
+      return;
+    }
+
+    const isDemoCourse = demoStoreCourses.some(
+      (demoCourse) => demoCourse.id === course.id
+    );
+
+    const mappedBackendId = getBackendCourseId(course.id);
+
+    // All paid courses must go through manual payment checkout.
+    if (Number(course.price ?? 0) > 0) {
+      if (isDemoCourse && !mappedBackendId) {
+        setBackendError(
+          "This sample course is not connected to a backend course yet. Please contact the administrator."
+        );
+        return;
+      }
+
+      const checkoutCourseId = mappedBackendId ?? course.id;
+
+      navigate(
+        `/learn/checkout/${encodeURIComponent(checkoutCourseId)}`
+      );
+      return;
+    }
+
+    // Unmapped demo courses retain their local demo enrollment behavior.
+    if (isDemoCourse && !mappedBackendId) {
+      enrollCourse(course.id);
+      return;
+    }
+
+    // Mapped sample courses and normal backend courses use real enrollment.
+    const backendCourseId = mappedBackendId ?? course.id;
+
+    try {
+      setEnrollingCourseId(course.id);
+      setBackendError("");
+
+      await createEnrollment({
+        course_id: backendCourseId,
+      });
+
+      setBackendEnrolledIds((previous) =>
+        previous.includes(course.id)
+          ? previous
+          : [...previous, course.id]
+      );
+
+      navigate(
+        `/learn/courses/${encodeURIComponent(course.id)}/play`
+      );
+    } catch (error) {
+      setBackendError(
+        error instanceof Error
+          ? error.message
+          : "Unable to enroll in this course."
+      );
+    } finally {
+      setEnrollingCourseId(null);
+    }
+  };
+
+  const handleSelectFlatCategory = (nextCategory: string) => {
+    setCategoryFilter(nextCategory);
+
     const next = new URLSearchParams(searchParams);
+
     next.delete("domain");
     next.delete("subcategory");
     next.delete("topic");
-    if (nextCat === "all") {
+
+    if (nextCategory === "all") {
       next.delete("category");
     } else {
-      next.set("category", nextCat);
+      next.set("category", nextCategory);
     }
+
     setSearchParams(next, { replace: true });
   };
 
   const handleClearDomainHierarchy = () => {
     const next = new URLSearchParams(searchParams);
+
     next.delete("domain");
     next.delete("subcategory");
     next.delete("topic");
+
     setSearchParams(next, { replace: true });
   };
 
@@ -309,6 +586,7 @@ function LearnerExploreCoursesInner({
     setLevelFilter("all");
     setPriceFilter("all");
     setSortBy("newest");
+
     if (
       searchParams.has("search") ||
       searchParams.has("category") ||
@@ -318,14 +596,38 @@ function LearnerExploreCoursesInner({
       searchParams.has("sort")
     ) {
       const next = new URLSearchParams(searchParams);
+
       next.delete("search");
       next.delete("category");
       next.delete("domain");
       next.delete("subcategory");
       next.delete("topic");
       next.delete("sort");
+
       setSearchParams(next, { replace: true });
     }
+  };
+
+  const isCoursePaid = (course: UnifiedCourseCardData) =>
+    Number(course.price ?? 0) > 0;
+
+  const canCheckoutCourse = (course: UnifiedCourseCardData) => {
+    const isDemoCourse = demoStoreCourses.some(
+      (item) => item.id === course.id
+    );
+
+    return (
+      !isDemoCourse ||
+      Boolean(getBackendCourseId(course.id))
+    );
+  };
+
+  const getCourseActionLabel = (course: UnifiedCourseCardData) => {
+  if (enrolledIds.has(course.id)) {
+    return "Open Course";
+  }
+
+  return "Enroll Now";
   };
 
   return (
@@ -337,12 +639,29 @@ function LearnerExploreCoursesInner({
         actions={
           <Link
             to="/learn/my-learning"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" })
+            )}
           >
-            My Learning ({enrollments.length})
+            My Learning ({enrolledIds.size})
           </Link>
         }
       />
+
+      {backendLoading && (
+        <div className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-[#64748B]">
+          Loading published courses from the server...
+        </div>
+      )}
+
+      {backendError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+        >
+          {backendError}
+        </div>
+      )}
 
       <SlideOverDrawer
         open={Boolean(selectedCourse)}
@@ -352,12 +671,12 @@ function LearnerExploreCoursesInner({
         headerBadge={
           selectedCourse ? (
             <Badge variant="brand">
-              {selectedCourse.price === 0
+              {Number(selectedCourse.price ?? 0) === 0
                 ? "Free"
-                : (formatRevenue(
-                    selectedCourse.price,
+                : formatRevenue(
+                    Number(selectedCourse.price ?? 0),
                     selectedCourse.currency
-                  ) ?? "—")}
+                  ) ?? "—"}
             </Badge>
           ) : undefined
         }
@@ -369,23 +688,38 @@ function LearnerExploreCoursesInner({
               alt={selectedCourse.title}
               className="aspect-video w-full rounded-xl border border-[#E2E8F0]"
             />
+
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{selectedCourse.level}</Badge>
-              <Badge variant="outline">{selectedCourse.duration_label}</Badge>
+              <Badge variant="outline">
+                {selectedCourse.level ?? "All Levels"}
+              </Badge>
+
+              <Badge variant="outline">
+                {selectedCourse.duration_label ??
+                  (selectedCourse.duration_minutes
+                    ? `${selectedCourse.duration_minutes} min`
+                    : "Self-paced")}
+              </Badge>
+
               {typeof selectedCourse.rating === "number" && (
                 <Badge variant="outline">
-                  {selectedCourse.rating.toFixed(1)} ({selectedCourse.reviews_count} demo reviews)
+                  {selectedCourse.rating.toFixed(1)} (
+                  {selectedCourse.reviews_count ?? 0} reviews)
                 </Badge>
               )}
             </div>
+
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <p className="text-xs font-semibold text-[#64748B]">
                 Course Overview
               </p>
+
               <p className="mt-1.5 text-sm leading-relaxed text-[#171717]">
-                {selectedCourse.description}
+                {selectedCourse.description ||
+                  "Course description coming soon."}
               </p>
             </div>
+
             <div className="flex flex-col gap-2 pt-2">
               {enrolledIds.has(selectedCourse.id) ? (
                 <Link
@@ -398,6 +732,7 @@ function LearnerExploreCoursesInner({
                   Open Course Player
                 </Link>
               ) : (
+<<<<<<< HEAD
                 <>
                   {cartIds.includes(selectedCourse.id) ? (
                     <Link
@@ -431,7 +766,25 @@ function LearnerExploreCoursesInner({
                     Enroll Now (Demo)
                   </Button>
                 </>
+=======
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  disabled={
+                    enrollingCourseId === selectedCourse.id ||
+                    (isCoursePaid(selectedCourse) &&
+                      !canCheckoutCourse(selectedCourse))
+                  }
+                  onClick={() => void handleCourseAction(selectedCourse)}
+                >
+                  {enrollingCourseId === selectedCourse.id
+                    ? "Enrolling..."
+                    : getCourseActionLabel(selectedCourse)}
+                </Button>
+>>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
               )}
+
               <Link
                 to={`/learn/courses/${encodeURIComponent(selectedCourse.id)}`}
                 className={cn(
@@ -441,6 +794,7 @@ function LearnerExploreCoursesInner({
               >
                 Open Full Syllabus Page
               </Link>
+
               <Button
                 type="button"
                 variant="outline"
@@ -456,6 +810,7 @@ function LearnerExploreCoursesInner({
                       : ""
                   )}
                 />
+
                 <span>
                   {wishlistIds.includes(selectedCourse.id)
                     ? "Saved in Wishlist"
@@ -467,22 +822,27 @@ function LearnerExploreCoursesInner({
         )}
       </SlideOverDrawer>
 
-      {/* Active Domain Hierarchy Bar when filtered via Domain Navigation */}
+      {/* Active Domain Hierarchy Bar */}
       {hasHierarchyFilter && (
         <div
           aria-label="Active domain filter"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-4 py-2.5 text-xs"
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[#171717]">
-            <span className="font-semibold text-[#6D28D9]">Domain filter:</span>
+            <span className="font-semibold text-[#6D28D9]">
+              Domain filter:
+            </span>
+
             {activeDomainObj ? (
               <button
                 type="button"
                 onClick={() => {
                   const next = new URLSearchParams(searchParams);
+
                   next.set("domain", activeDomainObj.slug);
                   next.delete("subcategory");
                   next.delete("topic");
+
                   setSearchParams(next, { replace: true });
                 }}
                 className="font-semibold hover:text-[#6D28D9] hover:underline"
@@ -490,19 +850,26 @@ function LearnerExploreCoursesInner({
                 {activeDomainObj.label}
               </button>
             ) : (
-              urlDomain && <span className="font-semibold">{urlDomain}</span>
+              urlDomain && (
+                <span className="font-semibold">{urlDomain}</span>
+              )
             )}
+
             {(activeSubObj || urlSubcategory) && (
               <>
                 <span className="text-[#64748B]">/</span>
+
                 <button
                   type="button"
                   onClick={() => {
                     if (!activeDomainObj || !activeSubObj) return;
+
                     const next = new URLSearchParams(searchParams);
+
                     next.set("domain", activeDomainObj.slug);
                     next.set("subcategory", activeSubObj.slug);
                     next.delete("topic");
+
                     setSearchParams(next, { replace: true });
                   }}
                   className="font-semibold hover:text-[#6D28D9] hover:underline"
@@ -511,9 +878,11 @@ function LearnerExploreCoursesInner({
                 </button>
               </>
             )}
+
             {(activeTopicObj || urlTopic) && (
               <>
                 <span className="text-[#64748B]">/</span>
+
                 <Badge variant="brand">
                   {activeTopicObj?.label ?? urlTopic}
                 </Badge>
@@ -532,7 +901,11 @@ function LearnerExploreCoursesInner({
         </div>
       )}
 
+<<<<<<< HEAD
       {/* Compact Category Pills + Filter Bar */}
+=======
+      {/* Category Pills and Filter Bar */}
+>>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
       <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4">
         <div
           role="group"
@@ -551,19 +924,20 @@ function LearnerExploreCoursesInner({
           >
             All Categories
           </button>
-          {categoryOptions.map((cat) => (
+
+          {categoryOptions.map((category) => (
             <button
-              key={cat}
+              key={category}
               type="button"
-              onClick={() => handleSelectFlatCategory(cat)}
+              onClick={() => handleSelectFlatCategory(category)}
               className={cn(
                 "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
-                categoryFilter === cat && !hasHierarchyFilter
+                categoryFilter === category && !hasHierarchyFilter
                   ? "bg-[#6D28D9] font-semibold text-white"
                   : "bg-[#F8FAFC] text-[#64748B] hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
               )}
             >
-              {cat}
+              {category}
             </button>
           ))}
         </div>
@@ -571,14 +945,16 @@ function LearnerExploreCoursesInner({
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12">
           <div className="relative col-span-2 md:col-span-6">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]" />
+
             <Input
               type="search"
               aria-label="Search learner explore courses"
               placeholder="Search course title, topic, or category..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(event) => setSearch(event.target.value)}
               className="h-9 pr-8 pl-9 text-xs sm:text-sm"
             />
+
             {search && (
               <button
                 type="button"
@@ -595,8 +971,10 @@ function LearnerExploreCoursesInner({
             <Select
               aria-label="Filter by level"
               value={levelFilter}
-              onChange={(e) =>
-                setLevelFilter(e.target.value as "all" | CourseLevel)
+              onChange={(event) =>
+                setLevelFilter(
+                  event.target.value as "all" | CourseLevel
+                )
               }
             >
               <option value="all">All Levels</option>
@@ -610,13 +988,15 @@ function LearnerExploreCoursesInner({
             <Select
               aria-label="Filter by price"
               value={priceFilter}
-              onChange={(e) => setPriceFilter(e.target.value as PriceFilter)}
+              onChange={(event) =>
+                setPriceFilter(event.target.value as PriceFilter)
+              }
             >
               <option value="all">All Prices</option>
               <option value="free">Free</option>
-              <option value="under_100">Under $100</option>
-              <option value="100_to_150">$100 – $150</option>
-              <option value="over_150">Over $150</option>
+              <option value="under_500">Under ₹500</option>
+              <option value="500_to_700">₹500 – ₹700</option>
+              <option value="over_700">Above ₹700</option>
             </Select>
           </div>
 
@@ -624,7 +1004,9 @@ function LearnerExploreCoursesInner({
             <Select
               aria-label="Sort catalog"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              onChange={(event) =>
+                setSortBy(event.target.value as SortOption)
+              }
             >
               <option value="newest">Sort: Newest</option>
               <option value="popular">Sort: Popular</option>
@@ -636,7 +1018,7 @@ function LearnerExploreCoursesInner({
         </div>
       </div>
 
-      {/* Discovery Carousels (Trending, Top-Ranked, Recommended) */}
+      {/* Discovery Carousels */}
       {!hasActiveFilter && (
         <div className="space-y-6">
           {trendingCourses.length > 0 && (
@@ -647,6 +1029,7 @@ function LearnerExploreCoursesInner({
             >
               {trendingCourses.map((course) => {
                 const isEnrolled = enrolledIds.has(course.id);
+
                 return (
                   <CourseCard
                     key={course.id}
@@ -671,14 +1054,15 @@ function LearnerExploreCoursesInner({
               subtitle="Highest-rated engineering and cloud tracks across the catalog."
               ariaLabel="Top-Ranked Courses"
             >
-              {topRankedCourses.map((course, idx) => {
+              {topRankedCourses.map((course, index) => {
                 const isEnrolled = enrolledIds.has(course.id);
+
                 return (
                   <CourseCard
                     key={course.id}
                     variant="catalog"
                     course={course}
-                    rankIndex={idx + 1}
+                    rankIndex={index + 1}
                     to={`/learn/courses/${encodeURIComponent(course.id)}`}
                     isEnrolled={isEnrolled}
                     isWishlisted={wishlistIds.includes(course.id)}
@@ -714,13 +1098,19 @@ function LearnerExploreCoursesInner({
         </div>
       )}
 
+      {/* Course Grid */}
       {filteredCourses.length === 0 ? (
         <EmptyState
           icon={Search}
           title="No courses match your active filters"
           description="Clear your search query or adjust category, level, or price filters."
           action={
-            <Button type="button" variant="outline" size="sm" onClick={handleReset}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleReset}
+            >
               Reset All Filters
             </Button>
           }
@@ -730,6 +1120,7 @@ function LearnerExploreCoursesInner({
           {filteredCourses.map((course) => {
             const isEnrolled = enrolledIds.has(course.id);
             const isSaved = wishlistIds.includes(course.id);
+
             return (
               <CourseCard
                 key={course.id}
@@ -745,9 +1136,15 @@ function LearnerExploreCoursesInner({
                 isInCart={cartIds.includes(course.id)}
                 onAddToCart={addToCart}
                 onToggleWishlist={toggleWishlist}
-                ctaLabel={isEnrolled ? "Open Course" : "Enroll Now"}
+                ctaLabel={getCourseActionLabel(course)}
+                primaryActionDisabled={
+                  enrollingCourseId === course.id ||
+                  (isCoursePaid(course) && !canCheckoutCourse(course))
+                }
                 onPrimaryAction={
-                  isEnrolled ? undefined : () => enrollCourse(course.id)
+                  isEnrolled
+                    ? undefined
+                    : () => void handleCourseAction(course)
                 }
               />
             );
