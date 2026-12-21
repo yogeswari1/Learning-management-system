@@ -8,3 +8,9 @@ python manage.py migrate --noinput
 if [ -n "${DEMO_SUPER_ADMIN_EMAIL:-}" ] && [ -n "${DEMO_SUPER_ADMIN_PASSWORD:-}" ] && [ -n "${DEMO_LEARNER_EMAIL:-}" ] && [ -n "${DEMO_LEARNER_PASSWORD:-}" ]; then
   python manage.py seed_demo_accounts
 fi
+
+if [ -n "${DEMO_LEARNER_EMAIL:-}" ]; then
+  python manage.py seed_production_instructor_demo \
+    --instructor-email "${DEMO_LEARNER_EMAIL}" \
+    --confirm-production-demo-seed
+fi
