@@ -1,0 +1,152 @@
+/* Scoped styles exclusively for the HRX SOFTWARE SOLUTION Super Admin Portal.
+ * Every rule is namespaced under .sa-portal so zero CSS leaks into the
+ * Student Portal, Instructor Portal, or public storefront.
+ */
+
+.sa-portal {
+  --sa-bg: #f4f6fb;
+  --sa-surface: #ffffff;
+  --sa-surface-alt: #f8fafc;
+  --sa-surface-muted: #f1f5f9;
+  --sa-border: #e2e8f0;
+  --sa-border-strong: #cbd5e1;
+  --sa-text: #0f172a;
+  --sa-text-secondary: #475569;
+  --sa-text-muted: #64748b;
+  --sa-accent: #4f46e5;
+  --sa-accent-hover: #4338ca;
+  --sa-accent-soft: #eef2ff;
+  --sa-accent-border: #c7d2fe;
+  --sa-violet: #6d28d9;
+  --sa-violet-soft: #f5f3ff;
+  --sa-success: #059669;
+  --sa-success-soft: #ecfdf5;
+  --sa-success-border: #a7f3d0;
+  --sa-warning: #d97706;
+  --sa-warning-soft: #fffbeb;
+  --sa-warning-border: #fde68a;
+  --sa-danger: #dc2626;
+  --sa-danger-soft: #fef2f2;
+  --sa-danger-border: #fecaca;
+  --sa-info: #0284c7;
+  --sa-info-soft: #f0f9ff;
+  --sa-info-border: #bae6fd;
+
+  min-height: 100vh;
+  background-color: var(--sa-bg);
+  color: var(--sa-text);
+  font-family: 'Inter', 'Geist Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.sa-portal * {
+  box-sizing: border-box;
+}
+
+.sa-portal .sa-surface {
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.sa-portal .sa-surface-hover {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.sa-portal .sa-surface-hover:hover {
+  border-color: var(--sa-accent-border);
+  box-shadow: 0 6px 18px -6px rgba(79, 70, 229, 0.14);
+  transform: translateY(-1px);
+}
+
+.sa-portal .sa-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+}
+
+.sa-portal .sa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.sa-portal .sa-table thead th {
+  text-align: left;
+  padding: 0.75rem 1rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sa-text-muted);
+  background: var(--sa-surface-alt);
+  border-bottom: 1px solid var(--sa-border);
+  white-space: nowrap;
+}
+
+.sa-portal .sa-table tbody td {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: var(--sa-text);
+  vertical-align: middle;
+}
+
+.sa-portal .sa-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.sa-portal .sa-table tbody tr:hover td {
+  background: #f8faff;
+}
+
+.sa-portal .sa-input,
+.sa-portal .sa-select,
+.sa-portal .sa-textarea {
+  width: 100%;
+  border: 1px solid var(--sa-border);
+  background: var(--sa-surface);
+  color: var(--sa-text);
+  border-radius: 9px;
+  font-size: 0.8125rem;
+  padding: 0.5rem 0.75rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sa-portal .sa-input:focus,
+.sa-portal .sa-select:focus,
+.sa-portal .sa-textarea:focus {
+  outline: none;
+  border-color: var(--sa-accent);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.sa-portal .sa-nav-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sa-portal .sa-nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .sa-portal .sa-table thead th,
+  .sa-portal .sa-table tbody td {
+    padding: 0.65rem 0.75rem;
+  }
+}
+
+@media print {
+  .sa-portal .sa-no-print {
+    display: none !important;
+  }
+  .sa-portal {
+    background: #ffffff !important;
+  }
+  .sa-portal .sa-surface {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+}

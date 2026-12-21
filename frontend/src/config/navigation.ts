@@ -14,6 +14,7 @@ import {
   Layers,
   LayoutDashboard,
   Settings,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -148,6 +149,14 @@ export const ADMIN_MORE_NAV_ITEMS: readonly NavItem[] = [
     path: "/audit-logs",
     icon: History,
     description: "Platform event trail across Super Admin and Learner actions.",
+  },
+  {
+    id: "enterprise-console",
+    label: "Enterprise Console",
+    path: "/super-admin",
+    icon: ShieldCheck,
+    description:
+      "Full 16-module Super Admin Console for organizations, roles, support, security, and backups.",
   },
   {
     id: "settings",
