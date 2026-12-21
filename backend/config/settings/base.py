@@ -46,15 +46,12 @@ LOCAL_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.organizations.apps.OrganizationsConfig",
     "apps.audit.apps.AuditConfig",
-<<<<<<< HEAD
     "apps.instructors.apps.InstructorsConfig",
     "apps.lms.apps.LmsConfig",
-=======
     "apps.categories.apps.CategoriesConfig",
     "apps.courses.apps.CoursesConfig",
     "apps.enrollments.apps.EnrollmentsConfig",
     "apps.payments.apps.PaymentsConfig",
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

@@ -11,6 +11,8 @@ import { InstructorCoursesPage } from "@/pages/instructor/InstructorCoursesPage"
 import { InstructorCourseWizardPage } from "@/pages/instructor/InstructorCourseWizardPage";
 import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculumPage";
 import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
+import { InstructorMarketInsightsPage } from "@/pages/instructor/InstructorMarketInsightsPage";
+import { InstructorTestVideoPage } from "@/pages/instructor/InstructorTestVideoPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -173,6 +175,10 @@ export function AppRoutes() {
 
       {/* Protected Instructor Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="instructor" />}>
+        <Route
+          path="/instructor/tools/test-video"
+          element={<InstructorTestVideoPage />}
+        />
         <Route element={<InstructorLayout />}>
           <Route path="/instructor" element={<InstructorDashboardPage />} />
           <Route path="/instructor/courses" element={<InstructorCoursesPage />} />
@@ -240,6 +246,10 @@ export function AppRoutes() {
           />
           <Route path="/instructor/profile" element={<InstructorProfilePage />} />
           <Route path="/instructor/tools" element={<InstructorToolsPage />} />
+          <Route
+            path="/instructor/tools/market-insights"
+            element={<InstructorMarketInsightsPage />}
+          />
         </Route>
       </Route>
 

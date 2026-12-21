@@ -1,10 +1,3 @@
-<<<<<<< HEAD
-import { useEffect, useMemo, useState } from "react";
-import { Heart, Search, ShoppingCart, X } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
-=======
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
-
 import { useEffect, useMemo, useState } from "react";
 import { Heart, Search, X } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -124,54 +117,6 @@ function LearnerExploreCoursesInner({
 
   const { courses: demoStoreCourses, categories: demoStoreCategories } =
     useDemoPlatformStore();
-<<<<<<< HEAD
-  const [liveInstructorCourses, setLiveInstructorCourses] = useState<
-    DemoUnifiedCourse[]
-  >([]);
-
-  useEffect(() => {
-    let active = true;
-    fetchPublicInstructorCourses().then((items: InstructorCourseRecord[]) => {
-      if (!active || items.length === 0) return;
-      const mapped: DemoUnifiedCourse[] = items.map((c) => ({
-        id: c.id,
-        title: c.title,
-        description: c.description,
-        category: c.category,
-        category_id: null,
-        thumbnail_url: c.thumbnail_url || null,
-        price: Number(c.price) || 0,
-        currency: c.currency || "USD",
-        status: "published",
-        created_at: c.created_at,
-        updated_at: c.updated_at,
-        level: c.level,
-        durationLabel: c.duration_label || "Self-paced",
-        instructor: c.instructor_name,
-        instructor_name: c.instructor_name,
-        rating: c.average_rating ?? 0,
-        reviews_count: c.reviews_count,
-        enrollments_count: c.enrollments_count,
-        is_trending: false,
-        is_demo: true,
-        modulesCount: c.sections?.length ?? 0,
-      }));
-      setLiveInstructorCourses(mapped);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const publishedCourses = useMemo(() => {
-    const demoPublished = demoStoreCourses.filter((c) => c.status === "published");
-    const seen = new Set(liveInstructorCourses.map((c) => c.id));
-    return [
-      ...liveInstructorCourses,
-      ...demoPublished.filter((c) => !seen.has(c.id)),
-    ];
-  }, [demoStoreCourses, liveInstructorCourses]);
-=======
 
   const [backendCourses, setBackendCourses] = useState<
     UnifiedCourseCardData[]
@@ -183,7 +128,6 @@ function LearnerExploreCoursesInner({
   const [enrollingCourseId, setEnrollingCourseId] = useState<string | null>(
     null
   );
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
 
   // Load published backend courses and learner enrollments.
   useEffect(() => {
@@ -732,41 +676,6 @@ function LearnerExploreCoursesInner({
                   Open Course Player
                 </Link>
               ) : (
-<<<<<<< HEAD
-                <>
-                  {cartIds.includes(selectedCourse.id) ? (
-                    <Link
-                      to="/learn/cart"
-                      className={cn(
-                        buttonVariants({ variant: "default", size: "sm" }),
-                        "w-full"
-                      )}
-                    >
-                      <ShoppingCart className="size-4" />
-                      <span>Go to Cart</span>
-                    </Link>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => addToCart(selectedCourse.id)}
-                    >
-                      <ShoppingCart className="size-4" />
-                      <span>Add to Cart</span>
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => enrollCourse(selectedCourse.id)}
-                  >
-                    Enroll Now (Demo)
-                  </Button>
-                </>
-=======
                 <Button
                   type="button"
                   size="sm"
@@ -782,7 +691,6 @@ function LearnerExploreCoursesInner({
                     ? "Enrolling..."
                     : getCourseActionLabel(selectedCourse)}
                 </Button>
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
               )}
 
               <Link
@@ -901,11 +809,7 @@ function LearnerExploreCoursesInner({
         </div>
       )}
 
-<<<<<<< HEAD
-      {/* Compact Category Pills + Filter Bar */}
-=======
       {/* Category Pills and Filter Bar */}
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
       <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4">
         <div
           role="group"

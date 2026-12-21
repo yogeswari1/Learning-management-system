@@ -30,22 +30,11 @@ import { cn } from "@/lib/utils";
 /** Dedicated Course Details, Learning Outcomes & Expandable Curriculum page. */
 export function LearnerCourseDetailsPage() {
   const { courseId = "" } = useParams();
-<<<<<<< HEAD
-  const {
-    enrollments,
-    wishlistIds,
-    cartIds,
-    enrollCourse,
-    addToCart,
-    toggleWishlist,
-  } = useLearnerDemo();
-=======
   const navigate = useNavigate();
 
   const { enrollments, wishlistIds, enrollCourse, toggleWishlist } =
     useLearnerDemo();
 
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
   const { courses: demoStoreCourses, modules: demoStoreModules } =
     useDemoPlatformStore();
 
@@ -313,41 +302,6 @@ export function LearnerCourseDetailsPage() {
                   <span>Open Course Player</span>
                 </Link>
               ) : isPurchasable ? (
-<<<<<<< HEAD
-                <div className="space-y-2">
-                  {isInCart ? (
-                    <Link
-                      to="/learn/cart"
-                      className={cn(
-                        buttonVariants({ variant: "default", size: "sm" }),
-                        "w-full"
-                      )}
-                    >
-                      <ShoppingCart className="size-4" />
-                      <span>Go to Cart</span>
-                    </Link>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => addToCart(course.id)}
-                    >
-                      <ShoppingCart className="size-4" />
-                      <span>Add to Cart</span>
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => enrollCourse(course.id)}
-                  >
-                    Enroll Now
-                  </Button>
-                </div>
-=======
                 <Button
                   type="button"
                   size="sm"
@@ -361,7 +315,6 @@ export function LearnerCourseDetailsPage() {
                       ? "Proceed to Payment"
                       : "Enroll Now"}
                 </Button>
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
               ) : (
                 <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <p className="font-semibold capitalize">

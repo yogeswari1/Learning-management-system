@@ -28,7 +28,7 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -612,6 +612,7 @@ const TOOL_CARDS: Array<{
 ];
 
 export function InstructorToolsPage() {
+  const navigate = useNavigate();
   const { instructorDemo } = useDemoPlatformStore();
   const demoMode = isInstructorDemoMode();
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
@@ -886,7 +887,26 @@ export function InstructorToolsPage() {
               {id === "bundles" ? (
                 <Link to="/instructor/course-bundles" className={buttonVariants({ variant: "outline", size: "sm" })}>{action}</Link>
               ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => setActiveTool(id)}>{action}</Button>
+                <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (id === "video") {
+                    navigate("/instructor/tools/test-video", {
+                      state: { from: "/instructor/tools" },
+                    });
+                    return;
+                  }
+                  if (id === "marketplace") {
+                    navigate("/instructor/tools/market-insights");
+                    return;
+                  }
+                  setActiveTool(id);
+                }}
+              >
+                {action}
+              </Button>
               )}
             </CardContent>
           </Card>

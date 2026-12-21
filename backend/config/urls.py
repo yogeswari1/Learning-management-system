@@ -18,14 +18,11 @@ urlpatterns = [
     path("api/v1/public/lms/", include("apps.lms.public_urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),
-<<<<<<< HEAD
     path("api/v1/", include("apps.lms.superadmin_urls")),
-=======
     path("api/v1/categories/", include("apps.categories.urls")),
     path("api/v1/courses/", include("apps.courses.urls")),
     path("api/v1/enrollments/", include("apps.enrollments.urls")),
     path("api/v1/payments/", include("apps.payments.urls")),
->>>>>>> 15c8cc2 (Implement manual payment and checkout integration)
 ]
 
 if settings.DEBUG:
