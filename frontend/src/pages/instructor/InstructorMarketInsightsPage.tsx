@@ -74,79 +74,6 @@ const OTHER_TOPICS = [
   "SQL & PostgreSQL",
 ];
 
-const TOP_EARNING_COURSES = [
-  {
-    id: "top-1",
-    title: "100 Days of Code: The Complete Python Pro Bootcamp",
-    description:
-      "Master Python by building 100 projects in 100 days. Learn data science, automation, build websites, games and apps!",
-    instructor: "HRX Lead Python Instructor",
-    rating: "4.7",
-    reviews: "(412,092)",
-    meta: "57 total hours · 604 lectures · All Levels",
-    bestseller: true,
-    price: "₹459.00",
-    originalPrice: "₹3,199.00",
-    accent: "from-[#6D28D9] to-[#4338CA]",
-  },
-  {
-    id: "top-2",
-    title: "The Complete Python Bootcamp From Zero to Hero in Python",
-    description:
-      "Learn Python like a Professional! Start from the basics and go all the way to creating your own applications and games.",
-    instructor: "HRX Engineering Faculty",
-    rating: "4.6",
-    reviews: "(568,922)",
-    meta: "22.5 total hours · 170 lectures · All Levels",
-    bestseller: false,
-    price: "₹459.00",
-    originalPrice: "₹3,199.00",
-    accent: "from-[#0EA5E9] to-[#159A91]",
-  },
-  {
-    id: "top-3",
-    title: "Python for Data Science and Machine Learning Bootcamp",
-    description:
-      "Learn how to use NumPy, Pandas, Seaborn, Matplotlib, Plotly, Scikit-Learn, Machine Learning, and more!",
-    instructor: "HRX Data Science Team",
-    rating: "4.5",
-    reviews: "(161,603)",
-    meta: "25 total hours · 165 lectures · All Levels",
-    bestseller: true,
-    price: "₹579.00",
-    originalPrice: "₹4,019.00",
-    accent: "from-[#159A91] to-[#0F766E]",
-  },
-  {
-    id: "top-4",
-    title: "Python Mega Course: Build 20 Real-World Apps and AI Agents",
-    description:
-      "Learn Python from beginner to pro — build and deploy web apps, APIs, automation, data science & AI agents.",
-    instructor: "HRX Applied AI Lab",
-    rating: "4.5",
-    reviews: "(74,146)",
-    meta: "50.5 total hours · 476 lectures · All Levels",
-    bestseller: false,
-    price: "₹609.00",
-    originalPrice: "₹4,199.00",
-    accent: "from-[#D97706] to-[#B45309]",
-  },
-  {
-    id: "top-5",
-    title: "The Complete Python Bootcamp (13 Hours): Go from Zero to Hero",
-    description:
-      "The Only Python Course with 200+ Visual Animations: Learn Fast, Practice Hard & Build Real-World Projects.",
-    instructor: "HRX Visual Learning Studio",
-    rating: "4.8",
-    reviews: "(2,436)",
-    meta: "13 total hours · 167 lectures · All Levels",
-    bestseller: false,
-    price: "₹449.00",
-    originalPrice: "₹799.00",
-    accent: "from-[#7C3AED] to-[#5B21B6]",
-  },
-] as const;
-
 const TOPIC_SUGGESTIONS = [
   { title: "Python", category: "Development · Programming Languages" },
   { title: "Java", category: "Development · Programming Languages" },
@@ -683,7 +610,7 @@ export function InstructorMarketInsightsPage() {
                         {course.title}
                       </button>
                       <p className="max-w-xl text-xs leading-relaxed text-[#475569]">
-                        {course.short_description}
+                        {course.description}
                       </p>
                       <p className="text-[11px] text-[#64748B]">
                         {course.category}
