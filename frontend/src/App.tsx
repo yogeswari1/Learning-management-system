@@ -67,6 +67,7 @@ import { CategoriesListPage } from "@/pages/categories/CategoriesListPage";
 import { CategoryCreatePage } from "@/pages/categories/CategoryCreatePage";
 import { CategoryEditPage } from "@/pages/categories/CategoryEditPage";
 import { CertificatesPage } from "@/pages/certificates/CertificatesPage";
+import { CodingExercisesAdminPage } from "@/pages/coding-exercises/CodingExercisesAdminPage";
 import { CourseCreatePage } from "@/pages/courses/CourseCreatePage";
 import { CourseDetailsPage } from "@/pages/courses/CourseDetailsPage";
 import { CourseEditPage } from "@/pages/courses/CourseEditPage";
@@ -288,6 +289,7 @@ export function AppRoutes() {
           <Route path="/orders-payments" element={<OrdersPaymentsPage />} />
           <Route path="/assessments" element={<AssessmentsPage />} />
           <Route path="/question-banks" element={<QuestionBanksPage />} />
+          <Route path="/coding-exercises" element={<CodingExercisesAdminPage />} />
           <Route path="/assignments" element={<AssignmentsPage />} />
           <Route path="/certificates" element={<CertificatesPage />} />
           <Route path="/reports" element={<ReportsPage />} />

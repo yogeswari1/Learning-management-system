@@ -4,6 +4,7 @@ import {
   BookOpen,
   ClipboardCheck,
   ClipboardList,
+  Code2,
   CreditCard,
   Database,
   FileCheck2,
@@ -104,6 +105,13 @@ export const ADMIN_MORE_NAV_ITEMS: readonly NavItem[] = [
     path: "/modules-media",
     icon: Layers,
     description: "Course modules, lesson order, and learning media assets.",
+  },
+  {
+    id: "coding-exercises",
+    label: "Coding Exercises",
+    path: "/coding-exercises",
+    icon: Code2,
+    description: "Interactive coding challenges, test cases, and course assignments.",
   },
   {
     id: "orders-payments",

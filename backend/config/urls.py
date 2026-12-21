@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/v1/enrollments/", include("apps.enrollments.urls")),
     path("api/v1/payments/", include("apps.payments.urls")),
     path("api/v1/", include("apps.lms.superadmin_urls")),
+    path("api/v1/coding-exercises/", include("apps.coding_exercises.urls")),
 ]
 
 if settings.DEBUG:
