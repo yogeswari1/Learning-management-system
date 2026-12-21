@@ -1,4 +1,4 @@
-import {
+﻿import {
   Activity,
   AlertTriangle,
   BookOpen,
@@ -337,7 +337,7 @@ export function RecentActivityTables({
                             {row.learner_name}
                           </td>
                           <td className="block py-0.5 font-bold text-[#171717] tabular-nums sm:table-cell sm:px-4 sm:py-3">
-                            {formatRevenue(row.amount, row.currency) ?? "—"}
+                            {formatRevenue(row.amount, row.currency) ?? "â€”"}
                           </td>
                           <td className="hidden sm:table-cell sm:px-4 sm:py-3">
                             <Badge
@@ -424,7 +424,7 @@ export function RecentActivityTables({
                           <span className="font-normal text-[#64748B] sm:hidden">
                             Revenue:{" "}
                           </span>
-                          {formatRevenue(course.revenue, "USD") ?? "$0"}
+                          {formatRevenue(course.revenue, "INR") ?? "₹0"}
                         </td>
                         <td className="block pt-0.5 text-xs font-semibold text-[#171717] tabular-nums sm:table-cell sm:px-4 sm:py-3 sm:text-right">
                           <span className="font-normal text-[#64748B] sm:hidden">
@@ -513,3 +513,4 @@ export function RecentActivityTables({
     </div>
   );
 }
+

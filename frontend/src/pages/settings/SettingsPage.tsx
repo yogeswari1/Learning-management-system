@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   ArrowLeft,
   Bell,
@@ -142,14 +142,14 @@ export function SettingsPage() {
 
   const handleSampleSave = () => {
     setLocalSavedMessage(
-      "Updated local preview state only — backend settings endpoint is not connected and no real authentication or database settings were modified."
+      "Updated local preview state only â€” backend settings endpoint is not connected and no real authentication or database settings were modified."
     );
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="HRX LMS · Platform Configuration"
+        eyebrow="HRX LMS Â· Platform Configuration"
         title="Settings"
         description="Manage global portal preferences, Super Admin security posture, catalog defaults, and system notifications."
         actions={
@@ -285,10 +285,10 @@ export function SettingsPage() {
                       value={defaultCurrency}
                       onChange={(e) => setDefaultCurrency(e.target.value)}
                     >
-                      <option value="USD">USD ($)</option>
-                      <option value="EUR">EUR (€)</option>
-                      <option value="GBP">GBP (£)</option>
-                      <option value="INR">INR (₹)</option>
+                      <option value="INR">USD ($)</option>
+                      <option value="EUR">EUR (â‚¬)</option>
+                      <option value="GBP">GBP (Â£)</option>
+                      <option value="INR">INR (â‚¹)</option>
                     </Select>
                   </div>
                 </div>
@@ -498,3 +498,4 @@ export function SettingsPage() {
     </div>
   );
 }
+

@@ -1,4 +1,4 @@
-export interface SamplePlatformSettings {
+﻿export interface SamplePlatformSettings {
   portalName: string;
   supportEmail: string;
   defaultTimezone: string;
@@ -17,7 +17,7 @@ export const SAMPLE_PLATFORM_SETTINGS: SamplePlatformSettings = {
   portalName: "HRX LMS",
   supportEmail: "lms-support@hrx-enterprise.example",
   defaultTimezone: "UTC",
-  defaultCurrency: "USD",
+  defaultCurrency: "INR",
   defaultPageSize: 10,
   allowManualEnrollments: true,
   autoIssueCertificates: true,
@@ -27,3 +27,4 @@ export const SAMPLE_PLATFORM_SETTINGS: SamplePlatformSettings = {
   notifyOnBillingEvent: true,
   smtpSenderAddress: "notifications@hrx-enterprise.example",
 };
+

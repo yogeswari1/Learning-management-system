@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -9,10 +8,14 @@ import {
   Clock,
   Heart,
   PlayCircle,
-  ShoppingCart,
   Star,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+
+import {
+  fetchMyPayments,
+  type PaymentRecord,
+} from "@/lib/payments-api";
 
 import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -24,7 +27,6 @@ import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import { buildModulesForCourse } from "@/data/learnerDemoData";
 import { getBackendCourseId } from "@/data/demoCourseBackendMap";
 import { createEnrollment } from "@/lib/enrollments-api";
-import { formatRevenue } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 /** Dedicated Course Details, Learning Outcomes & Expandable Curriculum page. */
@@ -38,11 +40,65 @@ export function LearnerCourseDetailsPage() {
   const { courses: demoStoreCourses, modules: demoStoreModules } =
     useDemoPlatformStore();
 
-  const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
+  const [expandedModuleId, setExpandedModuleId] = useState<string | null>(
+    null
+  );
   const [paymentError, setPaymentError] = useState("");
   const [isEnrolling, setIsEnrolling] = useState(false);
 
+  const [paymentRecords, setPaymentRecords] = useState<PaymentRecord[]>([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(true);
+  const [paymentCheckFailed, setPaymentCheckFailed] = useState(false);
+
   const course = demoStoreCourses.find((c) => c.id === courseId);
+
+  // Demo course ID ki corresponding real backend UUID.
+  const backendCourseId = course
+    ? getBackendCourseId(course.id)
+    : undefined;
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadPayments() {
+      if (!backendCourseId) {
+        setPaymentRecords([]);
+        setPaymentsLoading(false);
+        setPaymentCheckFailed(false);
+        return;
+      }
+
+      setPaymentsLoading(true);
+      setPaymentCheckFailed(false);
+      setPaymentError("");
+
+      try {
+        const payments = await fetchMyPayments();
+
+        if (active) {
+          setPaymentRecords(payments);
+        }
+      } catch {
+        if (active) {
+          setPaymentRecords([]);
+          setPaymentCheckFailed(true);
+          setPaymentError(
+            "Unable to verify your payment status. Please refresh and try again."
+          );
+        }
+      } finally {
+        if (active) {
+          setPaymentsLoading(false);
+        }
+      }
+    }
+
+    void loadPayments();
+
+    return () => {
+      active = false;
+    };
+  }, [backendCourseId]);
 
   if (!course) {
     return (
@@ -64,13 +120,30 @@ export function LearnerCourseDetailsPage() {
 
   const enrollment = enrollments.find((e) => e.courseId === course.id);
   const isSaved = wishlistIds.includes(course.id);
-  const isInCart = cartIds.includes(course.id);
   const isPurchasable = course.status === "published";
-
-  // Demo course ID ki corresponding real backend UUID.
-  const backendCourseId = getBackendCourseId(course.id);
-
   const isPaidCourse = Number(course.price ?? 0) > 0;
+
+  const coursePayments = paymentRecords
+    .filter((payment) => payment.course === backendCourseId)
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() -
+        new Date(a.created_at).getTime()
+    );
+
+  const latestPayment = coursePayments[0] ?? null;
+
+  const isPaymentPending =
+    latestPayment?.status === "pending" ||
+    latestPayment?.status === "created";
+
+  const isPaymentApproved =
+    latestPayment?.status === "approved" ||
+    latestPayment?.status === "paid";
+
+  const isPaymentRejected =
+    latestPayment?.status === "rejected" ||
+    latestPayment?.status === "failed";
 
   const adminPublishedModules = demoStoreModules
     .filter((m) => m.course_id === course.id && m.status === "published")
@@ -100,12 +173,31 @@ export function LearnerCourseDetailsPage() {
   const handleEnroll = async () => {
     setPaymentError("");
 
-    if (enrollment) {
+    if (enrollment || isPaymentApproved) {
       navigate(`/learn/courses/${encodeURIComponent(course.id)}/play`);
       return;
     }
 
     if (!isPurchasable) {
+      return;
+    }
+
+    if (paymentsLoading) {
+      setPaymentError("Please wait while we check your payment status.");
+      return;
+    }
+
+    if (paymentCheckFailed) {
+      setPaymentError(
+        "Unable to verify payment status. Please refresh the page and try again."
+      );
+      return;
+    }
+
+    if (isPaymentPending) {
+      setPaymentError(
+        "Your payment is already submitted and awaiting Super Admin verification."
+      );
       return;
     }
 
@@ -178,7 +270,8 @@ export function LearnerCourseDetailsPage() {
               {typeof course.rating === "number" && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#171717]">
                   <Star className="size-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                  {course.rating.toFixed(1)} ({course.reviews_count} demo reviews)
+                  {course.rating.toFixed(1)} ({course.reviews_count} demo
+                  reviews)
                 </span>
               )}
             </div>
@@ -282,15 +375,22 @@ export function LearnerCourseDetailsPage() {
                 <span className="text-2xl font-extrabold text-[#171717] tabular-nums">
                   {course.price === 0
                     ? "Free"
-                    : (formatRevenue(course.price, course.currency) ?? "—")}
+                    : new Intl.NumberFormat("en-IN", {
+                        style: "currency",
+                        currency: course.currency || "INR",
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      }).format(Number(course.price))}
                 </span>
 
                 <span className="text-xs text-[#64748B]">
-                  {isPaidCourse ? "Manual payment required" : "Full demo access"}
+                  {isPaidCourse
+                    ? "Manual payment required"
+                    : "Full demo access"}
                 </span>
               </div>
 
-              {enrollment ? (
+              {enrollment || isPaymentApproved ? (
                 <Link
                   to={`/learn/courses/${encodeURIComponent(course.id)}/play`}
                   className={cn(
@@ -299,22 +399,62 @@ export function LearnerCourseDetailsPage() {
                   )}
                 >
                   <PlayCircle className="size-4" />
-                  <span>Open Course Player</span>
+                  <span>Start Learning</span>
                 </Link>
+              ) : isPaymentPending ? (
+                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-800">
+                    <Clock className="size-4" />
+                    Payment Pending
+                  </p>
+
+                  <p className="text-xs leading-5 text-amber-700">
+                    Your payment has been submitted successfully. The Super
+                    Admin is reviewing your transaction. Course access will
+                    be enabled after approval.
+                  </p>
+
+                  <Link
+                    to="/learn/orders"
+                    className="inline-block text-xs font-semibold text-amber-900 underline"
+                  >
+                    View Payment History
+                  </Link>
+                </div>
               ) : isPurchasable ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  disabled={isEnrolling}
-                  onClick={handleEnroll}
-                >
-                  {isEnrolling
-                    ? "Please wait..."
-                    : isPaidCourse
-                      ? "Proceed to Payment"
-                      : "Enroll Now"}
-                </Button>
+                <div className="space-y-2">
+                  {isPaymentRejected && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                      <p className="font-semibold">Previous Payment Rejected</p>
+                      <p className="mt-1">
+                        {latestPayment?.rejection_reason ||
+                          "Your previous payment was rejected. You can submit a new payment."}
+                      </p>
+                    </div>
+                  )}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="w-full"
+                    disabled={
+                      isEnrolling ||
+                      paymentsLoading ||
+                      paymentCheckFailed
+                    }
+                    onClick={handleEnroll}
+                  >
+                    {paymentsLoading
+                      ? "Checking Payment Status..."
+                      : isEnrolling
+                        ? "Please wait..."
+                        : isPaidCourse
+                          ? isPaymentRejected
+                            ? "Retry Payment"
+                            : "Proceed to Payment"
+                          : "Enroll Now"}
+                  </Button>
+                </div>
               ) : (
                 <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <p className="font-semibold capitalize">

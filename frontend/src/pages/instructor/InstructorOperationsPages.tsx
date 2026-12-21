@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+﻿import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -298,7 +298,7 @@ export function InstructorAssignmentsPage() {
                         <tr key={item.id} className="transition-colors hover:bg-[#FAF9FC]">
                           <td className="px-3 py-3">
                             <p className="font-semibold text-[#334155]">{item.title}</p>
-                            <p className="mt-1 text-[11px] text-[#64748B]">{item.max_marks} marks · {item.due_days} day window</p>
+                            <p className="mt-1 text-[11px] text-[#64748B]">{item.max_marks} marks Â· {item.due_days} day window</p>
                           </td>
                           <td className="max-w-48 truncate px-3 py-3 text-[#64748B]">{courses.find((course) => course.id === item.course)?.title ?? "Course"}</td>
                           <td className="px-3 py-3 text-right tabular-nums">{item.submissions_count ?? submissions.length}</td>
@@ -335,7 +335,7 @@ export function InstructorAssignmentsPage() {
           {selectedAssignment && (
             <InstructorPanel
               title="Submission reviews"
-              description={`${courses.find((course) => course.id === selectedAssignment.course)?.title ?? "Course"} · ${selectedAssignment.instructions}`}
+              description={`${courses.find((course) => course.id === selectedAssignment.course)?.title ?? "Course"} Â· ${selectedAssignment.instructions}`}
             >
               {(selectedAssignment.recent_submissions ?? []).length === 0 ? (
                 <p className="text-sm text-[#64748B]">No submissions are available for this assignment yet.</p>
@@ -363,7 +363,7 @@ export function InstructorAssignmentsPage() {
                                 <Button type="button" size="sm" variant="outline" onClick={() => setReviewDraft({ assignmentId: selectedAssignment.id, submissionId: submission.id, marks: "", feedback: "" })}>Add review</Button>
                                 {reviewDraft?.submissionId === submission.id && (
                                   <form onSubmit={handleReviewSubmission} className="grid gap-2 sm:grid-cols-[100px_minmax(0,1fr)_auto]">
-                                    <Input type="number" min="0" max={selectedAssignment.max_marks} value={reviewDraft.marks} onChange={(event) => setReviewDraft({ ...reviewDraft, marks: event.target.value })} aria-label="Submission mark" placeholder={`0–${selectedAssignment.max_marks}`} required />
+                                    <Input type="number" min="0" max={selectedAssignment.max_marks} value={reviewDraft.marks} onChange={(event) => setReviewDraft({ ...reviewDraft, marks: event.target.value })} aria-label="Submission mark" placeholder={`0â€“${selectedAssignment.max_marks}`} required />
                                     <Input value={reviewDraft.feedback} onChange={(event) => setReviewDraft({ ...reviewDraft, feedback: event.target.value })} aria-label="Submission feedback" placeholder="Feedback for the learner" required />
                                     <Button type="submit" size="sm">Save review</Button>
                                   </form>
@@ -602,7 +602,7 @@ export function InstructorAssessmentsPage() {
                                   result.status === "passed" ? "success" : "warning"
                                 }
                               >
-                                {result.score_pct}% · {result.status.replace("_", " ")}
+                                {result.score_pct}% Â· {result.status.replace("_", " ")}
                               </Badge>
                               <span className="text-[#64748B]">
                                 {new Date(result.submitted_at).toLocaleDateString()}
@@ -813,7 +813,7 @@ export function InstructorPayoutSettingsPage() {
     "bank_transfer"
   );
   const [accountLabel, setAccountLabel] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState("INR");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -825,7 +825,7 @@ export function InstructorPayoutSettingsPage() {
         setProfile(res);
         setMethod(res.payout_method);
         setAccountLabel(res.payout_account_label);
-        setCurrency(res.payout_currency || "USD");
+        setCurrency(res.payout_currency || "INR");
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Failed to load payout settings.")
@@ -842,7 +842,7 @@ export function InstructorPayoutSettingsPage() {
       const updated = await updateInstructorProfile({
         payout_method: method,
         payout_account_label: accountLabel.trim(),
-        payout_currency: currency.trim().toUpperCase() || "USD",
+        payout_currency: currency.trim().toUpperCase() || "INR",
       });
       setProfile(updated);
       setFeedback("Payout settings saved.");
@@ -910,7 +910,7 @@ export function InstructorPayoutSettingsPage() {
                 <Input
                   value={accountLabel}
                   onChange={(e) => setAccountLabel(e.target.value)}
-                  placeholder="e.g., Primary Checking ending •••• 4821"
+                  placeholder="e.g., Primary Checking ending â€¢â€¢â€¢â€¢ 4821"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1164,3 +1164,4 @@ export function InstructorToolsPage() {
     </div>
   );
 }
+

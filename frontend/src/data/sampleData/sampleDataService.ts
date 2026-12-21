@@ -1,4 +1,4 @@
-import {
+﻿import {
   getDemoCategoryById,
   getDemoCourseById,
   getDemoEnrollmentById,
@@ -658,7 +658,7 @@ export function getSampleDashboardData(
     },
     trends: {
       range,
-      currency: "USD",
+      currency: "INR",
       monthly_revenue,
       enrollment_trends,
     },
@@ -1054,3 +1054,4 @@ export function getSampleReportBundle(query: {
 export function getSampleSettingsDefaults(): SamplePlatformSettings {
   return { ...SAMPLE_PLATFORM_SETTINGS };
 }
+

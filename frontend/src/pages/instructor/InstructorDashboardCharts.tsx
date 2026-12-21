@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 import { Activity, BarChart3, CalendarDays, CircleDollarSign } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +40,7 @@ const STATUS_LABELS: Partial<Record<InstructorCourseStatus, string>> = {
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
-    currency: "USD",
+    currency: "INR",
     maximumFractionDigits: 0,
   }).format(value);
 }
@@ -201,7 +201,7 @@ function CoursePerformanceChart({ courses }: { courses: CoursePeriodMetric[] }) 
               {course.title}
             </span>
             <span className="shrink-0 tabular-nums text-[#64748B]">
-              {course.enrollments} · {formatCurrency(course.revenue)}
+              {course.enrollments} Â· {formatCurrency(course.revenue)}
             </span>
           </div>
           <div
@@ -378,7 +378,7 @@ export function InstructorDashboardCharts({
                 Course Performance
               </CardTitle>
               <p className="mt-1 text-xs text-[#64748B]">
-                Enrollments · revenue for selected period
+                Enrollments Â· revenue for selected period
               </p>
             </div>
             <BarChart3 className="size-5 text-[#6D28D9]" />
@@ -395,7 +395,7 @@ export function InstructorDashboardCharts({
                 Course Status Distribution
               </CardTitle>
               <p className="mt-1 text-xs text-[#64748B]">
-                Current catalog snapshot · not date-filtered
+                Current catalog snapshot Â· not date-filtered
               </p>
             </div>
             <BarChart3 className="size-5 text-[#6D28D9]" />
@@ -408,3 +408,4 @@ export function InstructorDashboardCharts({
     </section>
   );
 }
+

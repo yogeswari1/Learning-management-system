@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -126,8 +126,8 @@ export function OrdersPaymentsPage() {
       id: "gross-revenue",
       label: "Gross Revenue",
       value: loading
-        ? "—"
-        : (formatRevenue(pageData.summary.total_revenue, "USD") ?? "$0.00"),
+        ? "â€”"
+        : (formatRevenue(pageData.summary.total_revenue, "INR") ?? "₹0.00"),
       caption: "Settled course enrollments",
       icon: CreditCard,
       isAvailable: !error,
@@ -137,7 +137,7 @@ export function OrdersPaymentsPage() {
     {
       id: "completed-orders",
       label: "Completed Orders",
-      value: loading ? "—" : (formatCount(pageData.summary.paid_count) ?? "0"),
+      value: loading ? "â€”" : (formatCount(pageData.summary.paid_count) ?? "0"),
       caption: "Paid transactions",
       icon: CheckCircle2,
       isAvailable: !error,
@@ -148,7 +148,7 @@ export function OrdersPaymentsPage() {
       id: "pending-payments",
       label: "Pending Payments",
       value: loading
-        ? "—"
+        ? "â€”"
         : (formatCount(pageData.summary.pending_count) ?? "0"),
       caption: "Awaiting settlement",
       icon: Clock3,
@@ -160,7 +160,7 @@ export function OrdersPaymentsPage() {
       id: "refunded-orders",
       label: "Refunded",
       value: loading
-        ? "—"
+        ? "â€”"
         : (formatCount(pageData.summary.refunded_count) ?? "0"),
       caption: "Cancelled / reversed",
       icon: RotateCcw,
@@ -180,7 +180,7 @@ export function OrdersPaymentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="HRX LMS · Commercial & Billing"
+        eyebrow="HRX LMS Â· Commercial & Billing"
         title="Orders & Payments"
         description="Track commercial transactions, settlement status, invoice records, and refund workflows across course purchases."
         actions={
@@ -278,7 +278,7 @@ export function OrdersPaymentsPage() {
         onClose={() => setSelectedOrder(null)}
         title={
           selectedOrder
-            ? `Invoice Detail · ${selectedOrder.order_number}`
+            ? `Invoice Detail Â· ${selectedOrder.order_number}`
             : "Invoice Detail"
         }
         subtitle={
@@ -472,3 +472,4 @@ export function OrdersPaymentsPage() {
     </div>
   );
 }
+

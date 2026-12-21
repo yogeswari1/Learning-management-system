@@ -1,4 +1,4 @@
-import { DEMO_PUBLIC_COURSES, type DemoPublicCourse } from "@/data/demoPublicCourses";
+﻿import { DEMO_PUBLIC_COURSES, type DemoPublicCourse } from "@/data/demoPublicCourses";
 
 export type EnrollmentProgressStatus = "in_progress" | "completed" | "not_started";
 
@@ -135,7 +135,7 @@ export function buildModulesForCourse(
   completedCount = 0
 ): LearnerDemoModule[] {
   const templates = [
-    `${courseTitle} — Foundations & Environment Setup`,
+    `${courseTitle} â€” Foundations & Environment Setup`,
     "Core Architecture, Tooling & Standards",
     "Applied Guided Lab & Patterns",
     "Testing, Security & Observability",
@@ -226,7 +226,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     status: "available",
     durationMinutes: 15,
     passingScorePct: 70,
-    scheduledLabel: "Open Now · Demo Self-Check",
+    scheduledLabel: "Open Now Â· Demo Self-Check",
     questions: [
       {
         id: "q-ra-1",
@@ -291,7 +291,7 @@ export const INITIAL_LEARNER_ASSESSMENTS: LearnerDemoAssessment[] = [
     status: "available",
     durationMinutes: 20,
     passingScorePct: 75,
-    scheduledLabel: "Open Now · Demo Evaluation",
+    scheduledLabel: "Open Now Â· Demo Evaluation",
     questions: [
       {
         id: "q-dj-1",
@@ -445,9 +445,9 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     courseId: "demo-crs-python-masterclass",
     courseTitle: "Python Programming for Beginners",
     purchasedAt: "2026-10-18",
-    amount: 89,
-    currency: "USD",
-    paymentMethod: "Corporate Card •••• 4242",
+    amount: 499,
+    currency: "INR",
+    paymentMethod: "Corporate Card â€¢â€¢â€¢â€¢ 4242",
     status: "Paid",
   },
   {
@@ -456,9 +456,9 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     courseId: "demo-crs-react-architecture",
     courseTitle: "React.js Frontend Development",
     purchasedAt: "2026-11-12",
-    amount: 129,
-    currency: "USD",
-    paymentMethod: "Corporate Card •••• 4242",
+    amount: 499,
+    currency: "INR",
+    paymentMethod: "Corporate Card â€¢â€¢â€¢â€¢ 4242",
     status: "Completed",
   },
   {
@@ -467,8 +467,8 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     courseId: "demo-crs-fullstack-django-react",
     courseTitle: "Full Stack Development with React and Django",
     purchasedAt: "2026-11-26",
-    amount: 149,
-    currency: "USD",
+    amount: 699,
+    currency: "INR",
     paymentMethod: "Team Voucher HRX-2026",
     status: "Completed",
   },
@@ -478,9 +478,9 @@ export const INITIAL_LEARNER_PURCHASES: LearnerDemoPurchase[] = [
     courseId: "demo-crs-aws-architect",
     courseTitle: "AWS Solutions & Serverless Architecture",
     purchasedAt: "2026-12-03",
-    amount: 159,
-    currency: "USD",
-    paymentMethod: "Corporate Card •••• 4242",
+    amount: 699,
+    currency: "INR",
+    paymentMethod: "Corporate Card â€¢â€¢â€¢â€¢ 4242",
     status: "Paid",
   },
 ];
@@ -555,3 +555,7 @@ export const INITIAL_LEARNER_PREFERENCES: LearnerProfilePreferences = {
   autoplayNextLesson: true,
   playbackSpeed: "1.25x",
 };
+
+
+
+

@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -179,7 +179,7 @@ export function ReportsPage() {
   );
   const periodFormatted =
     reportCategory === "revenue"
-      ? (formatRevenue(periodPrimarySum, "USD") ?? "--")
+      ? (formatRevenue(periodPrimarySum, "INR") ?? "--")
       : reportCategory === "completions"
         ? `${Math.round(periodPrimarySum / Math.max(1, bundle.series.length))}% avg`
         : `${formatCount(periodPrimarySum) ?? "--"} total`;
@@ -200,7 +200,7 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="HRX LMS · Compliance & Analytics"
+        eyebrow="HRX LMS Â· Compliance & Analytics"
         title="Reports"
         description="Analyze enrollment trends, completion performance, revenue metrics, and platform audit trails across configurable date windows."
         actions={
@@ -335,7 +335,7 @@ export function ReportsPage() {
                 </span>
               </CardTitle>
               <CardDescription className="text-xs text-[#64748B]">
-                {RANGE_DESCRIPTIONS[dateRange]} · Time-series visualization
+                {RANGE_DESCRIPTIONS[dateRange]} Â· Time-series visualization
               </CardDescription>
             </div>
           </CardHeader>
@@ -366,7 +366,7 @@ export function ReportsPage() {
                   {hoveredPoint.label}:{" "}
                   <span className="font-semibold text-[#DDD6FE] tabular-nums">
                     {reportCategory === "revenue"
-                      ? formatRevenue(hoveredPoint.primaryValue, "USD")
+                      ? formatRevenue(hoveredPoint.primaryValue, "INR")
                       : hoveredPoint.primaryValue}
                   </span>
                 </div>
@@ -606,3 +606,4 @@ export function ReportsPage() {
     </div>
   );
 }
+

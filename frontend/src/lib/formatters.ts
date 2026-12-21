@@ -1,4 +1,4 @@
-export function formatCount(value: number | null | undefined): string | null {
+﻿export function formatCount(value: number | null | undefined): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return null;
   }
@@ -9,19 +9,20 @@ export function formatCount(value: number | null | undefined): string | null {
 
 export function formatRevenue(
   value: number | null | undefined,
-  currency = "USD"
+  currency = "INR"
 ): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return null;
   }
+
   try {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
       maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
     }).format(value);
   } catch {
-    return `${currency} ${new Intl.NumberFormat("en-US", {
+    return `${currency} ${new Intl.NumberFormat("en-IN", {
       maximumFractionDigits: 2,
     }).format(value)}`;
   }
@@ -29,7 +30,7 @@ export function formatRevenue(
 
 export function formatShortDate(raw: string): string {
   if (!raw) {
-    return "—";
+    return "â€”";
   }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) {
@@ -44,7 +45,7 @@ export function formatShortDate(raw: string): string {
 
 export function formatDuration(seconds: number | null | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
-    return "—";
+    return "â€”";
   }
   const rounded = Math.round(seconds);
   const hours = Math.floor(rounded / 3600);
@@ -59,7 +60,7 @@ export function formatDuration(seconds: number | null | undefined): string {
 
 export function formatFileSize(bytes: number | null | undefined): string {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) {
-    return "—";
+    return "â€”";
   }
   if (bytes < 1024) {
     return `${bytes} B`;
@@ -75,3 +76,4 @@ export function formatFileSize(bytes: number | null | undefined): string {
   const gb = mb / 1024;
   return `${gb.toFixed(2)} GB`;
 }
+

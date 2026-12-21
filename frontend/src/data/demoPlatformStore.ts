@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+﻿import { useSyncExternalStore } from "react";
 
 import {
   DEMO_PUBLIC_COURSES,
@@ -201,14 +201,18 @@ function toUnifiedCourse(
   extras?: Partial<DemoUnifiedCourse>
 ): DemoUnifiedCourse {
   const demo = course as Partial<DemoPublicCourse>;
-  return {
+    return {
     ...course,
+    currency: "INR",
     level: demo.level ?? extras?.level ?? "Intermediate",
     duration_label:
       demo.duration_label ??
       extras?.duration_label ??
-      (course.duration_minutes ? `${Math.round(course.duration_minutes / 60)}h` : "Self-paced"),
-    published_label: demo.published_label ?? extras?.published_label ?? "Demo Catalog",
+      (course.duration_minutes
+        ? `${Math.round(course.duration_minutes / 60)}h`
+        : "Self-paced"),
+    published_label:
+      demo.published_label ?? extras?.published_label ?? "Demo Catalog",
     is_new: demo.is_new ?? extras?.is_new ?? false,
     is_top_rated: demo.is_top_rated ?? extras?.is_top_rated ?? false,
     demo_engagement: demo.demo_engagement ?? extras?.demo_engagement,
@@ -309,7 +313,7 @@ function buildInitialModules(courses: DemoUnifiedCourse[]): CourseModuleRecord[]
           media_items: [
             {
               id: `demo-media-${mod.id}`,
-              title: `${mod.title} — Lesson Video`,
+              title: `${mod.title} â€” Lesson Video`,
               media_type: "video",
               url: `https://media.hrx-lms.example/courses/${encodeURIComponent(course.id)}/${encodeURIComponent(mod.id)}.mp4`,
               duration_seconds: parseMinutesLabel(mod.durationLabel),
@@ -748,13 +752,19 @@ function loadPersistedSnapshot(): DemoPlatformSnapshot {
   if (typeof window === "undefined") {
     return createInitialSnapshot();
   }
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialSnapshot();
+
+    if (!raw) {
+      return createInitialSnapshot();
+    }
+
     const parsed = JSON.parse(raw) as {
       version?: number;
       snapshot?: DemoPlatformSnapshot;
     };
+
     if (
       parsed?.version === SNAPSHOT_VERSION &&
       parsed.snapshot &&
@@ -765,8 +775,26 @@ function loadPersistedSnapshot(): DemoPlatformSnapshot {
       Array.isArray(parsed.snapshot.enrollments) &&
       Array.isArray(parsed.snapshot.certificates)
     ) {
+      // Use the original catalog as the source of truth for demo course prices.
+      const courseSourceById = new Map([
+        ...SAMPLE_COURSES.map((course) => [course.id, course] as const),
+        ...DEMO_PUBLIC_COURSES.map((course) => [course.id, course] as const),
+      ]);
+
+      const normalizedCourses: DemoUnifiedCourse[] =
+        parsed.snapshot.courses.map((course) => {
+          const sourceCourse = courseSourceById.get(course.id);
+
+          return {
+            ...course,
+            price: sourceCourse?.price ?? course.price,
+            currency: "INR",
+          };
+        });
+
       return {
         ...parsed.snapshot,
+        courses: normalizedCourses,
         instructorDemo: normalizeDemoInstructorData(
           parsed.snapshot.instructorDemo
             ? cloneDemoInstructorData(parsed.snapshot.instructorDemo)
@@ -778,8 +806,9 @@ function loadPersistedSnapshot(): DemoPlatformSnapshot {
       };
     }
   } catch {
-    // Fallback cleanly to initial snapshot
+    // Fallback cleanly to initial snapshot.
   }
+
   return createInitialSnapshot();
 }
 
@@ -948,7 +977,7 @@ export function createDemoCourse(
     thumbnail_url:
       payload.thumbnail_url?.trim() || COURSE_SAMPLE_THUMBNAILS.reactDevelopment,
     price: Number.isFinite(payload.price) ? Math.max(0, payload.price) : 0,
-    currency: "USD",
+    currency: "INR",
     status: payload.status,
     created_at: nowIso(),
     updated_at: nowIso(),
@@ -973,7 +1002,7 @@ export function createDemoCourse(
         portal: "Super Admin",
         action: "CREATE_COURSE",
         resource: created.title,
-        details: `Created ${created.status} course in ${created.category} ($${created.price}).`,
+        details: `Created ${created.status} course in ${created.category} (â‚¹${created.price}).`,
       },
       ...snapshot.auditLogs,
     ],
@@ -999,6 +1028,7 @@ export function updateDemoCourse(
 
   const updated: DemoUnifiedCourse = {
     ...existing,
+    currency: "INR",
     title: patch.title !== undefined ? patch.title.trim() : existing.title,
     description:
       patch.description !== undefined
@@ -1636,7 +1666,7 @@ export function createDemoEnrollment(
         actor: actorEmail,
         portal,
         action: portal === "Learner" ? "Enrolled Course" : "MANUAL_ENROLLMENT",
-        resource: `${learner.full_name} → ${course.title}`,
+        resource: `${learner.full_name} â†’ ${course.title}`,
         details: `Created ${created.status} enrollment in Demo Mode.`,
       },
       ...snapshot.auditLogs,
@@ -1681,7 +1711,7 @@ export function cancelDemoEnrollment(
         actor: actorEmail,
         portal: "Super Admin",
         action: "CANCEL_ENROLLMENT",
-        resource: `${updated.learner_name} · ${updated.course_title}`,
+        resource: `${updated.learner_name} Â· ${updated.course_title}`,
         details: updated.cancellation_reason
           ? `Cancelled: ${updated.cancellation_reason}`
           : "Cancelled enrollment in Demo Mode.",
@@ -1846,7 +1876,7 @@ export function issueDemoCertificate(input: {
         actor: input.actorEmail ?? "admin@hrxlms.com",
         portal: "Super Admin",
         action: "Issued Certificate",
-        resource: `${code} · ${record.course_title}`,
+        resource: `${code} Â· ${record.course_title}`,
         details: `Issued demo credential to ${record.learner_name}`,
       },
       ...snapshot.auditLogs,
@@ -2393,3 +2423,4 @@ export function deleteDemoQuestionBank(
     ],
   });
 }
+

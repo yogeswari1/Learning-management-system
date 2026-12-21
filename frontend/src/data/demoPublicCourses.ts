@@ -1,4 +1,4 @@
-import type { CourseRecord } from "@/lib/courses-api";
+﻿import type { CourseRecord } from "@/lib/courses-api";
 
 export type CourseLevel = "Beginner" | "Intermediate" | "Advanced";
 
@@ -70,7 +70,7 @@ function buildMarketplaceThumbnailSvg(
   <text x="42" y="214" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="30" font-weight="800">${safeHeadline}</text>
   <text x="42" y="252" fill="#E2E8F0" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="500">${safeSubtitle}</text>
   <rect x="42" y="294" width="84" height="5" rx="2.5" fill="${accentColor}"/>
-  <text x="42" y="328" fill="#CBD5E1" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" letter-spacing="1.2">HRX LMS · SAMPLE DEMO CATALOG</text>
+  <text x="42" y="328" fill="#CBD5E1" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" letter-spacing="1.2">HRX LMS Â· SAMPLE DEMO CATALOG</text>
 </svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -96,8 +96,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E1B4B",
       "#A78BFA"
     ),
-    price: 89,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 960,
@@ -129,8 +129,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#312E81",
       "#C4B5FD"
     ),
-    price: 129,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 840,
@@ -141,7 +141,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: true,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-10T10:00:00Z",
     updated_at: "2026-12-14T11:00:00Z",
     is_demo: true,
@@ -161,8 +161,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E293B",
       "#38BDF8"
     ),
-    price: 179,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 1440,
@@ -194,8 +194,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#818CF8"
     ),
-    price: 159,
-    currency: "USD",
+    price: 899,
+    currency: "INR",
     status: "published",
     level: "Advanced",
     duration_minutes: 1200,
@@ -206,7 +206,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: false,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-12T08:30:00Z",
     updated_at: "2026-12-15T09:15:00Z",
     is_demo: true,
@@ -226,8 +226,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E293B",
       "#FB923C"
     ),
-    price: 149,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 1140,
@@ -259,8 +259,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#38BDF8"
     ),
-    price: 119,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 780,
@@ -292,8 +292,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#134E4A",
       "#2DD4BF"
     ),
-    price: 139,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 900,
@@ -324,8 +324,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#4C1D95",
       "#F472B6"
     ),
-    price: 199,
-    currency: "USD",
+    price: 899,
+    currency: "INR",
     status: "published",
     level: "Advanced",
     duration_minutes: 1080,
@@ -336,7 +336,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: true,
     is_top_rated: true,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     demo_engagement: "Demo: Fastest growing track",
     created_at: "2026-12-14T09:00:00Z",
     updated_at: "2026-12-16T10:00:00Z",
@@ -357,8 +357,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E1B4B",
       "#A78BFA"
     ),
-    price: 169,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 1020,
@@ -369,7 +369,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: true,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-11T13:00:00Z",
     updated_at: "2026-12-15T16:00:00Z",
     is_demo: true,
@@ -389,8 +389,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E293B",
       "#C084FC"
     ),
-    price: 99,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 660,
@@ -421,8 +421,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#38BDF8"
     ),
-    price: 109,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 720,
@@ -453,8 +453,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#F59E0B"
     ),
-    price: 169,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 1140,
@@ -486,8 +486,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#34D399"
     ),
-    price: 159,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 1080,
@@ -519,8 +519,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E1B4B",
       "#F87171"
     ),
-    price: 149,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "published",
     level: "Intermediate",
     duration_minutes: 900,
@@ -531,7 +531,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: true,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-13T10:00:00Z",
     updated_at: "2026-12-16T08:00:00Z",
     is_demo: true,
@@ -551,8 +551,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#1E1B4B",
       "#E879F9"
     ),
-    price: 99,
-    currency: "USD",
+    price: 499,
+    currency: "INR",
     status: "published",
     level: "Beginner",
     duration_minutes: 600,
@@ -563,7 +563,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: true,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-15T11:00:00Z",
     updated_at: "2026-12-16T12:00:00Z",
     is_demo: true,
@@ -583,8 +583,8 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
       "#0F172A",
       "#60A5FA"
     ),
-    price: 139,
-    currency: "USD",
+    price: 899,
+    currency: "INR",
     status: "published",
     level: "Advanced",
     duration_minutes: 720,
@@ -595,7 +595,7 @@ export const DEMO_PUBLIC_COURSES: DemoPublicCourse[] = [
     is_trending: false,
     is_top_rated: false,
     is_new: true,
-    published_label: "New · Dec 2026",
+    published_label: "New Â· Dec 2026",
     created_at: "2026-12-16T07:00:00Z",
     updated_at: "2026-12-16T14:00:00Z",
     is_demo: true,
@@ -609,8 +609,8 @@ export const DEMO_LEARNING_TRACKS: DemoLearningTrack[] = [
     title: "Python Developer Starter Track",
     subtitle:
       "Build from Python fundamentals into production backend APIs and analytical workflows.",
-    level_range: "Beginner → Intermediate",
-    total_duration_label: "45h 00m · 3 Demo Courses",
+    level_range: "Beginner â†’ Intermediate",
+    total_duration_label: "45h 00m Â· 3 Demo Courses",
     target_outcome: "Backend Python Engineer Readiness",
     course_ids: [
       "demo-crs-python-masterclass",
@@ -623,8 +623,8 @@ export const DEMO_LEARNING_TRACKS: DemoLearningTrack[] = [
     title: "Full Stack Developer Track",
     subtitle:
       "Master React 19 interfaces, accessible design systems, and Django/TypeScript API engineering.",
-    level_range: "Beginner → Advanced",
-    total_duration_label: "47h 00m · 3 Demo Courses",
+    level_range: "Beginner â†’ Advanced",
+    total_duration_label: "47h 00m Â· 3 Demo Courses",
     target_outcome: "Full Stack SaaS Application Builder",
     course_ids: [
       "demo-crs-react-architecture",
@@ -637,8 +637,8 @@ export const DEMO_LEARNING_TRACKS: DemoLearningTrack[] = [
     title: "Cloud & DevOps Starter Track",
     subtitle:
       "Progress from cloud networking foundations to AWS serverless infrastructure and Kubernetes CI/CD.",
-    level_range: "Beginner → Intermediate",
-    total_duration_label: "49h 00m · 3 Demo Courses",
+    level_range: "Beginner â†’ Intermediate",
+    total_duration_label: "49h 00m Â· 3 Demo Courses",
     target_outcome: "Cloud & Platform Engineering Readiness",
     course_ids: [
       "demo-crs-cloud-foundations",
@@ -651,8 +651,8 @@ export const DEMO_LEARNING_TRACKS: DemoLearningTrack[] = [
     title: "AI & Machine Learning Starter Track",
     subtitle:
       "Combine analytics, ML foundations, MLOps deployment, and enterprise LLM application engineering.",
-    level_range: "Beginner → Advanced",
-    total_duration_label: "50h 00m · 3 Demo Courses",
+    level_range: "Beginner â†’ Advanced",
+    total_duration_label: "50h 00m Â· 3 Demo Courses",
     target_outcome: "Applied AI & ML Systems Developer",
     course_ids: [
       "demo-crs-data-science-analytics",
@@ -661,3 +661,19 @@ export const DEMO_LEARNING_TRACKS: DemoLearningTrack[] = [
     ],
   },
 ];
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

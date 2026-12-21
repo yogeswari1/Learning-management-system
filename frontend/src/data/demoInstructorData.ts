@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   InstructorActivityItem,
   InstructorAnnouncementItem,
   InstructorAssessmentItem,
@@ -107,7 +107,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=960&q=80",
     price: 49,
-    currency: "USD",
+    currency: "INR",
     duration_label: "18 hours",
     learning_outcomes: ["Build responsive pages", "Write modern JavaScript", "Ship an accessible portfolio"],
     status: "published",
@@ -138,7 +138,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1526379095098-d400fd0bf935?auto=format&fit=crop&w=960&q=80",
     price: 59,
-    currency: "USD",
+    currency: "INR",
     duration_label: "16 hours",
     learning_outcomes: ["Write reusable Python", "Automate file workflows", "Test scripts with pytest"],
     status: "published",
@@ -169,7 +169,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=960&q=80",
     price: 69,
-    currency: "USD",
+    currency: "INR",
     duration_label: "14 hours",
     learning_outcomes: ["Use Java collections", "Model domain objects", "Write unit tests"],
     status: "draft",
@@ -200,7 +200,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1633356122544-f134324a6cee?auto=format&fit=crop&w=960&q=80",
     price: 89,
-    currency: "USD",
+    currency: "INR",
     duration_label: "22 hours",
     learning_outcomes: ["Build typed React features", "Integrate REST APIs", "Deploy a complete project"],
     status: "under_review",
@@ -231,7 +231,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=960&q=80",
     price: 79,
-    currency: "USD",
+    currency: "INR",
     duration_label: "20 hours",
     learning_outcomes: ["Query data with SQL", "Prepare datasets in Python", "Explain model results"],
     status: "published",
@@ -262,7 +262,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=960&q=80",
     price: 99,
-    currency: "USD",
+    currency: "INR",
     duration_label: "19 hours",
     learning_outcomes: ["Design cloud networks", "Apply least-privilege access", "Estimate service costs"],
     status: "published",
@@ -293,7 +293,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1667372393119-3d4c48d07fc9?auto=format&fit=crop&w=960&q=80",
     price: 89,
-    currency: "USD",
+    currency: "INR",
     duration_label: "21 hours",
     learning_outcomes: ["Build container pipelines", "Deploy with Kubernetes", "Monitor service health"],
     status: "submitted",
@@ -324,7 +324,7 @@ const initialCourses: InstructorCourseRecord[] = [
     thumbnail_url:
       "https://images.unsplash.com/photo-1586717791821-3f44a563fa4c?auto=format&fit=crop&w=960&q=80",
     price: 59,
-    currency: "USD",
+    currency: "INR",
     duration_label: "12 hours",
     learning_outcomes: ["Map user journeys", "Build reusable components", "Prototype interface flows"],
     status: "rejected",
@@ -469,7 +469,7 @@ export function createInitialDemoInstructorData(): DemoInstructorPortalData {
     portfolio_url: "https://example.test/alex-morgan",
     payout_method: "bank_transfer",
     payout_account_label: "Demo settlement account",
-    payout_currency: "USD",
+    payout_currency: "INR",
     can_publish_directly: false,
     approved_at: "2026-03-15T12:00:00Z",
     status_reason: "",
@@ -781,7 +781,7 @@ export function buildDemoInstructorDashboard(
       learner_name: student.learner_name,
       learner_email: student.learner_email,
       amount: Number(student.amount_paid),
-      currency: "USD",
+      currency: "INR",
       created_at: student.created_at,
     }))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -902,3 +902,4 @@ export function normalizeDemoInstructorData(
     learningSessions: data?.learningSessions ?? initial.learningSessions,
   };
 }
+

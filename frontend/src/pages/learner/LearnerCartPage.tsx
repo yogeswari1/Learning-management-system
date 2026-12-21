@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -50,7 +50,7 @@ export function LearnerCartPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Learner Portal · Shopping Cart"
+        eyebrow="Learner Portal Â· Shopping Cart"
         title="Shopping Cart"
         description="Review selected courses before checkout. Already-enrolled courses are automatically excluded from repurchase."
         actions={
@@ -118,7 +118,7 @@ export function LearnerCartPage() {
               const priceLabel =
                 course.price === 0
                   ? "Free"
-                  : (formatRevenue(course.price, course.currency) ?? "—");
+                  : (formatRevenue(course.price, course.currency) ?? "â€”");
               return (
                 <Card
                   key={course.id}
@@ -202,12 +202,12 @@ export function LearnerCartPage() {
                   <div className="flex items-center justify-between text-[#64748B]">
                     <span>Courses ({cartCourses.length})</span>
                     <span className="font-semibold text-[#171717] tabular-nums">
-                      {formatRevenue(subtotal, "USD") ?? "$0"}
+                      {formatRevenue(subtotal, "INR") ?? "₹0"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[#64748B]">
                     <span>Platform Fee</span>
-                    <span className="font-semibold text-[#171717]">$0</span>
+                    <span className="font-semibold text-[#171717]">₹0</span>
                   </div>
                 </div>
 
@@ -217,7 +217,7 @@ export function LearnerCartPage() {
                       Total
                     </span>
                     <span className="text-2xl font-extrabold text-[#171717] tabular-nums">
-                      {formatRevenue(subtotal, "USD") ?? "$0"}
+                      {formatRevenue(subtotal, "INR") ?? "₹0"}
                     </span>
                   </div>
                 </div>
@@ -246,3 +246,5 @@ export function LearnerCartPage() {
     </div>
   );
 }
+
+

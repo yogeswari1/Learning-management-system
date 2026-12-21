@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Heart, Search, X } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -33,10 +33,6 @@ import {
 } from "@/lib/enrollments-api";
 import { fetchPublicCourses } from "@/lib/courses-api";
 import { formatRevenue } from "@/lib/formatters";
-import {
-  fetchPublicInstructorCourses,
-  type InstructorCourseRecord,
-} from "@/lib/instructors-api";
 import { cn } from "@/lib/utils";
 import {
   getBackendCourseId,
@@ -276,7 +272,7 @@ function LearnerExploreCoursesInner({
       .forEach((category) => categories.add(category.name));
 
     publishedCourses.forEach((course) => {
-      if (course.category && course.category !== "—") {
+      if (course.category && course.category !== "â€”") {
         categories.add(course.category);
       }
     });
@@ -577,7 +573,7 @@ function LearnerExploreCoursesInner({
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Learner Portal · Catalog"
+        eyebrow="Learner Portal Â· Catalog"
         title="Explore Courses"
         description="Browse career-ready specializations, save courses to your wishlist, or enroll instantly."
         actions={
@@ -620,7 +616,7 @@ function LearnerExploreCoursesInner({
                 : formatRevenue(
                     Number(selectedCourse.price ?? 0),
                     selectedCourse.currency
-                  ) ?? "—"}
+                  ) ?? "â€”"}
             </Badge>
           ) : undefined
         }
@@ -898,9 +894,9 @@ function LearnerExploreCoursesInner({
             >
               <option value="all">All Prices</option>
               <option value="free">Free</option>
-              <option value="under_500">Under ₹500</option>
-              <option value="500_to_700">₹500 – ₹700</option>
-              <option value="over_700">Above ₹700</option>
+              <option value="under_500">Below 500</option>
+              <option value="500_to_700">500 - 700</option>
+              <option value="over_700">Above 700</option>
             </Select>
           </div>
 

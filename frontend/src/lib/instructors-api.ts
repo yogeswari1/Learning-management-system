@@ -1,4 +1,4 @@
-import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
+﻿import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
 import {
   buildDemoInstructorDashboard,
   getDemoInstructorCourses,
@@ -542,7 +542,7 @@ export async function fetchInstructorDashboard(): Promise<InstructorDashboardPay
       learner_name: item.learner_name,
       learner_email: item.learner_email,
       amount: Number(item.amount_paid) || 0,
-      currency: "USD",
+      currency: "INR",
       created_at: item.created_at,
     }));
 
@@ -625,7 +625,7 @@ export function createInstructorCourse(
       level: payload.level,
       thumbnail_url: payload.thumbnail_url ?? "",
       price: payload.price,
-      currency: "USD",
+      currency: "INR",
       duration_label: payload.duration_label ?? "Self-paced",
       learning_outcomes: payload.learning_outcomes ?? [],
       status: "draft",
@@ -1101,3 +1101,4 @@ export async function fetchPublicInstructorCourses(): Promise<
     return [];
   }
 }
+

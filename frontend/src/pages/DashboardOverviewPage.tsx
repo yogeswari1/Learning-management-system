@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -419,7 +419,7 @@ export function DashboardOverviewPage() {
   );
   const formattedRevenue = formatRevenue(
     usingMetricsSample ? sampleAnalytics.kpis.totalRevenue : metrics?.total_revenue,
-    metrics?.currency ?? "USD"
+    metrics?.currency ?? "INR"
   );
   const formattedActiveLearners = formatCount(
     usingMetricsSample
@@ -443,7 +443,7 @@ export function DashboardOverviewPage() {
       caption:
         effectiveMetricsState === "ready" && formattedCourses !== null
           ? usingMetricsSample
-            ? `${sampleAnalytics.kpis.publishedCourses} published · ${sampleAnalytics.kpis.draftCourses} draft`
+            ? `${sampleAnalytics.kpis.publishedCourses} published Â· ${sampleAnalytics.kpis.draftCourses} draft`
             : "Live backend count"
           : "Requires courses summary API",
       icon: BookOpen,
@@ -475,7 +475,7 @@ export function DashboardOverviewPage() {
       caption:
         effectiveMetricsState === "ready" && formattedLearners !== null
           ? usingMetricsSample
-            ? `${sampleAnalytics.kpis.activeLearners} active · ${sampleAnalytics.kpis.inactiveOrSuspendedLearners} paused`
+            ? `${sampleAnalytics.kpis.activeLearners} active Â· ${sampleAnalytics.kpis.inactiveOrSuspendedLearners} paused`
             : "Live backend count"
           : "Requires learners summary API",
       icon: Users,
@@ -545,8 +545,8 @@ export function DashboardOverviewPage() {
       caption:
         effectiveMetricsState === "ready" && formattedRevenue !== null
           ? usingMetricsSample
-            ? `${sampleAnalytics.kpis.paidOrdersCount} paid ${sampleAnalytics.kpis.paidOrdersCount === 1 ? "order" : "orders"} · ${activeRangeLabel}`
-            : `Currency: ${metrics?.currency ?? "USD"}`
+            ? `${sampleAnalytics.kpis.paidOrdersCount} paid ${sampleAnalytics.kpis.paidOrdersCount === 1 ? "order" : "orders"} Â· ${activeRangeLabel}`
+            : `Currency: ${metrics?.currency ?? "INR"}`
           : "Requires orders & billing API",
       comparison: usingMetricsSample
         ? sampleAnalytics.kpis.revenueComparison?.label
@@ -579,7 +579,7 @@ export function DashboardOverviewPage() {
       value:
         effectiveMetricsState === "loading"
           ? "Loading..."
-          : (formattedActiveLearners ?? "—"),
+          : (formattedActiveLearners ?? "â€”"),
       caption: usingMetricsSample
         ? "Enabled portal accounts"
         : formattedActiveLearners !== null
@@ -597,7 +597,7 @@ export function DashboardOverviewPage() {
       value:
         effectiveMetricsState === "loading"
           ? "Loading..."
-          : (completionRateValue ?? "—"),
+          : (completionRateValue ?? "â€”"),
       caption: usingMetricsSample
         ? `${sampleAnalytics.kpis.completedEnrollments} of ${sampleAnalytics.kpis.nonCancelledEnrollments} active tracks`
         : completionRateValue !== null
@@ -614,7 +614,7 @@ export function DashboardOverviewPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="HRX LMS · Super Admin Overview"
+        eyebrow="HRX LMS Â· Super Admin Overview"
         title="Dashboard"
         description="Platform overview and performance."
         actions={
@@ -860,3 +860,4 @@ export function DashboardOverviewPage() {
     </div>
   );
 }
+

@@ -1,4 +1,4 @@
-
+﻿
 /**
  * Maps existing demo course IDs to their real Django database UUIDs.
  * Keep demo IDs unchanged because learner demo data references them.
@@ -65,6 +65,8 @@ export const DEMO_COURSE_BACKEND_IDS: Record<string, string> = {
 
   "sample-crs-django":
     "b2dc160a-d864-49af-8169-ba37ec36a092",
+  "sample-crs-aws": "8f30760c-8ab1-4c5e-a3be-54cbcff55bcc",
+  "sample-crs-devops": "d8d5f801-1fe1-4f6c-999b-4cedf01a3af1",
 };
 
 export function getBackendCourseId(demoCourseId: string): string | null {
@@ -78,3 +80,5 @@ export function getDemoCourseId(backendCourseId: string): string | null {
     )?.[0] ?? null
   );
 }
+
+

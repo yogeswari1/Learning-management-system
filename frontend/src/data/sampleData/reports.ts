@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   DashboardOverviewMetrics,
   DashboardTrendsResponse,
   RecentEnrollmentRecord,
@@ -18,7 +18,7 @@ export const SAMPLE_DASHBOARD_OVERVIEW: DashboardOverviewMetrics = {
   total_learners: 10,
   total_enrollments: 12,
   total_revenue: 4050,
-  currency: "USD",
+  currency: "INR",
   updated_at: "2026-12-16T09:30:00Z",
 };
 
@@ -28,7 +28,7 @@ export const SAMPLE_DASHBOARD_TRENDS: Record<
 > = {
   "7d": {
     range: "7d",
-    currency: "USD",
+    currency: "INR",
     monthly_revenue: [
       { label: "Dec 10", revenue: 429 },
       { label: "Dec 11", revenue: 549 },
@@ -46,7 +46,7 @@ export const SAMPLE_DASHBOARD_TRENDS: Record<
   },
   "30d": {
     range: "30d",
-    currency: "USD",
+    currency: "INR",
     monthly_revenue: [
       { label: "Wk 1", revenue: 499 },
       { label: "Wk 2", revenue: 848 },
@@ -62,7 +62,7 @@ export const SAMPLE_DASHBOARD_TRENDS: Record<
   },
   "90d": {
     range: "90d",
-    currency: "USD",
+    currency: "INR",
     monthly_revenue: [
       { label: "Oct", revenue: 1846 },
       { label: "Nov", revenue: 1297 },
@@ -126,7 +126,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     learner_name: "Ananya Sharma",
     course_title: "Backend Web Development with Django",
     amount: 429,
-    currency: "USD",
+    currency: "INR",
     status: "paid",
     created_at: "2026-12-14T11:20:00Z",
   },
@@ -136,7 +136,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     learner_name: "Marcus Chen",
     course_title: "AWS Cloud Computing",
     amount: 549,
-    currency: "USD",
+    currency: "INR",
     status: "pending",
     created_at: "2026-12-13T15:45:00Z",
   },
@@ -146,7 +146,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     learner_name: "Daniel Brooks",
     course_title: "AWS Cloud Computing",
     amount: 549,
-    currency: "USD",
+    currency: "INR",
     status: "paid",
     created_at: "2026-12-11T09:10:00Z",
   },
@@ -156,7 +156,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     learner_name: "Priya Krishnan",
     course_title: "Backend Web Development with Django",
     amount: 429,
-    currency: "USD",
+    currency: "INR",
     status: "paid",
     created_at: "2026-12-08T14:05:00Z",
   },
@@ -166,7 +166,7 @@ export const SAMPLE_RECENT_TRANSACTIONS: RecentTransactionRecord[] = [
     learner_name: "Nadia Al-Mansoor",
     course_title: "Complete Web Development Bootcamp",
     amount: 499,
-    currency: "USD",
+    currency: "INR",
     status: "paid",
     created_at: "2026-12-04T10:30:00Z",
   },
@@ -447,9 +447,9 @@ export const SAMPLE_REPORT_ROWS: Record<
         "ORD-2026-1037",
         "Complete Web Development Bootcamp",
         "2",
-        "$998",
-        "$0",
-        "$998",
+        "₹998",
+        "₹0",
+        "₹998",
       ],
     },
     {
@@ -459,9 +459,9 @@ export const SAMPLE_REPORT_ROWS: Record<
         "ORD-2026-1048",
         "Backend Web Development with Django",
         "2",
-        "$858",
-        "$0",
-        "$858",
+        "₹858",
+        "₹0",
+        "₹858",
       ],
     },
     {
@@ -471,9 +471,9 @@ export const SAMPLE_REPORT_ROWS: Record<
         "ORD-2026-1043",
         "Modern JavaScript & React Architecture",
         "2",
-        "$798",
-        "$0",
-        "$798",
+        "₹798",
+        "₹0",
+        "₹798",
       ],
     },
     {
@@ -483,9 +483,9 @@ export const SAMPLE_REPORT_ROWS: Record<
         "ORD-2026-1042",
         "DevOps Engineering Fundamentals",
         "2",
-        "$998",
-        "$499",
-        "$499",
+        "₹998",
+        "₹499",
+        "₹499",
       ],
     },
   ],
@@ -578,3 +578,5 @@ export const SAMPLE_REPORT_ROWS: Record<
     },
   ],
 };
+
+

@@ -38,7 +38,7 @@ type CourseSortOption =
   | "highest_rated"
   | "price_asc"
   | "price_desc";
-type PriceFilter = "all" | "free" | "under_100" | "100_to_150" | "over_150";
+type PriceFilter = "all" | "free" | "under_500" | "500_to_699" | "over_699";
 
 function mapInstructorCourseToCatalog(c: InstructorCourseRecord): CourseRecord {
   return {
@@ -49,7 +49,7 @@ function mapInstructorCourseToCatalog(c: InstructorCourseRecord): CourseRecord {
     category_id: null,
     thumbnail_url: c.thumbnail_url || null,
     price: Number(c.price) || 0,
-    currency: c.currency || "USD",
+    currency: c.currency || "INR",
     status: c.status,
     created_at: c.created_at,
     updated_at: c.updated_at,
@@ -194,7 +194,7 @@ export function ExploreCoursesPage() {
       .filter((c) => c.status === "active")
       .forEach((c) => set.add(c.name));
     catalogCourses.forEach((c) => {
-      if (c.category && c.category !== "—") {
+      if (c.category && c.category !== "â€”") {
         set.add(c.category);
       }
     });
@@ -226,14 +226,14 @@ export function ExploreCoursesPage() {
         return false;
       }
       if (priceFilter === "free" && course.price !== 0) return false;
-      if (priceFilter === "under_100" && course.price >= 100) return false;
+      if (priceFilter === "under_500" && course.price >= 500) return false;
       if (
-        priceFilter === "100_to_150" &&
-        (course.price < 100 || course.price > 150)
+        priceFilter === "500_to_699" &&
+        (course.price < 500 || course.price > 699)
       ) {
         return false;
       }
-      if (priceFilter === "over_150" && course.price <= 150) return false;
+      if (priceFilter === "over_699" && course.price <= 699) return false;
       if (!hasLiveCatalog && needle) {
         return (
           course.title.toLowerCase().includes(needle) ||
@@ -327,7 +327,7 @@ export function ExploreCoursesPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-1">
           <p className="text-[11px] font-bold tracking-[0.12em] text-[#6D28D9] uppercase">
-            HRX LMS · Public Catalog
+            HRX LMS Â· Public Catalog
           </p>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#171717] sm:text-3xl">
             Explore Courses
@@ -487,9 +487,9 @@ export function ExploreCoursesPage() {
             >
               <option value="all">All Prices</option>
               <option value="free">Free</option>
-              <option value="under_100">Under $100</option>
-              <option value="100_to_150">$100 – $150</option>
-              <option value="over_150">Over $150</option>
+              <option value="under_500">Below 500</option>
+              <option value="500_to_699">500 - 699</option>
+              <option value="over_699">700 and above</option>
             </Select>
           </div>
         </CardContent>
@@ -532,7 +532,7 @@ export function ExploreCoursesPage() {
                 : (formatRevenue(
                     selectedCourse.price,
                     selectedCourse.currency
-                  ) ?? "—")}
+                  ) ?? "â€”")}
             </Badge>
           ) : undefined
         }
@@ -570,7 +570,7 @@ export function ExploreCoursesPage() {
                   )}
                 >
                   <Check className="size-4" />
-                  <span>In Cart — Sign In to Checkout</span>
+                  <span>In Cart â€” Sign In to Checkout</span>
                 </Link>
               ) : (
                 <Button
@@ -676,3 +676,7 @@ export function ExploreCoursesPage() {
     </div>
   );
 }
+
+
+
+

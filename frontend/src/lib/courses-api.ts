@@ -1,4 +1,4 @@
-import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
+﻿import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
 import {
   CATEGORIES_ENDPOINT,
   normalizeCategory,
@@ -120,8 +120,8 @@ function normalizeCourse(raw: Record<string, unknown>, index = 0): CourseRecord 
       : null;
 
   const categoryName = categoryObj
-    ? String(categoryObj.name ?? "—")
-    : String(raw.category_name ?? raw.category ?? "—");
+    ? String(categoryObj.name ?? "â€”")
+    : String(raw.category_name ?? raw.category ?? "â€”");
 
   const categoryId = categoryObj
     ? String(categoryObj.id ?? "") || null
@@ -164,7 +164,7 @@ function normalizeCourse(raw: Record<string, unknown>, index = 0): CourseRecord 
     currency:
       typeof raw.currency === "string" && raw.currency.trim()
         ? raw.currency.trim()
-        : "USD",
+        : "INR",
     status: normalizeCourseStatus(raw.status),
     created_at:
       typeof raw.created_at === "string" && raw.created_at.trim()
@@ -555,3 +555,4 @@ export async function fetchCourseCategories(
     cleanup();
   }
 }
+

@@ -1,4 +1,4 @@
-import { memo } from "react";
+﻿import { memo } from "react";
 import {
   ArrowRight,
   Check,
@@ -100,7 +100,7 @@ export const CourseCard = memo(function CourseCard({
     typeof course.price === "number"
       ? course.price === 0
         ? "Free"
-        : (formatRevenue(course.price, course.currency ?? "USD") ?? "—")
+        : (formatRevenue(course.price, course.currency ?? "INR") ?? "â€”")
       : null;
 
   const durationLabel =
@@ -337,3 +337,4 @@ export const CourseCard = memo(function CourseCard({
     </article>
   );
 });
+

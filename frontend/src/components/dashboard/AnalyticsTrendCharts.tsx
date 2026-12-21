@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -146,7 +146,7 @@ function RevenueBarChart({
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Period Total</span>
           <span className="font-semibold text-foreground tabular-nums">
-            {formatRevenue(totalRevenue, currency) ?? "—"}
+            {formatRevenue(totalRevenue, currency) ?? "â€”"}
           </span>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
@@ -166,7 +166,7 @@ function RevenueBarChart({
           <div className="pointer-events-none absolute top-1 right-2 z-10 rounded-md bg-[#171717] px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
             {activePoint.label}:{" "}
             <span className="font-semibold text-[#DDD6FE] tabular-nums">
-              {formatRevenue(activePoint.revenue, currency) ?? "—"}
+              {formatRevenue(activePoint.revenue, currency) ?? "â€”"}
             </span>
           </div>
         )}
@@ -209,7 +209,7 @@ function RevenueBarChart({
               point.revenue <= 0 ? 0 : Math.max(4, (point.revenue / maxVal) * plotH);
             const x = padLeft + index * step + (step - barW) / 2;
             const y = padTop + plotH - barHeight;
-            const formatted = formatRevenue(point.revenue, currency) ?? "$0";
+            const formatted = formatRevenue(point.revenue, currency) ?? "₹0";
             const isHovered = hoveredIndex === index;
             const fill = isHovered
               ? "var(--chart-2)"
@@ -302,7 +302,7 @@ function EnrollmentLineChart({ data }: { data: EnrollmentTrendPoint[] }) {
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Period Total</span>
           <span className="font-semibold text-foreground tabular-nums">
-            {formatCount(totalEnrollments) ?? "—"} enrollments
+            {formatCount(totalEnrollments) ?? "â€”"} enrollments
           </span>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -446,7 +446,7 @@ function LearnerActivityBarChart({
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Recorded Activity</span>
           <span className="font-semibold text-foreground tabular-nums">
-            {totalHours.toFixed(1)}h · {totalSessions}{" "}
+            {totalHours.toFixed(1)}h Â· {totalSessions}{" "}
             {totalSessions === 1 ? "session" : "sessions"}
           </span>
         </div>
@@ -568,7 +568,7 @@ export function AnalyticsTrendCharts({
 }: AnalyticsTrendChartsProps) {
   const revenueData = trends?.monthly_revenue ?? [];
   const enrollmentData = trends?.enrollment_trends ?? [];
-  const currency = trends?.currency ?? "USD";
+  const currency = trends?.currency ?? "INR";
 
   return (
     <div className="space-y-4">
@@ -696,7 +696,7 @@ export function AnalyticsTrendCharts({
                         {course.courseTitle}
                       </span>
                       <span className="shrink-0 font-bold text-[#171717] tabular-nums">
-                        {course.avgProgress}% avg · {course.enrolled} enrolled
+                        {course.avgProgress}% avg Â· {course.enrolled} enrolled
                       </span>
                     </div>
                     <ProgressBar
@@ -763,3 +763,4 @@ export function AnalyticsTrendCharts({
     </div>
   );
 }
+

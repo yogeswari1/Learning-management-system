@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+﻿import { useState, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,6 +16,42 @@ import { parseErrorMessage } from "@/lib/api";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LEARNER_REGISTER_ENDPOINT = "/api/v1/learner/auth/register/";
 
+function getPasswordRequirements(password: string) {
+  return [
+    {
+      label: "At least 8 characters",
+      valid: password.length >= 8,
+    },
+    {
+      label: "At least one uppercase letter (A-Z)",
+      valid: /[A-Z]/.test(password),
+    },
+    {
+      label: "At least one lowercase letter (a-z)",
+      valid: /[a-z]/.test(password),
+    },
+    {
+      label: "At least one number (0-9)",
+      valid: /\d/.test(password),
+    },
+    {
+      label: "At least one special character (!@#$%)",
+      valid: /[^A-Za-z0-9]/.test(password),
+    },
+  ];
+}
+
+function getPasswordError(password: string): string | null {
+  const requirements = getPasswordRequirements(password);
+  const failed = requirements.filter((requirement) => !requirement.valid);
+
+  if (failed.length === 0) return null;
+
+  return `Password must contain ${failed
+    .map((requirement) => requirement.label.toLowerCase())
+    .join(", ")}.`;
+}
+
 /** Public Learner self-registration page. Super Admin signup remains disabled. */
 export function LearnerRegisterPage() {
   const [fullName, setFullName] = useState("");
@@ -32,6 +68,11 @@ export function LearnerRegisterPage() {
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const passwordRequirements = getPasswordRequirements(password);
+  const isPasswordValid = passwordRequirements.every(
+    (requirement) => requirement.valid
+  );
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
@@ -41,15 +82,15 @@ export function LearnerRegisterPage() {
       fullName.trim().length < 2
         ? "Full name must be at least 2 characters."
         : null;
+
     const nextEmailErr = !email.trim()
       ? "Email address is required."
       : !EMAIL_PATTERN.test(email.trim())
         ? "Enter a valid email address."
         : null;
-    const nextPassErr =
-      password.length < 8
-        ? "Password must be at least 8 characters."
-        : null;
+
+    const nextPassErr = getPasswordError(password);
+
     const nextConfirmErr =
       confirmPassword !== password ? "Passwords do not match." : null;
 
@@ -63,8 +104,10 @@ export function LearnerRegisterPage() {
     }
 
     setIsSubmitting(true);
+
     try {
       const base = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+
       const response = await fetch(`${base}${LEARNER_REGISTER_ENDPOINT}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -82,10 +125,12 @@ export function LearnerRegisterPage() {
           );
           return;
         }
+
         const message = await parseErrorMessage(
           response,
           `Registration failed (HTTP ${response.status}).`
         );
+
         setSubmitError(message);
         return;
       }
@@ -93,8 +138,11 @@ export function LearnerRegisterPage() {
       setSubmitSuccess(
         "Learner account created. Please check your inbox for email verification before signing in."
       );
+
       setPassword("");
       setConfirmPassword("");
+      setPasswordError(null);
+      setConfirmError(null);
     } catch {
       setSubmitError(
         "Unable to reach registration service. Please ensure the backend API is running."
@@ -111,9 +159,11 @@ export function LearnerRegisterPage() {
           <div className="mx-auto flex size-11 items-center justify-center rounded-lg bg-[#6D28D9] text-white shadow-2xs">
             <GraduationCap className="size-5" />
           </div>
+
           <h1 className="text-2xl font-extrabold tracking-tight text-[#171717]">
             Create a Learner Account
           </h1>
+
           <p className="text-xs leading-relaxed text-[#64748B]">
             Register as a learner to enroll in HRX LMS courses, complete
             assessments, and earn verified certificates.
@@ -147,6 +197,7 @@ export function LearnerRegisterPage() {
         >
           <div className="space-y-1.5">
             <Label htmlFor="learner-full-name">Full Name</Label>
+
             <Input
               id="learner-full-name"
               placeholder="Priya Nair"
@@ -159,6 +210,7 @@ export function LearnerRegisterPage() {
               disabled={isSubmitting}
               required
             />
+
             {fullNameError && (
               <p className="text-xs font-medium text-[#DC2626]">
                 {fullNameError}
@@ -168,6 +220,7 @@ export function LearnerRegisterPage() {
 
           <div className="space-y-1.5">
             <Label htmlFor="learner-email">Email Address</Label>
+
             <Input
               id="learner-email"
               type="email"
@@ -181,6 +234,7 @@ export function LearnerRegisterPage() {
               disabled={isSubmitting}
               required
             />
+
             {emailError && (
               <p className="text-xs font-medium text-[#DC2626]">
                 {emailError}
@@ -190,28 +244,73 @@ export function LearnerRegisterPage() {
 
           <div className="space-y-1.5">
             <Label htmlFor="learner-password">Password</Label>
+
             <Input
               id="learner-password"
               type="password"
-              placeholder="Minimum 8 characters"
+              placeholder="Enter a strong password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (passwordError) setPasswordError(null);
               }}
               aria-invalid={Boolean(passwordError)}
+              aria-describedby="password-requirements"
               disabled={isSubmitting}
               required
             />
+
+            <div
+              id="password-requirements"
+              className="space-y-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+            >
+              <p className="text-xs font-semibold text-[#334155]">
+                Password must contain:
+              </p>
+
+              {passwordRequirements.map((requirement) => (
+                <div
+                  key={requirement.label}
+                  className="flex items-center gap-2 text-xs"
+                >
+                  <CheckCircle2
+                    className={`size-3.5 shrink-0 ${
+                      requirement.valid
+                        ? "text-green-600"
+                        : "text-[#94A3B8]"
+                    }`}
+                  />
+
+                  <span
+                    className={
+                      requirement.valid
+                        ? "text-green-700"
+                        : "text-[#64748B]"
+                    }
+                  >
+                    {requirement.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+
             {passwordError && (
               <p className="text-xs font-medium text-[#DC2626]">
                 {passwordError}
+              </p>
+            )}
+
+            {password.length > 0 && isPasswordValid && (
+              <p className="flex items-center gap-1 text-xs font-medium text-green-700">
+                <CheckCircle2 className="size-3.5" />
+                Password meets all requirements.
               </p>
             )}
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="learner-confirm-password">Confirm Password</Label>
+
             <Input
               id="learner-confirm-password"
               type="password"
@@ -225,11 +324,20 @@ export function LearnerRegisterPage() {
               disabled={isSubmitting}
               required
             />
+
             {confirmError && (
               <p className="text-xs font-medium text-[#DC2626]">
                 {confirmError}
               </p>
             )}
+
+            {confirmPassword.length > 0 &&
+              confirmPassword === password && (
+                <p className="flex items-center gap-1 text-xs font-medium text-green-700">
+                  <CheckCircle2 className="size-3.5" />
+                  Passwords match.
+                </p>
+              )}
           </div>
 
           <Button

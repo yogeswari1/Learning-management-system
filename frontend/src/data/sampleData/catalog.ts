@@ -1,4 +1,4 @@
-import type { CategoryRecord } from "@/lib/categories-api";
+﻿import type { CategoryRecord } from "@/lib/categories-api";
 import type { CourseRecord } from "@/lib/courses-api";
 import type { CourseModuleRecord } from "@/lib/modules-api";
 import { COURSE_SAMPLE_THUMBNAILS } from "@/data/sampleData/thumbnails";
@@ -71,7 +71,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category_id: "sample-cat-programming",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.pythonFullStack,
     price: 499,
-    currency: "USD",
+    currency: "INR",
     status: "published",
     created_at: "2026-10-05T09:00:00Z",
     updated_at: "2026-12-12T10:15:00Z",
@@ -85,7 +85,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category_id: "sample-cat-programming",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.javaProgramming,
     price: 449,
-    currency: "USD",
+    currency: "INR",
     status: "published",
     created_at: "2026-10-11T10:30:00Z",
     updated_at: "2026-12-09T15:40:00Z",
@@ -99,7 +99,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category_id: "sample-cat-web-dev",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.reactDevelopment,
     price: 399,
-    currency: "USD",
+    currency: "INR",
     status: "published",
     created_at: "2026-10-18T11:00:00Z",
     updated_at: "2026-12-14T08:50:00Z",
@@ -113,7 +113,7 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category_id: "sample-cat-web-dev",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.djangoBackend,
     price: 429,
-    currency: "USD",
+    currency: "INR",
     status: "published",
     created_at: "2026-10-25T14:20:00Z",
     updated_at: "2026-12-13T16:30:00Z",
@@ -126,8 +126,8 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category: "Cloud Computing",
     category_id: "sample-cat-cloud",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.awsCloud,
-    price: 549,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "draft",
     created_at: "2026-11-04T09:15:00Z",
     updated_at: "2026-12-15T12:00:00Z",
@@ -140,8 +140,8 @@ export const SAMPLE_COURSES: CourseRecord[] = [
     category: "DevOps",
     category_id: "sample-cat-devops",
     thumbnail_url: COURSE_SAMPLE_THUMBNAILS.devopsEngineering,
-    price: 499,
-    currency: "USD",
+    price: 699,
+    currency: "INR",
     status: "archived",
     created_at: "2026-09-12T08:00:00Z",
     updated_at: "2026-11-28T17:10:00Z",
@@ -378,3 +378,8 @@ export const SAMPLE_MODULES: CourseModuleRecord[] = [
     updated_at: "2026-11-28T17:00:00Z",
   },
 ];
+
+
+
+
+

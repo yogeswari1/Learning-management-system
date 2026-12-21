@@ -1,9 +1,9 @@
-
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
   Copy,
   FileImage,
   Info,
@@ -13,8 +13,10 @@ import {
 
 import { fetchCourseById, type CourseRecord } from "@/lib/courses-api";
 import {
+  fetchMyPayments,
   submitManualPayment,
   type PaymentMethod,
+  type PaymentRecord,
 } from "@/lib/payments-api";
 import { getDemoCourseId } from "@/data/demoCourseBackendMap";
 
@@ -59,6 +61,11 @@ export function LearnerCheckoutPage() {
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  const [existingPayment, setExistingPayment] =
+    useState<PaymentRecord | null>(null);
+  const [loadingPayment, setLoadingPayment] = useState(true);
+  const [paymentCheckError, setPaymentCheckError] = useState("");
+
   /*
    * Checkout receives the backend UUID.
    * Course details page expects the original demo course ID.
@@ -76,6 +83,7 @@ export function LearnerCheckoutPage() {
     navigate(courseDetailsPath);
   };
 
+  // Load course information.
   useEffect(() => {
     if (!courseId) {
       setPageError("Course ID is missing.");
@@ -116,6 +124,53 @@ export function LearnerCheckoutPage() {
     void loadCourse();
 
     return () => controller.abort();
+  }, [courseId]);
+
+  // Check whether this learner already has a payment for this course.
+  useEffect(() => {
+    let active = true;
+
+    async function loadExistingPayment() {
+      if (!courseId) {
+        setLoadingPayment(false);
+        return;
+      }
+
+      try {
+        setLoadingPayment(true);
+        setPaymentCheckError("");
+
+        const payments = await fetchMyPayments();
+
+        const matchingPayments = payments
+          .filter((payment) => payment.course === courseId)
+          .sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime()
+          );
+
+        if (active) {
+          setExistingPayment(matchingPayments[0] ?? null);
+        }
+      } catch {
+        if (active) {
+          setPaymentCheckError(
+            "Unable to verify existing payments. Please refresh the page before continuing."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingPayment(false);
+        }
+      }
+    }
+
+    void loadExistingPayment();
+
+    return () => {
+      active = false;
+    };
   }, [courseId]);
 
   const copyText = async (value: string) => {
@@ -161,13 +216,47 @@ export function LearnerCheckoutPage() {
     event.preventDefault();
     setSubmitError("");
 
+    if (loadingPayment) {
+      setSubmitError(
+        "Please wait while we verify your payment status."
+      );
+      return;
+    }
+
+    if (paymentCheckError) {
+      setSubmitError(paymentCheckError);
+      return;
+    }
+
+    if (
+      existingPayment?.status === "pending" ||
+      existingPayment?.status === "created"
+    ) {
+      setSubmitError(
+        "You already have a payment awaiting verification. Please wait for the Super Admin to review it."
+      );
+      return;
+    }
+
+    if (
+      existingPayment?.status === "approved" ||
+      existingPayment?.status === "paid"
+    ) {
+      setSubmitError(
+        "Your payment has already been approved. You do not need to pay again."
+      );
+      return;
+    }
+
     if (!courseId) {
       setSubmitError("Course ID is missing.");
       return;
     }
 
     if (!utrNumber.trim()) {
-      setSubmitError("Please enter the transaction reference number.");
+      setSubmitError(
+        "Please enter the transaction reference number."
+      );
       return;
     }
 
@@ -179,13 +268,14 @@ export function LearnerCheckoutPage() {
     try {
       setSubmitting(true);
 
-      await submitManualPayment({
+      const payment = await submitManualPayment({
         courseId,
         utrNumber: utrNumber.trim(),
         paymentMethod,
         proofImage,
       });
 
+      setExistingPayment(payment);
       setSubmitted(true);
     } catch (error) {
       setSubmitError(
@@ -231,46 +321,117 @@ export function LearnerCheckoutPage() {
     );
   }
 
-  if (submitted) {
+  if (loadingPayment) {
+    return (
+      <div className="flex min-h-[55vh] items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <LoaderCircle className="h-5 w-5 animate-spin" />
+          Checking your payment history...
+        </div>
+      </div>
+    );
+  }
+
+  if (paymentCheckError) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
+          <h2 className="font-semibold">
+            Unable to verify payment status
+          </h2>
+
+          <p className="mt-2 text-sm">
+            {paymentCheckError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Refresh Page
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const paymentIsPending =
+    existingPayment?.status === "pending" ||
+    existingPayment?.status === "created";
+
+  const paymentIsApproved =
+    existingPayment?.status === "approved" ||
+    existingPayment?.status === "paid";
+
+  const paymentIsRejected =
+    existingPayment?.status === "rejected" ||
+    existingPayment?.status === "failed";
+
+  // Show the payment status instead of the checkout form.
+  if (submitted || paymentIsPending || paymentIsApproved) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16">
         <div className="rounded-2xl border bg-white p-8 text-center shadow-sm">
-          <CheckCircle2 className="mx-auto h-14 w-14 text-green-600" />
+          {paymentIsApproved ? (
+            <CheckCircle2 className="mx-auto h-14 w-14 text-green-600" />
+          ) : (
+            <Clock className="mx-auto h-14 w-14 text-amber-500" />
+          )}
 
           <h1 className="mt-5 text-2xl font-bold text-gray-900">
-            Payment submitted successfully
+            {paymentIsApproved
+              ? "Payment Approved!"
+              : "Payment Awaiting Verification"}
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-gray-600">
-            Your payment reference has been submitted for verification.
-            Your payment status is currently <strong>Pending</strong>.
+            {paymentIsApproved
+              ? "Your payment has been verified and your course enrollment is activated."
+              : "Your payment has already been submitted. Please wait while the Super Admin verifies your transaction."}
           </p>
 
-          <div className="mt-6 rounded-xl bg-amber-50 p-4 text-left text-sm text-amber-800">
-            <strong>Demo submission only.</strong>
-            <p className="mt-1">
-              This checkout uses placeholder payment details. No real
-              payment has been collected. Course access will be activated
-              only after the Super Admin approves the submission.
-            </p>
-          </div>
+          {!paymentIsApproved && (
+            <div className="mt-6 rounded-xl bg-amber-50 p-4 text-left text-sm text-amber-800">
+              <strong>Payment status: Pending</strong>
+
+              <p className="mt-1">
+                You cannot submit another payment for this course while
+                this transaction is awaiting verification.
+              </p>
+            </div>
+          )}
 
           <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <button
-              type="button"
-              onClick={handleBackToCourse}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Course
-            </button>
+            {paymentIsApproved ? (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/learn/courses/${encodeURIComponent(originalCourseId)}/play`
+                  )
+                }
+                className="rounded-lg bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700"
+              >
+                Start Learning
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleBackToCourse}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to Course
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => navigate("/learn/orders")}
-              className="rounded-lg bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700"
+              className="rounded-lg border border-violet-200 px-6 py-3 text-sm font-semibold text-violet-700 hover:bg-violet-50"
             >
-              View payment history
+              View Payment History
             </button>
           </div>
         </div>
@@ -310,6 +471,17 @@ export function LearnerCheckoutPage() {
 
       <div className="grid gap-8 lg:grid-cols-[1.4fr_0.8fr]">
         <form onSubmit={handleSubmit} className="space-y-6">
+          {paymentIsRejected && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <p className="font-bold">Previous Payment Rejected</p>
+
+              <p className="mt-1">
+                {existingPayment?.rejection_reason ||
+                  "Your previous payment was rejected. You may submit a new payment."}
+              </p>
+            </div>
+          )}
+
           <section className="rounded-2xl border bg-white p-6 shadow-sm">
             <h2 className="text-lg font-bold text-gray-900">
               Payment instructions
@@ -349,7 +521,9 @@ export function LearnerCheckoutPage() {
 
                     <button
                       type="button"
-                      onClick={() => void copyText(DEMO_PAYMENT_DETAILS.upiId)}
+                      onClick={() =>
+                        void copyText(DEMO_PAYMENT_DETAILS.upiId)
+                      }
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
                     >
                       <Copy className="h-3.5 w-3.5" />
@@ -542,7 +716,11 @@ export function LearnerCheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={
+              submitting ||
+              loadingPayment ||
+              Boolean(paymentCheckError)
+            }
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-4 text-sm font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? (
