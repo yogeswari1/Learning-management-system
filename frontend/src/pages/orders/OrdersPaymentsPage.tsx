@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { ManualPaymentReviewPanel } from "@/components/orders/ManualPaymentReviewPanel";
+import { SubscriptionPaymentReviewPanel } from "@/components/orders/SubscriptionPaymentReviewPanel";
 import { DataTableShell } from "@/components/shared/DataTableShell";
 import { FilterToolbar } from "@/components/shared/FilterToolbar";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -237,6 +238,7 @@ export function OrdersPaymentsPage() {
       />
 
       <ManualPaymentReviewPanel />
+      <SubscriptionPaymentReviewPanel />
 
       <FilterToolbar
         searchValue={searchInput}

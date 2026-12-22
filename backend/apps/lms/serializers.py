@@ -163,13 +163,14 @@ class CourseAnnouncementSerializer(serializers.ModelSerializer):
 
 class CourseSerializer(serializers.ModelSerializer):
     instructor_name = serializers.SerializerMethodField()
-    instructor_email = serializers.EmailField(source="instructor.email", read_only=True)
+    instructor_email = serializers.EmailField(source="instructor.email", read_only=True, allow_null=True)
     sections = CourseSectionSerializer(many=True, read_only=True)
     assessments = CourseAssessmentSerializer(many=True, read_only=True)
     assignments = CourseAssignmentSerializer(many=True, read_only=True)
     enrollments_count = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     reviews_count = serializers.SerializerMethodField()
+    
 
     class Meta:
         model = Course
@@ -183,6 +184,7 @@ class CourseSerializer(serializers.ModelSerializer):
             "level",
             "thumbnail_url",
             "price",
+            "is_subscription_eligible",
             "currency",
             "duration_label",
             "learning_outcomes",
@@ -201,6 +203,7 @@ class CourseSerializer(serializers.ModelSerializer):
             "reviews_count",
             "created_at",
             "updated_at",
+            
         )
         read_only_fields = (
             "id",
@@ -222,6 +225,9 @@ class CourseSerializer(serializers.ModelSerializer):
         )
 
     def get_instructor_name(self, obj: Course) -> str:
+        if obj.instructor is None:
+            return "Platform Course"
+
         return obj.instructor.full_name or obj.instructor.email
 
     def get_enrollments_count(self, obj: Course) -> int:
@@ -309,3 +315,61 @@ class AdminEnrollmentSerializer(serializers.ModelSerializer):
 
     def get_cancellation_reason(self, obj: CourseEnrollment) -> str | None:
         return None
+
+class PublicCourseCatalogSerializer(serializers.ModelSerializer):
+    """
+    Safe course information for the public Explore Courses catalogue.
+
+    Does not expose lectures, video URLs, downloadable resources,
+    assessment questions, assignments, or private course content.
+    """
+
+    instructor_name = serializers.SerializerMethodField()
+    enrollments_count = serializers.SerializerMethodField()
+    average_rating = serializers.SerializerMethodField()
+    reviews_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Course
+        fields = (
+            "id",
+            "title",
+            "subtitle",
+            "description",
+            "domain",
+            "category",
+            "level",
+            "thumbnail_url",
+            "price",
+            "currency",
+            "duration_label",
+            "learning_outcomes",
+            "is_subscription_eligible",
+            "instructor_name",
+            "enrollments_count",
+            "average_rating",
+            "reviews_count",
+            "published_at",
+            "status",
+        )
+        read_only_fields = fields
+
+    def get_instructor_name(self, obj: Course) -> str:
+        if obj.instructor is None:
+            return "Platform Course"
+
+        return obj.instructor.full_name or obj.instructor.email
+
+    def get_enrollments_count(self, obj: Course) -> int:
+        return obj.enrollments.exclude(
+            status=CourseEnrollment.Status.CANCELLED
+        ).count()
+
+    def get_reviews_count(self, obj: Course) -> int:
+        return obj.reviews.count()
+
+    def get_average_rating(self, obj: Course) -> float | None:
+        ratings = list(obj.reviews.values_list("rating", flat=True))
+        if not ratings:
+            return None
+        return round(sum(ratings) / len(ratings), 2)

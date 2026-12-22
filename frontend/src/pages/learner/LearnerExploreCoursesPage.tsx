@@ -203,6 +203,10 @@ function LearnerExploreCoursesInner({
 
     const demoCourses = demoStoreCourses
       .filter((course) => course.status === "published")
+      .filter((course) => {
+        const backendId = getBackendCourseId(course.id);
+        return !backendId || getDemoCourseId(backendId) === course.id;
+      })
       .map((course) => {
         const backendId = getBackendCourseId(course.id);
         const backendCourse = backendId

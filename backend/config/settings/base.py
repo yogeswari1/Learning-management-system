@@ -52,6 +52,7 @@ LOCAL_APPS = [
     "apps.courses.apps.CoursesConfig",
     "apps.enrollments.apps.EnrollmentsConfig",
     "apps.payments.apps.PaymentsConfig",
+    "apps.subscriptions.apps.SubscriptionsConfig",
     "apps.coding_exercises.apps.CodingExercisesConfig",
 ]
 

@@ -85,6 +85,7 @@ import { ModulesListPage } from "@/pages/modules/ModulesListPage";
 import { OrdersPaymentsPage } from "@/pages/orders/OrdersPaymentsPage";
 import { ExploreCoursesPage } from "@/pages/public/ExploreCoursesPage";
 import { LearnerCheckoutPage } from "@/pages/learner/LearnerCheckoutPage";
+import { LearnerSubscriptionsPage } from "@/pages/learner/LearnerSubscriptionsPage";
 import {
   AboutPage,
   ContactPage,
@@ -184,6 +185,7 @@ export function AppRoutes() {
           <Route path="/learn/activity" element={<LearnerAttendancePage />} />
           <Route path="/learn/certificates" element={<LearnerCertificatesPage />} />
           <Route path="/learn/orders" element={<LearnerPurchaseHistoryPage />} />
+          <Route path="/learn/subscriptions" element={<LearnerSubscriptionsPage />} />
           <Route path="/learn/notifications" element={<LearnerNotificationsPage />} />
           <Route path="/learn/profile" element={<LearnerProfilePage />} />
           <Route path="/learn/cart" element={<LearnerCartPage />} />

@@ -26,7 +26,9 @@ class Course(UUIDTimeStampedModel):
 
     instructor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
         related_name="instructor_courses",
     )
     title = models.CharField(max_length=200)
@@ -43,6 +45,11 @@ class Course(UUIDTimeStampedModel):
         decimal_places=2,
         default=0,
         validators=[MinValueValidator(0)],
+    )
+    is_subscription_eligible = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Whether active subscribers can access this course.",
     )
     currency = models.CharField(max_length=8, default="USD")
     duration_label = models.CharField(max_length=60, default="Self-paced")

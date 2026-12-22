@@ -33,6 +33,11 @@ import {
   useDemoPlatformStore,
 } from "@/data/demoPlatformStore";
 import { computeEnrollmentStats } from "@/data/learnerDemoData";
+import { getBackendCourseId } from "@/data/demoCourseBackendMap";
+import {
+  fetchLearnerCourseContent,
+  type LearnerCourseContentResponse,
+} from "@/lib/subscriptions-api";
 import {
   fetchLearnerCourseExercises,
   type LearnerCodingExerciseRecord,
@@ -42,6 +47,229 @@ import { cn } from "@/lib/utils";
 /** Focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
 export function LearnerCoursePlayerPage() {
   const { courseId = "" } = useParams();
+  const backendCourseId =
+    getBackendCourseId(courseId) ??
+    (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(courseId)
+      ? courseId
+      : null);
+
+  if (backendCourseId) {
+    return (
+      <BackendCoursePlayer
+        courseId={backendCourseId}
+        routeCourseId={courseId}
+      />
+    );
+  }
+
+  return <DemoCoursePlayer courseId={courseId} />;
+}
+
+function BackendCoursePlayer({
+  courseId,
+  routeCourseId,
+}: {
+  courseId: string;
+  routeCourseId: string;
+}) {
+  const [content, setContent] =
+    useState<LearnerCourseContentResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedLectureId, setSelectedLectureId] = useState<string | null>(
+    null
+  );
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+
+    fetchLearnerCourseContent(courseId)
+      .then((result) => {
+        if (active) {
+          setContent(result);
+          setSelectedLectureId(
+            result.sections[0]?.lectures[0]?.id ?? null
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setContent(null);
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Unable to load course content."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  const lectures = content?.sections.flatMap((section) =>
+    section.lectures.map((lecture) => ({
+      ...lecture,
+      sectionTitle: section.title,
+    }))
+  ) ?? [];
+  const activeLecture =
+    lectures.find((lecture) => lecture.id === selectedLectureId) ??
+    lectures[0];
+
+  if (loading) {
+    return <p className="p-6 text-sm text-[#64748B]">Loading course content…</p>;
+  }
+
+  if (error || !content) {
+    return (
+      <EmptyState
+        icon={BookOpen}
+        title="Unable to load course content"
+        description={error || "The course content is unavailable."}
+        action={
+          <Link
+            to={`/learn/courses/${encodeURIComponent(routeCourseId)}`}
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            View Course Details
+          </Link>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 rounded-xl bg-[#171717] px-5 py-4 text-white sm:flex-row sm:items-center">
+        <div className="space-y-1">
+          <Link
+            to={`/learn/courses/${encodeURIComponent(routeCourseId)}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#C4B5FD] hover:text-white"
+          >
+            <ArrowLeft className="size-3.5" />
+            Course Details
+          </Link>
+          <h1 className="text-lg font-bold sm:text-xl">
+            {content.course.title}
+          </h1>
+          <p className="text-xs text-slate-300">
+            {content.access_source === "subscription"
+              ? "Access provided by your active subscription"
+              : content.has_full_access
+                ? "Enrolled course access"
+                : "Free preview"}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-8">
+          <Card className="overflow-hidden border-[#E2E8F0] bg-white py-0">
+            {activeLecture?.lecture_type === "video" &&
+            activeLecture.video_url ? (
+              <video
+                key={activeLecture.id}
+                className="aspect-video w-full bg-black"
+                controls
+                preload="metadata"
+                src={activeLecture.video_url}
+              >
+                Your browser does not support video playback.
+              </video>
+            ) : (
+              <div className="flex aspect-video items-center justify-center bg-[#171717] p-6 text-center text-sm text-white">
+                {activeLecture
+                  ? "This lecture does not have a video stream."
+                  : content.has_full_access
+                    ? "Course lessons have not been added yet."
+                    : "No free-preview lessons are available."}
+              </div>
+            )}
+            {activeLecture && (
+              <CardContent className="space-y-3 p-5">
+                <div>
+                  <p className="text-xs text-[#64748B]">
+                    {activeLecture.sectionTitle} ·{" "}
+                    {activeLecture.duration_minutes} minutes
+                  </p>
+                  <h2 className="mt-1 text-base font-bold text-[#171717]">
+                    {activeLecture.title}
+                  </h2>
+                </div>
+                {activeLecture.content_summary && (
+                  <p className="text-sm leading-relaxed text-[#64748B]">
+                    {activeLecture.content_summary}
+                  </p>
+                )}
+                {activeLecture.resource_url && (
+                  <a
+                    className="text-sm font-semibold text-[#6D28D9] underline"
+                    href={activeLecture.resource_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {activeLecture.resource_title || "Open lecture resource"}
+                  </a>
+                )}
+              </CardContent>
+            )}
+          </Card>
+        </div>
+
+        <div className="min-w-0 lg:col-span-4">
+          <Card className="border-[#E2E8F0] bg-white">
+            <CardHeader className="border-b border-[#E2E8F0] pb-3">
+              <CardTitle className="text-sm font-bold text-[#171717]">
+                Course Content ({lectures.length} lessons)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 p-3">
+              {content.sections.map((section) => (
+                <section key={section.id} className="space-y-1">
+                  <h3 className="px-2 py-1 text-xs font-semibold text-[#64748B]">
+                    {section.title}
+                  </h3>
+                  {section.lectures.map((lecture) => (
+                    <button
+                      key={lecture.id}
+                      type="button"
+                      onClick={() => setSelectedLectureId(lecture.id)}
+                      className={cn(
+                        "flex w-full items-start gap-2 rounded-lg border p-2.5 text-left text-xs",
+                        activeLecture?.id === lecture.id
+                          ? "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]"
+                          : "border-[#E2E8F0] text-[#171717] hover:bg-[#F8FAFC]"
+                      )}
+                    >
+                      <PlayCircle className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        <span className="block font-semibold">
+                          {lecture.title}
+                        </span>
+                        <span className="text-[11px] text-[#64748B]">
+                          {lecture.duration_minutes} min
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DemoCoursePlayer({ courseId }: { courseId: string }) {
   const { enrollments, toggleModuleComplete, enrollCourse } = useLearnerDemo();
   const { courses: demoStoreCourses } = useDemoPlatformStore();
 

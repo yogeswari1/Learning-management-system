@@ -3,6 +3,7 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
+from django.conf import settings
 
 from apps.core.models import UUIDTimeStampedModel
 
@@ -112,3 +113,60 @@ class User(UUIDTimeStampedModel, AbstractBaseUser, PermissionsMixin):
             return False
         profile = getattr(self, "instructor_profile", None)
         return bool(profile is not None and profile.status == "active")
+class LearnerProfile(UUIDTimeStampedModel):
+    """Extended self-service profile details for an individual learner."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="learner_profile",
+    )
+    headline = models.CharField(max_length=180, blank=True)
+    location = models.CharField(max_length=150, blank=True)
+    primary_track = models.CharField(max_length=120, blank=True)
+    occupation = models.CharField(max_length=150, blank=True, default="")
+    skills = models.JSONField(default=list, blank=True)
+    learning_interests = models.JSONField(default=list, blank=True)
+    bio = models.TextField(max_length=1000, blank=True)
+    linkedin_url = models.URLField(max_length=500, blank=True)
+    github_url = models.URLField(max_length=500, blank=True)
+    profile_picture = models.ImageField(
+        upload_to="learner_profiles/",
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        verbose_name = "Learner Profile"
+        verbose_name_plural = "Learner Profiles"
+
+    def __str__(self):
+        return f"Profile - {self.user.email}"
+
+
+class LearnerSettings(UUIDTimeStampedModel):
+    """Persistent learning, notification, and privacy preferences."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="learner_settings",
+    )
+    daily_goal_minutes = models.PositiveIntegerField(default=30)
+    weekly_hours_target = models.PositiveIntegerField(default=5)
+    playback_speed = models.DecimalField(
+        max_digits=3,
+        decimal_places=2,
+        default=1.00,
+    )
+    autoplay_next_lesson = models.BooleanField(default=True)
+    email_digest = models.BooleanField(default=True)
+    assessment_reminders = models.BooleanField(default=True)
+    profile_public = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Learner Settings"
+        verbose_name_plural = "Learner Settings"
+
+    def __str__(self):
+        return f"Settings - {self.user.email}"

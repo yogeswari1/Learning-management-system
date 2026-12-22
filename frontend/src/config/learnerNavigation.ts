@@ -2,6 +2,7 @@ import {
   Award,
   Bell,
   BookOpen,
+  BadgeCheck,
   CalendarCheck2,
   ClipboardList,
   Compass,
@@ -93,6 +94,13 @@ export const LEARNER_MORE_NAV_ITEMS: readonly NavItem[] = [
     path: "/learn/orders",
     icon: CreditCard,
     description: "Enrollment invoices and payment records.",
+  },
+  {
+    id: "learner-subscriptions",
+    label: "Subscriptions",
+    path: "/learn/subscriptions",
+    icon: BadgeCheck,
+    description:"Explore subscription plans and manage your learning subscription.",
   },
   {
     id: "learner-notifications",
