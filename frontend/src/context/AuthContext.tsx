@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { AuthContext, type AuthContextValue } from "@/context/useAuth";
 import {
@@ -12,6 +20,7 @@ import {
   switchPortalSession,
   type SuperAdminUser,
 } from "@/lib/api";
+import { fetchLearnerProfile } from "@/lib/learner-account-api";
 import { setInstructorAccessDeniedHandler } from "@/lib/instructors-api";
 import {
   clearTokens,
@@ -21,12 +30,35 @@ import {
   setPortalRole,
 } from "@/lib/auth-storage";
 
+async function addLearnerProfilePicture(
+  user: SuperAdminUser,
+  role: ReturnType<typeof resolvePortalRole>,
+): Promise<SuperAdminUser> {
+  if (role !== "learner") {
+    return user;
+  }
+
+  try {
+    const profile = await fetchLearnerProfile();
+
+    return {
+      ...user,
+      profile_picture: profile.profile_picture,
+    };
+  } catch {
+    return user;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SuperAdminUser | null>(null);
+
   const [isInitializing, setIsInitializing] = useState<boolean>(() =>
     Boolean(getAccessToken() || getRefreshToken())
   );
+
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
   const accessRecoveryRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
@@ -34,16 +66,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSessionNotice(message);
     });
+
     setInstructorAccessDeniedHandler((message) => {
       if (accessRecoveryRef.current) {
         return;
       }
+
       accessRecoveryRef.current = (async () => {
         try {
           const result = await switchPortalSession("learner");
           const verifiedRole = resolvePortalRole(result.user);
+
           setPortalRole(verifiedRole);
-          setUser(result.user);
+
+          const updatedUser = await addLearnerProfilePicture(
+            result.user,
+            verifiedRole,
+          );
+
+          setUser(updatedUser);
           setSessionNotice(message);
         } catch {
           clearTokens();
@@ -54,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })();
     });
+
     return () => {
       setSessionExpiredHandler(null);
       setInstructorAccessDeniedHandler(null);
@@ -62,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const hasTokens = Boolean(getAccessToken() || getRefreshToken());
+
     if (!hasTokens) {
       return;
     }
@@ -70,11 +113,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const storedRole = getPortalRole() ?? "super_admin";
 
     fetchCurrentPortalUser(storedRole)
-      .then((profile) => {
+      .then(async (profile) => {
+        const verifiedRole = resolvePortalRole(profile);
+
+        const updatedUser = await addLearnerProfilePicture(
+          profile,
+          verifiedRole,
+        );
+
         if (!cancelled) {
-          const verifiedRole = resolvePortalRole(profile);
           setPortalRole(verifiedRole);
-          setUser(profile);
+          setUser(updatedUser);
           setSessionNotice(null);
         }
       })
@@ -82,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) {
           return;
         }
+
         if (
           storedRole === "instructor" &&
           err instanceof ApiError &&
@@ -89,22 +139,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ) {
           try {
             const recovered = await switchPortalSession("learner");
+
+            const verifiedRole = resolvePortalRole(recovered.user);
+
+            const updatedUser = await addLearnerProfilePicture(
+              recovered.user,
+              verifiedRole,
+            );
+
             if (!cancelled) {
-              setPortalRole(resolvePortalRole(recovered.user));
-              setUser(recovered.user);
+              setPortalRole(verifiedRole);
+              setUser(updatedUser);
               setSessionNotice(err.message);
             }
+
             return;
           } catch {
-            // Fall through to clearing tokens if learner fallback also fails.
+            // Fall through to clearing tokens.
           }
         }
+
         clearTokens();
         setUser(null);
+
         setSessionNotice(
           err instanceof Error
             ? err.message
-            : "Your session has expired. Please sign in again."
+            : "Your session has expired. Please sign in again.",
         );
       })
       .finally(() => {
@@ -120,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await loginSuperAdmin(email, password);
+
     setPortalRole(resolvePortalRole(result.user));
     setUser(result.user);
     setSessionNotice(null);
@@ -127,33 +189,69 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginLearner = useCallback(async (email: string, password: string) => {
     const result = await loginLearnerApi(email, password);
-    setPortalRole(resolvePortalRole(result.user));
-    setUser(result.user);
+
+    const role = resolvePortalRole(result.user);
+
+    setPortalRole(role);
+
+    const updatedUser = await addLearnerProfilePicture(
+      result.user,
+      role,
+    );
+
+    setUser(updatedUser);
     setSessionNotice(null);
   }, []);
 
   const switchPortal = useCallback(
-    async (targetPortal: "learner" | "instructor"): Promise<SuperAdminUser> => {
+    async (
+      targetPortal: "learner" | "instructor",
+    ): Promise<SuperAdminUser> => {
       const result = await switchPortalSession(targetPortal);
+
       setPortalRole(targetPortal);
-      setUser(result.user);
+
+      const updatedUser = await addLearnerProfilePicture(
+        result.user,
+        targetPortal,
+      );
+
+      setUser(updatedUser);
       setSessionNotice(null);
-      return result.user;
+
+      return updatedUser;
     },
-    []
+    [],
   );
 
-  const refreshUserProfile = useCallback(async (): Promise<SuperAdminUser | null> => {
-    const role = getPortalRole();
-    if (!role) return null;
-    const profile = await fetchCurrentPortalUser(role);
-    setPortalRole(resolvePortalRole(profile));
-    setUser(profile);
-    return profile;
-  }, []);
+  const refreshUserProfile = useCallback(
+    async (): Promise<SuperAdminUser | null> => {
+      const role = getPortalRole();
+
+      if (!role) {
+        return null;
+      }
+
+      const profile = await fetchCurrentPortalUser(role);
+      const verifiedRole = resolvePortalRole(profile);
+
+      setPortalRole(verifiedRole);
+
+      const updatedUser = await addLearnerProfilePicture(
+        profile,
+        verifiedRole,
+      );
+
+      setUser(updatedUser);
+
+      return updatedUser;
+    },
+    [],
+  );
 
   const logout = useCallback(async () => {
     await logoutSuperAdmin();
+
     setUser(null);
     setSessionNotice(null);
   }, []);
@@ -189,8 +287,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshUserProfile,
       logout,
       clearSessionNotice,
-    ]
+    ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
