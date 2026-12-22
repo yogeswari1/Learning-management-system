@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+﻿
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -24,12 +25,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import { useDemoPlatformStore } from "@/data/demoPlatformStore";
-import { buildModulesForCourse } from "@/data/learnerDemoData";
-import { getBackendCourseId } from "@/data/demoCourseBackendMap";
+import {
+  getBackendCourseId,
+  getDemoCourseId,
+} from "@/data/demoCourseBackendMap";
 import { createEnrollment } from "@/lib/enrollments-api";
+import {
+  fetchLearnerCourseContent,
+  type LearnerCourseContentResponse,
+} from "@/lib/subscriptions-api";
 import { cn } from "@/lib/utils";
 
-/** Dedicated Course Details, Learning Outcomes & Expandable Curriculum page. */
+/** Course Details, Learning Outcomes and Expandable Curriculum page. */
 export function LearnerCourseDetailsPage() {
   const { courseId = "" } = useParams();
   const navigate = useNavigate();
@@ -46,16 +53,90 @@ export function LearnerCourseDetailsPage() {
   const [paymentError, setPaymentError] = useState("");
   const [isEnrolling, setIsEnrolling] = useState(false);
 
+  const [courseContent, setCourseContent] =
+    useState<LearnerCourseContentResponse | null>(null);
+  const [contentLoading, setContentLoading] = useState(false);
+  const [contentError, setContentError] = useState("");
+
   const [paymentRecords, setPaymentRecords] = useState<PaymentRecord[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(true);
   const [paymentCheckFailed, setPaymentCheckFailed] = useState(false);
 
-  const course = demoStoreCourses.find((c) => c.id === courseId);
+  const canonicalCourseId = getDemoCourseId(courseId) ?? courseId;
 
-  // Demo course ID ki corresponding real backend UUID.
-  const backendCourseId = course
-    ? getBackendCourseId(course.id)
-    : undefined;
+  const demoCourse = demoStoreCourses.find(
+    (item) => item.id === canonicalCourseId
+  );
+
+  const backendCourseId =
+    getBackendCourseId(courseId) ??
+    (demoCourse ? getBackendCourseId(demoCourse.id) : null) ??
+    (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(courseId)
+      ? courseId
+      : null);
+
+  const course =
+    demoCourse ??
+    (courseContent
+      ? {
+          id: courseContent.course.id,
+          title: courseContent.course.title,
+          description: courseContent.course.description,
+          category: "Course",
+          level: "Intermediate" as const,
+          duration_label: "Self-paced",
+          thumbnail_url: courseContent.course.thumbnail_url || null,
+          price: Number(courseContent.course.price),
+          currency: courseContent.course.currency,
+          status: "published" as const,
+          rating: null,
+          reviews_count: null,
+          learning_outcomes: [],
+        }
+      : undefined);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadContent() {
+      if (!backendCourseId) {
+        setCourseContent(null);
+        setContentError("");
+        setContentLoading(false);
+        return;
+      }
+
+      setContentLoading(true);
+      setContentError("");
+
+      try {
+        const content = await fetchLearnerCourseContent(backendCourseId);
+
+        if (active) {
+          setCourseContent(content);
+        }
+      } catch (error) {
+        if (active) {
+          setCourseContent(null);
+          setContentError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load course content."
+          );
+        }
+      } finally {
+        if (active) {
+          setContentLoading(false);
+        }
+      }
+    }
+
+    void loadContent();
+
+    return () => {
+      active = false;
+    };
+  }, [backendCourseId]);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +151,6 @@ export function LearnerCourseDetailsPage() {
 
       setPaymentsLoading(true);
       setPaymentCheckFailed(false);
-      setPaymentError("");
 
       try {
         const payments = await fetchMyPayments();
@@ -82,9 +162,6 @@ export function LearnerCourseDetailsPage() {
         if (active) {
           setPaymentRecords([]);
           setPaymentCheckFailed(true);
-          setPaymentError(
-            "Unable to verify your payment status. Please refresh and try again."
-          );
         }
       } finally {
         if (active) {
@@ -100,12 +177,20 @@ export function LearnerCourseDetailsPage() {
     };
   }, [backendCourseId]);
 
-  if (!course) {
+  if (!course && backendCourseId && contentLoading) {
+    return (
+      <p className="p-6 text-sm text-[#64748B]">
+        Loading course details…
+      </p>
+    );
+  }
+
+  if (!course && backendCourseId && contentError) {
     return (
       <EmptyState
         icon={BookOpen}
-        title="Course not found"
-        description="Return to Explore Courses to choose an active demo course."
+        title="Unable to load course details"
+        description={contentError}
         action={
           <Link
             to="/learn/explore"
@@ -118,7 +203,30 @@ export function LearnerCourseDetailsPage() {
     );
   }
 
-  const enrollment = enrollments.find((e) => e.courseId === course.id);
+  if (!course) {
+    return (
+      <EmptyState
+        icon={BookOpen}
+        title="Course not found"
+        description="Return to Explore Courses to choose an active course."
+        action={
+          <Link
+            to="/learn/explore"
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            Browse Courses
+          </Link>
+        }
+      />
+    );
+  }
+
+  const enrollment = enrollments.find(
+    (item) =>
+      item.courseId === course.id ||
+      item.courseId === canonicalCourseId
+  );
+
   const isSaved = wishlistIds.includes(course.id);
   const isPurchasable = course.status === "published";
   const isPaidCourse = Number(course.price ?? 0) > 0;
@@ -146,50 +254,60 @@ export function LearnerCourseDetailsPage() {
     latestPayment?.status === "failed";
 
   const adminPublishedModules = demoStoreModules
-    .filter((m) => m.course_id === course.id && m.status === "published")
+    .filter(
+      (module) =>
+        module.course_id === course.id &&
+        module.status === "published"
+    )
     .sort((a, b) => a.order_index - b.order_index)
-    .map((m) => ({
-      id: m.id,
-      title: m.title,
+    .map((module) => ({
+      id: module.id,
+      title: module.title,
       durationLabel: `${Math.max(
         5,
-        Math.round((m.media_items[0]?.duration_seconds ?? 1800) / 60)
+        Math.round(
+          (module.media_items[0]?.duration_seconds ?? 1800) / 60
+        )
       )}m`,
       completed: false,
     }));
 
-  const modules =
-    enrollment?.modules ??
-    (adminPublishedModules.length > 0
-      ? adminPublishedModules
-      : buildModulesForCourse(course.title, 0));
+  const demoModules = enrollment?.modules ?? adminPublishedModules;
 
-  const learningOutcomes = [
-    `Apply ${course.category} architecture patterns to real enterprise deliverables`,
-    "Complete guided video lessons, practical assignments, and graded knowledge checks",
-    "Track lesson completion milestones and earn a verifiable completion credential",
-  ];
+  const learningOutcomes = course.learning_outcomes ?? [];
+  const hasBackendAccess = courseContent?.has_full_access ?? false;
+
+  const hasCourseAccess = backendCourseId
+    ? hasBackendAccess
+    : Boolean(enrollment || isPaymentApproved);
 
   const handleEnroll = async () => {
     setPaymentError("");
 
-    if (enrollment || isPaymentApproved) {
-      navigate(`/learn/courses/${encodeURIComponent(course.id)}/play`);
+    if (hasCourseAccess) {
+      navigate(
+        `/learn/courses/${encodeURIComponent(
+          backendCourseId ?? course.id
+        )}/play`
+      );
       return;
     }
 
     if (!isPurchasable) {
+      setPaymentError("This course is not currently available.");
       return;
     }
 
-    if (paymentsLoading) {
-      setPaymentError("Please wait while we check your payment status.");
-      return;
-    }
-
-    if (paymentCheckFailed) {
+    if (paymentsLoading && backendCourseId) {
       setPaymentError(
-        "Unable to verify payment status. Please refresh the page and try again."
+        "Please wait while we verify your payment status."
+      );
+      return;
+    }
+
+    if (paymentCheckFailed && backendCourseId) {
+      setPaymentError(
+        "Unable to verify your payment status. Please refresh and try again."
       );
       return;
     }
@@ -201,7 +319,7 @@ export function LearnerCourseDetailsPage() {
       return;
     }
 
-    // Paid courses must go through manual payment checkout.
+    // Paid backend courses must use the existing individual checkout.
     if (isPaidCourse) {
       if (!backendCourseId) {
         setPaymentError(
@@ -216,16 +334,18 @@ export function LearnerCourseDetailsPage() {
       return;
     }
 
-    // Free course with a backend mapping: create a real backend enrollment.
+    // Free backend courses create a real learner enrollment.
     if (backendCourseId) {
-      try {
-        setIsEnrolling(true);
+      setIsEnrolling(true);
 
+      try {
         await createEnrollment({
           course_id: backendCourseId,
         });
 
-        navigate(`/learn/courses/${encodeURIComponent(course.id)}/play`);
+        navigate(
+          `/learn/courses/${encodeURIComponent(backendCourseId)}/play`
+        );
       } catch (error) {
         setPaymentError(
           error instanceof Error
@@ -239,7 +359,7 @@ export function LearnerCourseDetailsPage() {
       return;
     }
 
-    // Unmapped free demo course: preserve existing demo enrollment behavior.
+    // Preserve the existing local demo enrollment.
     enrollCourse(course.id);
   };
 
@@ -270,8 +390,7 @@ export function LearnerCourseDetailsPage() {
               {typeof course.rating === "number" && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#171717]">
                   <Star className="size-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                  {course.rating.toFixed(1)} ({course.reviews_count} demo
-                  reviews)
+                  {course.rating.toFixed(1)} ({course.reviews_count} reviews)
                 </span>
               )}
             </div>
@@ -293,71 +412,134 @@ export function LearnerCourseDetailsPage() {
             </CardHeader>
 
             <CardContent className="grid gap-2.5 p-5 sm:grid-cols-1">
-              {learningOutcomes.map((outcome) => (
-                <div
-                  key={outcome}
-                  className="flex items-start gap-2.5 text-xs text-[#171717]"
-                >
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#6D28D9]" />
-                  <span className="leading-relaxed">{outcome}</span>
-                </div>
-              ))}
+              {learningOutcomes.length ? (
+                learningOutcomes.map((outcome) => (
+                  <div
+                    key={outcome}
+                    className="flex items-start gap-2.5 text-xs text-[#171717]"
+                  >
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#6D28D9]" />
+                    <span className="leading-relaxed">{outcome}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-[#64748B]">
+                  Learning outcomes have not been added yet.
+                </p>
+              )}
             </CardContent>
           </Card>
 
           <Card className="border-[#E2E8F0] bg-white">
             <CardHeader className="border-b border-[#E2E8F0] pb-3">
               <CardTitle className="text-base font-bold text-[#171717]">
-                Course Syllabus ({modules.length} Modules)
+                Course Syllabus (
+                {backendCourseId
+                  ? courseContent?.sections.length ?? 0
+                  : demoModules.length}{" "}
+                Modules)
               </CardTitle>
             </CardHeader>
 
             <CardContent className="divide-y divide-[#E2E8F0] p-0">
-              {modules.map((mod, idx) => {
-                const isOpen = expandedModuleId === mod.id;
+              {contentLoading ? (
+                <p className="p-5 text-xs text-[#64748B]">
+                  Loading course curriculum…
+                </p>
+              ) : contentError ? (
+                <p role="alert" className="p-5 text-xs text-red-700">
+                  {contentError}
+                </p>
+              ) : backendCourseId ? (
+                courseContent?.sections.length ? (
+                  courseContent.sections.map((section) => (
+                    <div key={section.id} className="p-5">
+                      <h3 className="text-xs font-semibold text-[#171717]">
+                        {section.order_index}. {section.title}
+                      </h3>
 
-                return (
-                  <div key={mod.id}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedModuleId(isOpen ? null : mod.id)
-                      }
-                      className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-xs transition-colors hover:bg-[#F8FAFC]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {isOpen ? (
-                          <ChevronDown className="size-4 shrink-0 text-[#6D28D9]" />
-                        ) : (
-                          <ChevronRight className="size-4 shrink-0 text-[#64748B]" />
-                        )}
+                      {section.lectures.length ? (
+                        <ul className="mt-2 space-y-2 pl-3">
+                          {section.lectures.map((lecture) => (
+                            <li
+                              key={lecture.id}
+                              className="flex items-start justify-between gap-3 text-xs text-[#64748B]"
+                            >
+                              <span className="inline-flex items-start gap-2">
+                                <PlayCircle className="mt-0.5 size-3.5 shrink-0 text-[#6D28D9]" />
+                                <span>
+                                  {lecture.title}
+                                  {lecture.content_summary && (
+                                    <span className="mt-1 block">
+                                      {lecture.content_summary}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
 
-                        {mod.completed ? (
-                          <CheckCircle2 className="size-4 shrink-0 text-[#16A34A]" />
-                        ) : (
-                          <PlayCircle className="size-4 shrink-0 text-[#6D28D9]" />
-                        )}
+                              <span className="shrink-0">
+                                {lecture.duration_minutes}m
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 text-xs text-[#64748B]">
+                          No lessons are available in this section.
+                        </p>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <p className="p-5 text-xs text-[#64748B]">
+                    Course lessons have not been added yet.
+                  </p>
+                )
+              ) : demoModules.length ? (
+                demoModules.map((module, index) => {
+                  const isOpen = expandedModuleId === module.id;
 
-                        <span className="truncate font-semibold text-[#171717]">
-                          {idx + 1}. {mod.title}
+                  return (
+                    <div key={module.id}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedModuleId(
+                            isOpen ? null : module.id
+                          )
+                        }
+                        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-xs transition-colors hover:bg-[#F8FAFC]"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          {isOpen ? (
+                            <ChevronDown className="size-4 shrink-0 text-[#6D28D9]" />
+                          ) : (
+                            <ChevronRight className="size-4 shrink-0 text-[#64748B]" />
+                          )}
+
+                          <span className="truncate font-semibold text-[#171717]">
+                            {index + 1}. {module.title}
+                          </span>
                         </span>
-                      </div>
 
-                      <span className="shrink-0 text-[#64748B] tabular-nums">
-                        {mod.durationLabel}
-                      </span>
-                    </button>
+                        <span className="shrink-0 text-[#64748B]">
+                          {module.durationLabel}
+                        </span>
+                      </button>
 
-                    {isOpen && (
-                      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-11 py-3 text-xs text-[#64748B]">
-                        Module {idx + 1} includes video instruction,
-                        structured notes, and hands-on checkpoint practice (
-                        {mod.durationLabel}).
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                      {isOpen && (
+                        <p className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-11 py-3 text-xs text-[#64748B]">
+                          {module.title}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="p-5 text-xs text-[#64748B]">
+                  Course lessons have not been added yet.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -384,15 +566,25 @@ export function LearnerCourseDetailsPage() {
                 </span>
 
                 <span className="text-xs text-[#64748B]">
-                  {isPaidCourse
-                    ? "Manual payment required"
-                    : "Full demo access"}
+                  {backendCourseId
+                    ? courseContent?.access_source === "subscription"
+                      ? "Subscription access"
+                      : courseContent?.has_full_access
+                        ? "Enrolled access"
+                        : courseContent?.course.is_subscription_eligible
+                          ? "Subscription eligible"
+                          : "Course access required"
+                    : isPaidCourse
+                      ? "Manual payment required"
+                      : "Demo course access"}
                 </span>
               </div>
 
-              {enrollment || isPaymentApproved ? (
+              {hasCourseAccess ? (
                 <Link
-                  to={`/learn/courses/${encodeURIComponent(course.id)}/play`}
+                  to={`/learn/courses/${encodeURIComponent(
+                    backendCourseId ?? course.id
+                  )}/play`}
                   className={cn(
                     buttonVariants({ variant: "default", size: "sm" }),
                     "w-full"
@@ -425,12 +617,21 @@ export function LearnerCourseDetailsPage() {
                 <div className="space-y-2">
                   {isPaymentRejected && (
                     <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                      <p className="font-semibold">Previous Payment Rejected</p>
+                      <p className="font-semibold">
+                        Previous Payment Rejected
+                      </p>
                       <p className="mt-1">
                         {latestPayment?.rejection_reason ||
                           "Your previous payment was rejected. You can submit a new payment."}
                       </p>
                     </div>
+                  )}
+
+                  {paymentCheckFailed && backendCourseId && (
+                    <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                      Payment status could not be verified. Refresh the page
+                      before submitting another payment.
+                    </p>
                   )}
 
                   <Button
@@ -440,7 +641,8 @@ export function LearnerCourseDetailsPage() {
                     disabled={
                       isEnrolling ||
                       paymentsLoading ||
-                      paymentCheckFailed
+                      paymentCheckFailed ||
+                      (contentLoading && !course)
                     }
                     onClick={handleEnroll}
                   >
@@ -468,7 +670,10 @@ export function LearnerCourseDetailsPage() {
               )}
 
               {paymentError && (
-                <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                >
                   {paymentError}
                 </p>
               )}
