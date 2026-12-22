@@ -1,3 +1,4 @@
+
 """Authentication API views for HRX LMS Super Admin and Learner Portals."""
 
 from rest_framework import status
@@ -7,9 +8,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from .models import LearnerProfile, LearnerSettings
 from apps.accounts.permissions import IsApprovedInstructor, IsLearner, IsSuperAdmin
 
 from .serializers import (
+    LearnerChangePasswordSerializer,
+    LearnerProfileSerializer,
+    LearnerSettingsSerializer,
     InstructorTokenRefreshSerializer,
     LearnerLoginSerializer,
     LearnerRegisterSerializer,
@@ -171,3 +176,94 @@ class CurrentInstructorView(APIView):
             request.user, context={"portal_role": "instructor"}
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class LearnerProfileView(APIView):
+    """Retrieve or update only the authenticated learner's profile."""
+
+    permission_classes = [IsLearner]
+
+    def get(self, request: Request) -> Response:
+        profile, _ = LearnerProfile.objects.get_or_create(
+            user=request.user
+        )
+        serializer = LearnerProfileSerializer(
+            profile,
+            context={"request": request},
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def put(self, request: Request) -> Response:
+        return self._update_profile(request, partial=False)
+
+    def patch(self, request: Request) -> Response:
+        return self._update_profile(request, partial=True)
+
+    def _update_profile(self, request: Request, partial: bool) -> Response:
+        profile, _ = LearnerProfile.objects.get_or_create(
+            user=request.user
+        )
+        serializer = LearnerProfileSerializer(
+            profile,
+            data=request.data,
+            partial=partial,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class LearnerSettingsView(APIView):
+    """Retrieve or update only the authenticated learner's settings."""
+
+    permission_classes = [IsLearner]
+
+    def get(self, request: Request) -> Response:
+        learner_settings, _ = LearnerSettings.objects.get_or_create(
+            user=request.user
+        )
+        serializer = LearnerSettingsSerializer(learner_settings)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def put(self, request: Request) -> Response:
+        return self._update_settings(request, partial=False)
+
+    def patch(self, request: Request) -> Response:
+        return self._update_settings(request, partial=True)
+
+    def _update_settings(self, request: Request, partial: bool) -> Response:
+        learner_settings, _ = LearnerSettings.objects.get_or_create(
+            user=request.user
+        )
+        serializer = LearnerSettingsSerializer(
+            learner_settings,
+            data=request.data,
+            partial=partial,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class LearnerChangePasswordView(APIView):
+    """Allow an authenticated learner to securely change their password."""
+
+    permission_classes = [IsLearner]
+
+    def post(self, request: Request) -> Response:
+        serializer = LearnerChangePasswordSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        request.user.set_password(
+            serializer.validated_data["new_password"]
+        )
+        request.user.save(update_fields=["password", "updated_at"])
+
+        return Response(
+            {"detail": "Password changed successfully."},
+            status=status.HTTP_200_OK,
+        )

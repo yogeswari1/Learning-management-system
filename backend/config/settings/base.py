@@ -53,6 +53,7 @@ LOCAL_APPS = [
     "apps.enrollments.apps.EnrollmentsConfig",
     "apps.payments.apps.PaymentsConfig",
     "apps.subscriptions.apps.SubscriptionsConfig",
+    "apps.coding_exercises.apps.CodingExercisesConfig",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -204,3 +205,10 @@ if _render_hostname:
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# ==============================================================================
+# Judge0 Code Execution Service Configuration
+# ==============================================================================
+JUDGE0_API_URL = os.environ.get("JUDGE0_API_URL", "").strip().rstrip("/")
+JUDGE0_API_KEY = os.environ.get("JUDGE0_API_KEY", "").strip()
+JUDGE0_API_HOST = os.environ.get("JUDGE0_API_HOST", "").strip()
+JUDGE0_TIMEOUT_SECONDS = float(os.environ.get("JUDGE0_TIMEOUT_SECONDS", "20"))

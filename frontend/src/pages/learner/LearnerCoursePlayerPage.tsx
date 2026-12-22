@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   Circle,
   ClipboardList,
   Clock,
+  Code2,
   FileCheck2,
   Pause,
   Play,
@@ -16,12 +17,17 @@ import {
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
+import { CodingExerciseWorkspace } from "@/components/courses/CodingExerciseWorkspace";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
+import {
+ 
+  useDemoCodingExercises,
+} from "@/data/codingExercisesDemoStore";
 import {
   appendDemoAttendance,
   useDemoPlatformStore,
@@ -32,6 +38,10 @@ import {
   fetchLearnerCourseContent,
   type LearnerCourseContentResponse,
 } from "@/lib/subscriptions-api";
+import {
+  fetchLearnerCourseExercises,
+  type LearnerCodingExerciseRecord,
+} from "@/lib/coding-exercises-api";
 import { cn } from "@/lib/utils";
 
 /** Focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
@@ -269,6 +279,52 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
   const [selectedLessonIndex, setSelectedLessonIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [curriculumExpanded, setCurriculumExpanded] = useState(true);
+  const [apiExercises, setApiExercises] = useState<
+    LearnerCodingExerciseRecord[] | null
+  >(null);
+  const [passedExerciseIds, setPassedExerciseIds] = useState<Record<string, boolean>>({});
+  useDemoCodingExercises();
+
+  useEffect(() => {
+    if (!courseId || !enrollment) return;
+    let active = true;
+    fetchLearnerCourseExercises(courseId)
+      .then((items) => {
+        if (active) setApiExercises(items);
+      })
+      .catch(() => {
+        if (active) setApiExercises(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [courseId, enrollment]);
+
+ const codingExercises = useMemo(() => {
+  if (!courseId || !enrollment) return [];
+  return apiExercises ?? [];
+}, [apiExercises, courseId, enrollment]);
+
+  const curriculumItems = useMemo(() => {
+    if (!enrollment) return [];
+    const videoLessons = enrollment.modules.map((mod) => ({
+      id: mod.id,
+      title: mod.title,
+      durationLabel: mod.durationLabel,
+      completed: mod.completed,
+      kind: "video" as const,
+      exercise: null as LearnerCodingExerciseRecord | null,
+    }));
+    const exerciseLessons = codingExercises.map((ex) => ({
+      id: `coding-${ex.id}`,
+      title: ex.lesson_title || ex.title,
+      durationLabel: `Coding · ${ex.language.toUpperCase()}`,
+      completed: Boolean(passedExerciseIds[ex.id]),
+      kind: "coding" as const,
+      exercise: ex,
+    }));
+    return [...videoLessons, ...exerciseLessons];
+  }, [codingExercises, enrollment, passedExerciseIds]);
 
   if (!course) {
     return (
@@ -318,9 +374,9 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
   const stats = computeEnrollmentStats(enrollment);
   const safeIndex = Math.min(
     selectedLessonIndex,
-    Math.max(0, enrollment.modules.length - 1)
+    Math.max(0, curriculumItems.length - 1)
   );
-  const activeLesson = enrollment.modules[safeIndex];
+  const activeLesson = curriculumItems[safeIndex];
 
   const handleToggleLessonComplete = (moduleId: string) => {
     const target = enrollment.modules.find((m) => m.id === moduleId);
@@ -373,9 +429,50 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
 
       {/* Main Split Stage: Lesson Player + Expandable Curriculum Sidebar */}
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
-        {/* Video / Lesson Stage */}
+        {/* Video / Lesson Stage or Coding Workspace */}
         <div className="min-w-0 space-y-4 lg:col-span-8">
-          <Card className="overflow-hidden border-[#E2E8F0] bg-white py-0">
+          {activeLesson?.kind === "coding" && activeLesson.exercise ? (
+            <div className="space-y-4">
+              <CodingExerciseWorkspace
+                courseId={course.id}
+                exercise={activeLesson.exercise}
+                onExercisePassed={(exId) =>
+                  setPassedExerciseIds((prev) => ({ ...prev, [exId]: true }))
+                }
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={safeIndex === 0}
+                  onClick={() => {
+                    setSelectedLessonIndex((i) => Math.max(0, i - 1));
+                    setIsPlaying(false);
+                  }}
+                >
+                  <ArrowLeft className="size-3.5" />
+                  <span>Previous Lesson</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={safeIndex >= curriculumItems.length - 1}
+                  onClick={() => {
+                    setSelectedLessonIndex((i) =>
+                      Math.min(curriculumItems.length - 1, i + 1)
+                    );
+                    setIsPlaying(false);
+                  }}
+                >
+                  <span>Next Lesson</span>
+                  <ArrowRight className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Card className="overflow-hidden border-[#E2E8F0] bg-white py-0">
             <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-[#171717] via-[#2E1065] to-[#4C1D95] text-white">
               <div className="flex size-full flex-col items-center justify-center p-4 text-center sm:p-6">
                 <button
@@ -391,7 +488,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                   )}
                 </button>
                 <p className="text-[11px] font-bold tracking-wider text-[#DDD6FE] uppercase">
-                  Lesson {safeIndex + 1} of {enrollment.modules.length} ·{" "}
+                  Lesson {safeIndex + 1} of {curriculumItems.length} ·{" "}
                   {activeLesson.durationLabel}
                 </p>
                 <h2 className="mt-1.5 max-w-xl text-base font-bold sm:text-xl">
@@ -475,10 +572,10 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                     type="button"
                     variant="outline"
                     size="xs"
-                    disabled={safeIndex >= enrollment.modules.length - 1}
+                    disabled={safeIndex >= curriculumItems.length - 1}
                     onClick={() => {
                       setSelectedLessonIndex((i) =>
-                        Math.min(enrollment.modules.length - 1, i + 1)
+                        Math.min(curriculumItems.length - 1, i + 1)
                       );
                       setIsPlaying(false);
                     }}
@@ -490,6 +587,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
               </div>
             </CardContent>
           </Card>
+          )}
         </div>
 
         {/* Expandable Curriculum Modules & Lessons List */}
@@ -502,7 +600,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                 className="flex w-full items-center justify-between gap-2 text-left"
               >
                 <CardTitle className="text-sm font-bold text-[#171717]">
-                  Course Content ({enrollment.modules.length} Lessons)
+                  Course Content ({curriculumItems.length} Lessons)
                 </CardTitle>
                 {curriculumExpanded ? (
                   <ChevronDown className="size-4 text-[#64748B]" />
@@ -513,7 +611,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
             </CardHeader>
             {curriculumExpanded && (
               <CardContent className="space-y-2 p-3">
-                {enrollment.modules.map((mod, idx) => {
+                {curriculumItems.map((mod, idx) => {
                   const isActive = idx === safeIndex;
                   return (
                     <div
@@ -536,6 +634,13 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                         <span className="mt-0.5 shrink-0">
                           {mod.completed ? (
                             <CheckCircle2 className="size-4 text-[#16A34A]" />
+                          ) : mod.kind === "coding" ? (
+                            <Code2
+                              className={cn(
+                                "size-4",
+                                isActive ? "text-[#6D28D9]" : "text-[#6D28D9]/80"
+                              )}
+                            />
                           ) : (
                             <Circle
                               className={cn(
@@ -560,14 +665,20 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleToggleLessonComplete(mod.id)}
-                        aria-label={`Toggle completion for ${mod.title}`}
-                        className="shrink-0 rounded border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#64748B] hover:border-[#6D28D9] hover:text-[#6D28D9]"
-                      >
-                        {mod.completed ? "Done" : "Mark"}
-                      </button>
+                      {mod.kind === "video" ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLessonComplete(mod.id)}
+                          aria-label={`Toggle completion for ${mod.title}`}
+                          className="shrink-0 rounded border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#64748B] hover:border-[#6D28D9] hover:text-[#6D28D9]"
+                        >
+                          {mod.completed ? "Done" : "Mark"}
+                        </button>
+                      ) : (
+                        <Badge variant="brand" className="shrink-0 text-[10px]">
+                          Exercise
+                        </Badge>
+                      )}
                     </div>
                   );
                 })}

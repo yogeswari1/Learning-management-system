@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  Code2,
   CreditCard,
   FolderTree,
   Pencil,
@@ -51,13 +52,22 @@ export function CourseDetailsPage() {
               <span>Back to Courses</span>
             </Link>
             {loadState === "ready" && course && (
-              <Link
-                to={`/courses/${encodeURIComponent(course.id)}/edit`}
-                className={cn(buttonVariants({ size: "sm" }))}
-              >
-                <Pencil />
-                <span>Edit Course</span>
-              </Link>
+              <>
+                <Link
+                  to={`/coding-exercises?courseId=${encodeURIComponent(course.id)}`}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  <Code2 className="text-[#6D28D9]" />
+                  <span>Coding Exercises</span>
+                </Link>
+                <Link
+                  to={`/courses/${encodeURIComponent(course.id)}/edit`}
+                  className={cn(buttonVariants({ size: "sm" }))}
+                >
+                  <Pencil />
+                  <span>Edit Course</span>
+                </Link>
+              </>
             )}
             {loadState === "ready" && isSampleData && <SampleDataBadge />}
           </>

@@ -8,6 +8,9 @@ from .views import (
     LearnerLogoutView,
     LearnerRefreshTokenView,
     LearnerRegisterView,
+    LearnerProfileView,
+    LearnerSettingsView,
+     LearnerChangePasswordView,
 )
 
 app_name = "learner_accounts"
@@ -18,4 +21,11 @@ urlpatterns = [
     path("logout/", LearnerLogoutView.as_view(), name="logout"),
     path("me/", CurrentLearnerView.as_view(), name="me"),
     path("register/", LearnerRegisterView.as_view(), name="register"),
+        path("profile/", LearnerProfileView.as_view(), name="profile"),
+    path("settings/", LearnerSettingsView.as_view(), name="settings"),
+    path(
+    "password/change/",
+    LearnerChangePasswordView.as_view(),
+    name="password-change",
+),
 ]

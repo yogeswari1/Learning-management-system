@@ -86,7 +86,11 @@ export function LearnerTopBar() {
 
   const displayName = user?.full_name?.trim() || "HRX Learner";
   const initials = getInitials(user?.full_name, user?.email);
+const [avatarImageFailed, setAvatarImageFailed] = useState(false);
 
+useEffect(() => {
+  setAvatarImageFailed(false);
+}, [user?.profile_picture]);
   const isMoreActive = LEARNER_MORE_NAV_ITEMS.some((item) =>
     item.path === "/learn"
       ? location.pathname === "/learn"
@@ -484,9 +488,18 @@ export function LearnerTopBar() {
               aria-expanded={profileOpen}
               className="flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white py-1 pr-2.5 pl-1 transition-colors hover:bg-[#F8FAFC]"
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
-                {initials}
-              </span>
+            {user?.profile_picture && !avatarImageFailed ? (
+  <img
+    src={user.profile_picture}
+    alt="Profile"
+    onError={() => setAvatarImageFailed(true)}
+    className="size-7 shrink-0 rounded-full object-cover"
+  />
+) : (
+  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
+    {initials}
+  </span>
+)}
               <span className="hidden leading-tight text-left 2xl:block">
                 <span className="block max-w-[110px] truncate text-xs font-semibold text-[#171717]">
                   {displayName}

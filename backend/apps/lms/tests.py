@@ -195,7 +195,7 @@ class SuperAdminCoreCatalogAndDashboardTests(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
         self.assertEqual(
-            self.client.get("/api/v1/courses/").status_code,
+            self.client.post("/api/v1/courses/", {}, format="json").status_code,
             status.HTTP_403_FORBIDDEN,
         )
 

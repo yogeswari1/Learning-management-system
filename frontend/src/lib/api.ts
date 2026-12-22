@@ -40,6 +40,7 @@ export interface SuperAdminUser {
   can_publish_directly?: boolean;
   last_login: string | null;
   created_at: string;
+  profile_picture?: string | null;
 }
 
 export function resolvePortalRole(user: SuperAdminUser): PortalRole {

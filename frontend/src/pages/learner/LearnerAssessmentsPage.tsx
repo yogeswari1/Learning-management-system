@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -41,7 +41,8 @@ export function LearnerAssessmentsPage() {
   );
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [justSubmitted, setJustSubmitted] = useState(false);
-
+const [timeLeftSeconds, setTimeLeftSeconds] = useState<number | null>(null);
+const submissionGuard = useRef(false);
   const activeAssessment: LearnerDemoAssessment | null = runnerAssessmentId
     ? (assessments.find((a) => a.id === runnerAssessmentId) ?? null)
     : null;
@@ -52,7 +53,9 @@ export function LearnerAssessmentsPage() {
 
   const availableCount = assessments.filter((a) => a.status === "available").length;
   const upcomingCount = assessments.filter((a) => a.status === "upcoming").length;
-  const completedCount = assessments.filter((a) => a.status === "completed").length;
+  const completedCount = assessments.filter(
+    (a) => a.status === "completed" || a.attempts[0]?.passed === true
+  ).length;
   const allAttempts = assessments.flatMap((a) =>
     a.attempts.map((att) => ({
       ...att,
@@ -108,12 +111,21 @@ export function LearnerAssessmentsPage() {
     },
   ];
 
-  const visible = assessments.filter(
-    (item) => filter === "all" || item.status === filter
-  );
+  const visible = assessments.filter((item) => {
+    if (filter === "all") return true;
+    if (filter === "completed") {
+      return item.status === "completed" || item.attempts[0]?.passed === true;
+    }
+    return item.status === filter && item.attempts[0]?.passed !== true;
+  });
 
   const openAssessmentRunner = (assessmentId: string) => {
+    const assessment = assessments.find((item) => item.id === assessmentId);
+    if (!assessment) return;
+
+    submissionGuard.current = false;
     setAnswers({});
+    setTimeLeftSeconds(assessment.durationMinutes * 60);
     setJustSubmitted(false);
     setRunnerAssessmentId(assessmentId);
   };
@@ -121,6 +133,8 @@ export function LearnerAssessmentsPage() {
   const closeRunner = () => {
     setRunnerAssessmentId(null);
     setJustSubmitted(false);
+    setTimeLeftSeconds(null);
+    submissionGuard.current = false;
     if (searchParams.has("start")) {
       const next = new URLSearchParams(searchParams);
       next.delete("start");
@@ -129,10 +143,58 @@ export function LearnerAssessmentsPage() {
   };
 
   const handleSubmitQuiz = () => {
-    if (!activeAssessment) return;
+    if (!activeAssessment || submissionGuard.current) return;
+    submissionGuard.current = true;
     submitAssessmentAttempt(activeAssessment.id, answers);
     setJustSubmitted(true);
   };
+
+  // Initialize the countdown when an assessment is opened directly via its URL.
+  useEffect(() => {
+    if (!activeAssessment) {
+      setTimeLeftSeconds(null);
+      return;
+    }
+
+    submissionGuard.current = false;
+    setTimeLeftSeconds(activeAssessment.durationMinutes * 60);
+  }, [activeAssessment?.id]);
+
+  // Run a one-second countdown while the quiz is active.
+  useEffect(() => {
+    if (!activeAssessment || justSubmitted || timeLeftSeconds === null || timeLeftSeconds <= 0) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setTimeLeftSeconds((current) => {
+        if (current === null) return null;
+        if (current <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [activeAssessment?.id, justSubmitted, timeLeftSeconds === null, timeLeftSeconds !== null && timeLeftSeconds <= 0]);
+
+  // Automatically submit the answers when the countdown reaches zero.
+  useEffect(() => {
+    if (
+      !activeAssessment ||
+      justSubmitted ||
+      timeLeftSeconds !== 0 ||
+      submissionGuard.current
+    ) {
+      return;
+    }
+
+    submissionGuard.current = true;
+    submitAssessmentAttempt(activeAssessment.id, answers);
+    setJustSubmitted(true);
+  }, [timeLeftSeconds, activeAssessment?.id, justSubmitted, submitAssessmentAttempt, answers]);
 
   const latestRunnerAttempt = activeAssessment?.attempts[0] ?? null;
   const latestResultsAttempt = resultsAssessment?.attempts[0] ?? null;
@@ -189,8 +251,8 @@ export function LearnerAssessmentsPage() {
                       </p>
                       <p className="text-xs text-[#64748B]">
                         {latestRunnerAttempt.passed
-                          ? "Passed threshold — attempt saved in demo history."
-                          : `Below ${activeAssessment.passingScorePct}% passing target — review answers and retake anytime.`}
+                          ? "You passed this assessment. It is now marked as completed."
+                          : "You failed this assessment. Review your answers and retake the quiz."}
                       </p>
                     </div>
                   </div>
@@ -239,15 +301,17 @@ export function LearnerAssessmentsPage() {
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openAssessmentRunner(activeAssessment.id)}
-                  >
-                    <RotateCcw className="size-3.5" />
-                    <span>Retake Demo Quiz</span>
-                  </Button>
+                  {!latestRunnerAttempt.passed && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openAssessmentRunner(activeAssessment.id)}
+                    >
+                      <RotateCcw className="size-3.5" />
+                      <span>Retake Quiz</span>
+                    </Button>
+                  )}
                   <Button type="button" size="sm" onClick={closeRunner}>
                     Done
                   </Button>
@@ -262,7 +326,13 @@ export function LearnerAssessmentsPage() {
                     <strong>{activeAssessment.questions.length}</strong> sample
                     questions
                   </span>
-                  <Badge variant="brand">Demo Evaluation</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="brand">Demo Evaluation</Badge>
+                    <Badge variant={timeLeftSeconds !== null && timeLeftSeconds <= 60 ? "warning" : "brand"}>
+                      Time Left: {String(Math.floor((timeLeftSeconds ?? 0) / 60)).padStart(2, "0")}:
+                      {String((timeLeftSeconds ?? 0) % 60).padStart(2, "0")}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div className="max-h-80 space-y-4 overflow-y-auto pr-1">
@@ -413,6 +483,8 @@ export function LearnerAssessmentsPage() {
       <div className="grid gap-4 md:grid-cols-2">
         {visible.map((asm) => {
           const latest = asm.attempts[0];
+          const isPassed = latest?.passed === true;
+          const cardStatus = isPassed ? "completed" : asm.status;
           return (
             <Card
               key={asm.id}
@@ -422,16 +494,16 @@ export function LearnerAssessmentsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge
                     variant={
-                      asm.status === "completed"
+                      cardStatus === "completed"
                         ? "success"
-                        : asm.status === "available"
+                        : cardStatus === "available"
                           ? "brand"
                           : "warning"
                     }
                   >
-                    {asm.status === "completed"
+                    {cardStatus === "completed"
                       ? "Completed"
-                      : asm.status === "available"
+                      : cardStatus === "available"
                         ? "Available"
                         : "Upcoming"}
                   </Badge>
@@ -477,18 +549,25 @@ export function LearnerAssessmentsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => openAssessmentRunner(asm.id)}
-                  >
-                    <PlayCircle className="size-4" />
-                    <span>
-                      {asm.attempts.length > 0
-                        ? "Retake Assessment"
-                        : "Start Assessment"}
+                  {isPassed ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700">
+                      <CheckCircle2 className="size-4" />
+                      Completed
                     </span>
-                  </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => openAssessmentRunner(asm.id)}
+                    >
+                      {latest ? (
+                        <RotateCcw className="size-4" />
+                      ) : (
+                        <PlayCircle className="size-4" />
+                      )}
+                      <span>{latest ? "Retake Quiz" : "Start Assessment"}</span>
+                    </Button>
+                  )}
                   {asm.attempts.length > 0 && (
                     <Button
                       type="button"

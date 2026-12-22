@@ -59,9 +59,9 @@ export function LearnerAssignmentsPage() {
 
   const [submitTarget, setSubmitTarget] = useState<DemoAssignment | null>(null);
   const [submissionText, setSubmissionText] = useState("");
-  const [attachmentName, setAttachmentName] = useState("solution_notes.pdf");
-  const [submitError, setSubmitError] = useState("");
 
+  const [submitError, setSubmitError] = useState("");
+const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [viewTarget, setViewTarget] = useState<MergedLearnerAssignment | null>(
     null
   );
@@ -176,13 +176,19 @@ export function LearnerAssignmentsPage() {
   const openSubmitModal = (row: MergedLearnerAssignment) => {
     setSubmitTarget(row.assignment);
     setSubmissionText(row.submission?.submissionText ?? "");
-    setAttachmentName(row.submission?.attachmentName ?? "solution_notes.pdf");
+
     setSubmitError("");
+    setSelectedFile(null);
   };
 
   const handleSubmitWork = (e: React.FormEvent) => {
     e.preventDefault();
     if (!submitTarget) return;
+    const confirmed = window.confirm(
+  "Are you sure you want to submit this assignment? You cannot edit it after submission."
+);
+
+if (!confirmed) return;
     if (!submissionText.trim()) {
       setSubmitError("Please summarize your completed work before submitting.");
       return;
@@ -192,7 +198,7 @@ export function LearnerAssignmentsPage() {
       learnerEmail,
       learnerName,
       submissionText: submissionText.trim(),
-      attachmentName: attachmentName.trim() || "submission_bundle.zip",
+      attachmentName: selectedFile?.name ?? "",
     });
     setSubmitTarget(null);
   };
@@ -437,21 +443,58 @@ export function LearnerAssignmentsPage() {
                 placeholder="Describe your implementation, test results, and key design choices..."
               />
             </div>
+                   <div className="space-y-2">
+  <label
+    htmlFor="lr-sub-file"
+    className="text-xs font-semibold text-[#171717]"
+  >
+    Attach Assignment File (Optional)
+  </label>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="lr-sub-file"
-                className="text-xs font-semibold text-[#171717]"
-              >
-                Deliverable File Name
-              </label>
-              <Input
-                id="lr-sub-file"
-                value={attachmentName}
-                onChange={(e) => setAttachmentName(e.target.value)}
-                placeholder="solution_bundle.pdf"
-              />
-            </div>
+  <Input
+    id="lr-sub-file"
+    type="file"
+    accept=".pdf,.doc,.docx,.zip"
+    onChange={(e) => {
+      const file = e.target.files?.[0] ?? null;
+
+      if (!file) {
+        setSelectedFile(null);
+        return;
+      }
+        const allowedExtensions = ["pdf", "doc", "docx", "zip"];
+const fileExtension = file.name.split(".").pop()?.toLowerCase();
+
+if (!fileExtension || !allowedExtensions.includes(fileExtension)) {
+  setSubmitError("Only PDF, DOC, DOCX, and ZIP files are allowed.");
+  e.target.value = "";
+  setSelectedFile(null);
+  return;
+}
+      if (file.size > 10 * 1024 * 1024) {
+        setSubmitError("File size must be less than 10 MB.");
+        e.target.value = "";
+        setSelectedFile(null);
+        return;
+      }
+
+      setSubmitError("");
+      setSelectedFile(file);
+      
+    }}
+  />
+
+  <p className="text-xs text-[#64748B]">
+    Accepted formats: PDF, DOC, DOCX, ZIP. Maximum size: 10 MB.
+  </p>
+
+  {selectedFile && (
+    <p className="text-xs font-medium text-[#475569]">
+      Selected file: {selectedFile.name}
+    </p>
+  )}
+</div>
+          
           </form>
         )}
       </Modal>

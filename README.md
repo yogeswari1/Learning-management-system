@@ -174,3 +174,42 @@ npm run lint
 npm test
 npm run build
 ```
+
+---
+
+## Coding Exercises & Judge0 Configuration
+
+The LMS includes Udemy-style Coding Exercises integrated into the Learner Course Player (`/learn/courses/:courseId/play`) and Super Admin management (`/coding-exercises`) using Monaco Editor (`@monaco-editor/react`) and Judge0.
+
+### 1. Database Migrations
+
+```powershell
+cd backend
+.\venv\Scripts\python.exe manage.py makemigrations coding_exercises
+.\venv\Scripts\python.exe manage.py migrate
+```
+
+### 2. Judge0 Environment Variables (`backend/.env`)
+
+Configure either a self-hosted Judge0 CE instance or RapidAPI Judge0:
+
+```env
+# Self-hosted Judge0 CE example:
+JUDGE0_API_URL=http://localhost:2358
+JUDGE0_API_KEY=your-judge0-auth-token-if-enabled
+JUDGE0_TIMEOUT_SECONDS=20
+
+# OR RapidAPI Judge0 CE example:
+# JUDGE0_API_URL=https://judge0-ce.p.rapidapi.com
+# JUDGE0_API_KEY=your-rapidapi-key
+# JUDGE0_API_HOST=judge0-ce.p.rapidapi.com
+```
+
+### 3. Supported Languages
+
+- Python 3 (`python` -> Judge0 ID `71`)
+- JavaScript Node.js (`javascript` -> Judge0 ID `63`)
+- Java OpenJDK (`java` -> Judge0 ID `62`)
+- TypeScript (`typescript` -> Judge0 ID `74`)
+- C++ (`cpp` -> Judge0 ID `54`), C (`c` -> Judge0 ID `50`), Go (`go` -> Judge0 ID `60`)
+

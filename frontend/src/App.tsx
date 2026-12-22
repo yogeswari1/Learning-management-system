@@ -67,6 +67,7 @@ import { CategoriesListPage } from "@/pages/categories/CategoriesListPage";
 import { CategoryCreatePage } from "@/pages/categories/CategoryCreatePage";
 import { CategoryEditPage } from "@/pages/categories/CategoryEditPage";
 import { CertificatesPage } from "@/pages/certificates/CertificatesPage";
+import { CodingExercisesAdminPage } from "@/pages/coding-exercises/CodingExercisesAdminPage";
 import { CourseCreatePage } from "@/pages/courses/CourseCreatePage";
 import { CourseDetailsPage } from "@/pages/courses/CourseDetailsPage";
 import { CourseEditPage } from "@/pages/courses/CourseEditPage";
@@ -95,6 +96,26 @@ import { LandingPage } from "@/pages/public/LandingPage";
 import { LearnerRegisterPage } from "@/pages/public/LearnerRegisterPage";
 import { ReportsPage } from "@/pages/reports/ReportsPage";
 import { SettingsPage } from "@/pages/settings/SettingsPage";
+import {
+  AboutPlatformPage as SaAboutPlatformPage,
+  AcademicManagementPage as SaAcademicManagementPage,
+  AdminProfilePage as SaAdminProfilePage,
+  AnalyticsReportsPage as SaAnalyticsReportsPage,
+  AnnouncementsPage as SaAnnouncementsPage,
+  AuditLogsPage as SaAuditLogsPage,
+  CertificatesPage as SaCertificatesPage,
+  CoursesPage as SaCoursesPage,
+  DataManagementPage as SaDataManagementPage,
+  OrganizationsPage as SaOrganizationsPage,
+  RolesPermissionsPage as SaRolesPermissionsPage,
+  SecurityPage as SaSecurityPage,
+  SubscriptionsPage as SaSubscriptionsPage,
+  SuperAdminDashboardPage as SaDashboardPage,
+  SuperAdminLayout,
+  SupportPage as SaSupportPage,
+  SystemSettingsPage as SaSystemSettingsPage,
+  UsersPage as SaUsersPage,
+} from "@/super-admin";
 
 function HomeRouteShell() {
   const { isAuthenticated, isInitializing, portalRole, sessionNotice } = useAuth();
@@ -111,16 +132,14 @@ function HomeRouteShell() {
   if (isAuthenticated && portalRole === "instructor") {
     return <Navigate to="/instructor" replace />;
   }
-  return isAuthenticated ? <DashboardLayout /> : <PublicLayout />;
+  if (isAuthenticated && portalRole === "super_admin") {
+    return <Navigate to="/super-admin" replace />;
+  }
+  return <PublicLayout />;
 }
 
 function HomeRouteIndex() {
-  const { isAuthenticated, portalRole } = useAuth();
-  return isAuthenticated && portalRole === "super_admin" ? (
-    <DashboardOverviewPage />
-  ) : (
-    <LandingPage />
-  );
+  return <LandingPage />;
 }
 
 export function AppRoutes() {
@@ -258,6 +277,7 @@ export function AppRoutes() {
       {/* Protected Super Admin Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="super_admin" />}>
         <Route element={<DashboardLayout />}>
+          <Route path="/classic" element={<DashboardOverviewPage />} />
           <Route path="/courses" element={<CoursesListPage />} />
           <Route path="/courses/new" element={<CourseCreatePage />} />
           <Route path="/courses/:courseId" element={<CourseDetailsPage />} />
@@ -290,12 +310,34 @@ export function AppRoutes() {
           <Route path="/orders-payments" element={<OrdersPaymentsPage />} />
           <Route path="/assessments" element={<AssessmentsPage />} />
           <Route path="/question-banks" element={<QuestionBanksPage />} />
+          <Route path="/coding-exercises" element={<CodingExercisesAdminPage />} />
           <Route path="/assignments" element={<AssignmentsPage />} />
           <Route path="/certificates" element={<CertificatesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/instructors" element={<InstructorManagementPage />} />
           <Route path="/audit-logs" element={<AuditLogsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+        </Route>
+
+        {/* Isolated HRX SOFTWARE SOLUTION Enterprise Super Admin Console (16 Modules) */}
+        <Route path="/super-admin" element={<SuperAdminLayout />}>
+          <Route index element={<SaDashboardPage />} />
+          <Route path="organizations" element={<SaOrganizationsPage />} />
+          <Route path="users" element={<SaUsersPage />} />
+          <Route path="roles" element={<SaRolesPermissionsPage />} />
+          <Route path="courses" element={<SaCoursesPage />} />
+          <Route path="academic" element={<SaAcademicManagementPage />} />
+          <Route path="subscriptions" element={<SaSubscriptionsPage />} />
+          <Route path="analytics" element={<SaAnalyticsReportsPage />} />
+          <Route path="support" element={<SaSupportPage />} />
+          <Route path="announcements" element={<SaAnnouncementsPage />} />
+          <Route path="certificates" element={<SaCertificatesPage />} />
+          <Route path="audit-logs" element={<SaAuditLogsPage />} />
+          <Route path="security" element={<SaSecurityPage />} />
+          <Route path="data-management" element={<SaDataManagementPage />} />
+          <Route path="settings" element={<SaSystemSettingsPage />} />
+          <Route path="profile" element={<SaAdminProfilePage />} />
+          <Route path="about" element={<SaAboutPlatformPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
