@@ -29,7 +29,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 
 import { useAuth } from "@/context/useAuth";
 import { SaToastContainer, saCn } from "@/super-admin/components/SaPrimitives";
-import { useSaStore } from "@/super-admin/store/superAdminStore";
+import { saSelectors, useSaStore } from "@/super-admin/store/superAdminStore";
 import "@/super-admin/styles/super-admin.css";
 
 interface SaNavItem {
@@ -86,10 +86,20 @@ export function SuperAdminLayout() {
   const alertsRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const pendingOrgs = store.organizations.filter((o) => o.status === "pending").length;
-  const expiringSubs = store.subscriptions.filter((s) => s.status === "expiring" || s.status === "expired").length;
-  const openTickets = store.tickets.filter((t) => t.status === "open" || t.status === "escalated").length;
-  const alertsCount = pendingOrgs + expiringSubs + openTickets;
+  const metrics = saSelectors.getDashboardMetrics(store);
+  const pendingOrgs = metrics.pendingOrganizations;
+  const pendingCourseReviews = Math.max(0, metrics.pendingApprovals - metrics.pendingOrganizations);
+  const expiringSubs = metrics.expiringSubscriptions + metrics.expiredSubscriptions;
+  const openTickets = metrics.openTickets;
+  const pendingSecurity = metrics.pendingSecurityReviews;
+  const unreadNotifications = metrics.unreadNotifications;
+  const alertsCount =
+    pendingOrgs +
+    pendingCourseReviews +
+    expiringSubs +
+    openTickets +
+    pendingSecurity +
+    unreadNotifications;
 
   const displayName = user?.full_name?.trim() || store.adminPreferences.displayName || "Super Admin";
   const initial = (displayName[0] || "S").toUpperCase();
@@ -311,9 +321,20 @@ export function SuperAdminLayout() {
                 )}
               </button>
               {alertsOpen && (
-                <div className="absolute top-full right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
-                  <p className="text-xs font-bold text-slate-900">Administrative Alerts</p>
-                  <div className="mt-2 space-y-2 text-xs">
+                <div className="absolute top-full right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-slate-900">Administrative Alerts</p>
+                    <span className="text-[10px] font-semibold text-slate-500">{alertsCount} total</span>
+                  </div>
+                  <div className="mt-2 space-y-1.5 text-xs">
+                    <Link
+                      to="/super-admin/courses"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-lg bg-violet-50 px-3 py-2 text-violet-900 hover:bg-violet-100"
+                    >
+                      <span>Pending course reviews</span>
+                      <span className="font-bold">{pendingCourseReviews}</span>
+                    </Link>
                     <Link
                       to="/super-admin/organizations"
                       onClick={() => setAlertsOpen(false)}
@@ -335,8 +356,24 @@ export function SuperAdminLayout() {
                       onClick={() => setAlertsOpen(false)}
                       className="flex items-center justify-between rounded-lg bg-red-50 px-3 py-2 text-red-900 hover:bg-red-100"
                     >
-                      <span>Open / escalated tickets</span>
+                      <span>Open / unresolved tickets</span>
                       <span className="font-bold">{openTickets}</span>
+                    </Link>
+                    <Link
+                      to="/super-admin/security"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-lg bg-rose-50 px-3 py-2 text-rose-900 hover:bg-rose-100"
+                    >
+                      <span>Security events pending review</span>
+                      <span className="font-bold">{pendingSecurity}</span>
+                    </Link>
+                    <Link
+                      to="/super-admin/announcements"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-lg bg-sky-50 px-3 py-2 text-sky-900 hover:bg-sky-100"
+                    >
+                      <span>Unread notifications (sim)</span>
+                      <span className="font-bold">{unreadNotifications}</span>
                     </Link>
                   </div>
                 </div>

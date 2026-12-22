@@ -27,8 +27,13 @@ export function AboutPlatformPage() {
           </div>
         </div>
         <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-600">
-          HRX SOFTWARE SOLUTION is a modular, enterprise-ready Learning Management System designed to cleanly separate platform governance, instructional delivery, and student learning workflows across three independent portals.
+          HRX SOFTWARE SOLUTION is a modular Learning Management System supporting a <strong>dual-market architecture</strong> across three independent portals:
         </p>
+        <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
+          <li><strong>Individual Learning Marketplace:</strong> Independent learners enroll, learn, track progress, and earn certificates without requiring an organization.</li>
+          <li><strong>Organization Learning:</strong> Organizations manage memberships, teams, batch/cohort structures, and employee course assignments separately from personal enrollments.</li>
+          <li><strong>Shared Course Ecosystem:</strong> One canonical course record can serve the marketplace only, organizations only, or both markets without duplicating course content.</li>
+        </ul>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -38,7 +43,7 @@ export function AboutPlatformPage() {
           </div>
           <h3 className="mt-3 text-sm font-bold text-slate-900">Super Admin Portal</h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Platform governance, organizations, centralized user administration, RBAC matrix, course oversight, simulated subscriptions, reports, support desk, announcements, certificates, audit logs, security monitoring, and backup simulations.
+            Local prototype governance console covering organizations, memberships, teams, independent marketplace learners, RBAC simulation, shared course availability, analytics, support, announcements, certificates, audit logs, security telemetry, and JSON backup validation.
           </p>
         </div>
 

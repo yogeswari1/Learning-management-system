@@ -35,6 +35,29 @@ export type SaUserRole =
 
 export type SaUserStatus = "active" | "inactive" | "suspended";
 
+export type SaLearnerType = "individual" | "organization" | "both";
+
+export type SaMembershipStatus = "active" | "left";
+
+export type SaMarketAvailability =
+  | "marketplace_only"
+  | "organization_only"
+  | "both";
+
+export type SaCourseVisibility = "public" | "restricted" | "hidden";
+
+export type SaEnrollmentSource =
+  | "individual_marketplace"
+  | "organization_assigned";
+
+export type SaAccessStatus = "active" | "expired" | "revoked";
+
+export type SaAssignmentStatus =
+  | "assigned"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
 export interface SaUser {
   id: string;
   userCode: string;
@@ -42,8 +65,9 @@ export interface SaUser {
   email: string;
   role: SaUserRole;
   roleLabel: string;
-  organizationId: string;
+  organizationId?: string;
   organizationName: string;
+  learnerType?: SaLearnerType;
   status: SaUserStatus;
   registrationDate: string;
   lastActive: string;
@@ -51,6 +75,29 @@ export interface SaUser {
   notes?: string;
   issuesCount: number;
   source: SaRecordSource;
+}
+
+export interface SaOrganizationTeam {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  leadUserId?: string;
+  status: "active" | "inactive";
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface SaOrganizationMembership {
+  id: string;
+  userId: string;
+  organizationId: string;
+  role: SaUserRole;
+  teamId?: string;
+  teamName?: string;
+  status: SaMembershipStatus;
+  joinedAt: string;
+  leftAt?: string;
 }
 
 export type SaPermissionCategory =
@@ -111,8 +158,10 @@ export interface SaCourseRecord {
   id: string;
   courseCode: string;
   title: string;
-  organizationId: string;
+  organizationId?: string;
   organizationName: string;
+  marketAvailability?: SaMarketAvailability;
+  visibility?: SaCourseVisibility;
   instructorId?: string;
   instructorName: string;
   instructorEmail: string;
@@ -140,10 +189,29 @@ export interface SaEnrollmentRecord {
   studentName: string;
   courseId: string;
   courseTitle: string;
-  organizationId: string;
+  organizationId?: string;
+  source: SaEnrollmentSource;
+  accessStatus: SaAccessStatus;
+  accessExpiresAt?: string;
+  revokedReason?: string;
+  membershipId?: string;
   enrolledAt: string;
   progressPct: number;
   status: "active" | "completed" | "dropped";
+}
+
+export interface SaOrganizationCourseAssignment {
+  id: string;
+  organizationId: string;
+  courseId: string;
+  assignedToUserIds: string[];
+  teamId?: string;
+  batchId?: string;
+  assignedBy: string;
+  dueDate?: string;
+  status: SaAssignmentStatus;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SaDepartment {
@@ -173,7 +241,9 @@ export interface SaSubject {
   id: string;
   name: string;
   code: string;
+  departmentId?: string;
   departmentName: string;
+  programId?: string;
   credits: number;
   coursesLinked: number;
   status: "active" | "inactive";
@@ -182,7 +252,9 @@ export interface SaSubject {
 export interface SaBatch {
   id: string;
   name: string;
+  programId?: string;
   programName: string;
+  academicYearId?: string;
   academicYear: string;
   sectionsCount: number;
   studentsCount: number;
@@ -192,7 +264,9 @@ export interface SaBatch {
 export interface SaSection {
   id: string;
   name: string;
+  batchId?: string;
   batchName: string;
+  instructorId?: string;
   instructorName: string;
   enrolled: number;
   capacity: number;
@@ -213,6 +287,7 @@ export interface SaLearningProgram {
   id: string;
   name: string;
   code: string;
+  departmentId?: string;
   departmentName: string;
   durationMonths: number;
   coursesCount: number;
@@ -334,7 +409,9 @@ export type SaAnnouncementAudience =
   | "organizations"
   | "org_admins"
   | "instructors"
-  | "students";
+  | "students"
+  | "individual_learners"
+  | "organization_learners";
 
 export interface SaAnnouncement {
   id: string;
@@ -386,6 +463,8 @@ export interface SaCertificateRecord {
   organizationName: string;
   courseId?: string;
   courseTitle: string;
+  enrollmentId?: string;
+  completionRoute?: SaEnrollmentSource;
   instructorName: string;
   issuedAt: string;
   status: "issued" | "revoked";
@@ -514,9 +593,12 @@ export interface SaAdminPreferences {
 export interface SaStoreDataPayload {
   organizations: SaOrganization[];
   users: SaUser[];
+  teams: SaOrganizationTeam[];
+  organizationMemberships: SaOrganizationMembership[];
   roles: SaRoleDefinition[];
   courses: SaCourseRecord[];
   enrollments: SaEnrollmentRecord[];
+  courseAssignments: SaOrganizationCourseAssignment[];
   departments: SaDepartment[];
   categories: SaAcademicCategory[];
   subjects: SaSubject[];

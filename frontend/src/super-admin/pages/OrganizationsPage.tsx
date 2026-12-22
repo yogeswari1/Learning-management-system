@@ -32,7 +32,12 @@ import {
   useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
-import type { SaOrganization, SaOrganizationStatus } from "@/super-admin/types";
+import type {
+  SaAssignmentStatus,
+  SaOrganization,
+  SaOrganizationStatus,
+  SaOrganizationTeam,
+} from "@/super-admin/types";
 import { isValidEmail, isValidPhone } from "@/super-admin/utils/validation";
 
 const EMPTY_FORM = {
@@ -67,8 +72,14 @@ export function OrganizationsPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [selected, setSelected] = useState<SaOrganization | null>(null);
-  const [drawerTab, setDrawerTab] = useState<"overview" | "users" | "courses">("overview");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = useMemo(
+    () => (selectedId ? store.organizations.find((o) => o.id === selectedId) ?? null : null),
+    [store.organizations, selectedId]
+  );
+  const [drawerTab, setDrawerTab] = useState<
+    "overview" | "users" | "courses" | "memberships" | "teams" | "assignments" | "learning"
+  >("overview");
   const [confirmAction, setConfirmAction] = useState<{
     org: SaOrganization;
     nextStatus: SaOrganizationStatus;
@@ -76,6 +87,25 @@ export function OrganizationsPage() {
     message: string;
     tone: "primary" | "danger";
   } | null>(null);
+
+  // Phase 4 drawer state: memberships, teams, assignments
+  const [memberUserId, setMemberUserId] = useState("");
+  const [memberTeamId, setMemberTeamId] = useState("");
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [leaveTarget, setLeaveTarget] = useState<{ id: string; userName: string; orgName: string } | null>(null);
+
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [editingTeam, setEditingTeam] = useState<SaOrganizationTeam | null>(null);
+  const [teamForm, setTeamForm] = useState({ name: "", description: "", leadUserId: "", status: "active" as "active" | "inactive" });
+  const [teamError, setTeamError] = useState<string | null>(null);
+
+  const [assignCourseId, setAssignCourseId] = useState("");
+  const [assignTeamId, setAssignTeamId] = useState("");
+  const [assignBatchId, setAssignBatchId] = useState("");
+  const [assignDueDate, setAssignDueDate] = useState("");
+  const [assignRecipientIds, setAssignRecipientIds] = useState<string[]>([]);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [cancelAssignTarget, setCancelAssignTarget] = useState<{ id: string; courseTitle: string } | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -146,7 +176,17 @@ export function OrganizationsPage() {
     if (!isValidPhone(form.contactPhone)) return setFormError("Enter a valid phone number (7–20 digits/symbols).");
 
     const plan = store.plans.find((p) => p.id === form.planId) ?? store.plans[0];
-    const admins = form.assignedAdminsText.split(",").map((s) => s.trim()).filter(Boolean);
+    const rawAdmins = form.assignedAdminsText.split(",").map((s) => s.trim()).filter(Boolean);
+    if (rawAdmins.some((name) => name.length > 80)) {
+      return setFormError("Each assigned admin name must be 80 characters or fewer.");
+    }
+    const seenAdmins = new Set<string>();
+    const admins = rawAdmins.filter((name) => {
+      const key = name.toLowerCase();
+      if (seenAdmins.has(key)) return false;
+      seenAdmins.add(key);
+      return true;
+    });
 
     if (editing) {
       const res = saActions.updateOrganization(
@@ -194,6 +234,123 @@ export function OrganizationsPage() {
   const selectedStats = selected ? saSelectors.getOrganizationStats(store, selected.id) : null;
   const selectedUsers = selected ? store.users.filter((u) => u.organizationId === selected.id) : [];
   const selectedCourses = selected ? store.courses.filter((c) => c.organizationId === selected.id) : [];
+  const selectedMemberships = selected
+    ? store.organizationMemberships.filter((m) => m.organizationId === selected.id)
+    : [];
+  const activeMemberships = selectedMemberships.filter((m) => m.status === "active");
+  const formerMemberships = selectedMemberships.filter((m) => m.status === "left");
+  const selectedTeams = selected ? store.teams.filter((t) => t.organizationId === selected.id) : [];
+  const selectedAssignments = selected
+    ? store.courseAssignments.filter((a) => a.organizationId === selected.id)
+    : [];
+  const selectedOverview = selected
+    ? saSelectors.getOrganizationLearningOverview(store, selected.id)
+    : null;
+  const userById = useMemo(() => new Map(store.users.map((u) => [u.id, u])), [store.users]);
+  const courseById = useMemo(() => new Map(store.courses.map((c) => [c.id, c])), [store.courses]);
+  const eligibleAssignCourses = useMemo(
+    () => store.courses.filter((c) => c.marketAvailability !== "marketplace_only"),
+    [store.courses]
+  );
+  const activeMemberUserIds = new Set(activeMemberships.map((m) => m.userId));
+  const addableUsers = selected
+    ? store.users.filter((u) => !activeMemberUserIds.has(u.id))
+    : [];
+
+  const openCreateTeam = () => {
+    setEditingTeam(null);
+    setTeamForm({ name: "", description: "", leadUserId: "", status: "active" });
+    setTeamError(null);
+    setTeamModalOpen(true);
+  };
+
+  const openEditTeam = (team: SaOrganizationTeam) => {
+    setEditingTeam(team);
+    setTeamForm({
+      name: team.name,
+      description: team.description ?? "",
+      leadUserId: team.leadUserId ?? "",
+      status: team.status,
+    });
+    setTeamError(null);
+    setTeamModalOpen(true);
+  };
+
+  const handleSaveTeam = (e: FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    if (!teamForm.name.trim()) return setTeamError("Team name is required.");
+    const res = editingTeam
+      ? saActions.updateOrganizationTeam(
+          editingTeam.id,
+          {
+            name: teamForm.name,
+            description: teamForm.description,
+            leadUserId: teamForm.leadUserId,
+            status: teamForm.status,
+          },
+          actor
+        )
+      : saActions.createOrganizationTeam(
+          {
+            organizationId: selected.id,
+            name: teamForm.name,
+            description: teamForm.description,
+            leadUserId: teamForm.leadUserId || undefined,
+            status: teamForm.status,
+          },
+          actor
+        );
+    if (!res.ok) return setTeamError(res.error ?? "Could not save team.");
+    setTeamModalOpen(false);
+  };
+
+  const handleAddMember = () => {
+    if (!selected) return;
+    if (!memberUserId) return setMemberError("Select a user to add to this organization.");
+    const res = saActions.createOrganizationMembership(
+      {
+        userId: memberUserId,
+        organizationId: selected.id,
+        teamId: memberTeamId || undefined,
+      },
+      actor
+    );
+    if (!res.ok) return setMemberError(res.error ?? "Could not add member.");
+    setMemberUserId("");
+    setMemberTeamId("");
+    setMemberError(null);
+  };
+
+  const handleCreateAssignment = () => {
+    if (!selected) return;
+    if (!assignCourseId) return setAssignError("Select an eligible course to assign.");
+    const res = saActions.createOrganizationCourseAssignment(
+      {
+        organizationId: selected.id,
+        courseId: assignCourseId,
+        assignedToUserIds: assignRecipientIds,
+        teamId: assignTeamId || undefined,
+        batchId: assignBatchId || undefined,
+        assignedBy: actor,
+        dueDate: assignDueDate || undefined,
+      },
+      actor
+    );
+    if (!res.ok) return setAssignError(res.error ?? "Could not create assignment.");
+    setAssignCourseId("");
+    setAssignTeamId("");
+    setAssignBatchId("");
+    setAssignDueDate("");
+    setAssignRecipientIds([]);
+    setAssignError(null);
+  };
+
+  const handleAssignmentStatus = (id: string, status: SaAssignmentStatus) => {
+    const res = saActions.updateCourseAssignmentStatus(id, status, actor);
+    if (!res.ok) setAssignError(res.error ?? "Could not update assignment status.");
+    else setAssignError(null);
+  };
 
   return (
     <div className="space-y-5">
@@ -325,7 +482,7 @@ export function OrganizationsPage() {
                       <td><SaSourceBadge source={org.source} /></td>
                       <td>
                         <div className="flex items-center justify-end gap-1.5">
-                          <SaButton size="sm" variant="outline" onClick={() => { setSelected(org); setDrawerTab("overview"); }}>
+                          <SaButton size="sm" variant="outline" onClick={() => { setSelectedId(org.id); setDrawerTab("overview"); }}>
                             <Eye className="size-3.5" /> View
                           </SaButton>
                           {canEdit && (
@@ -422,6 +579,17 @@ export function OrganizationsPage() {
               <input type="color" className="sa-input h-9 p-1" value={form.logoColor} onChange={(e) => setForm({ ...form, logoColor: e.target.value })} />
             </div>
           </div>
+          <div>
+            <label htmlFor="org-assigned-admins" className="mb-1 block font-semibold text-slate-700">Assigned Admins (comma-separated)</label>
+            <input
+              id="org-assigned-admins"
+              className="sa-input"
+              value={form.assignedAdminsText}
+              onChange={(e) => setForm({ ...form, assignedAdminsText: e.target.value })}
+              placeholder="e.g. Rohan Kulkarni, Meera Nair"
+            />
+            <p className="mt-1 text-[10px] text-slate-400">Duplicates are removed automatically. Leave blank if none assigned yet.</p>
+          </div>
         </form>
       </SaModal>
 
@@ -430,13 +598,13 @@ export function OrganizationsPage() {
         open={Boolean(selected)}
         title={selected?.name ?? ""}
         subtitle={`${selected?.code ?? ""} · Registered ${selected?.registrationDate ?? ""}`}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
         footer={
           selected && (
             <>
-              <SaButton variant="outline" onClick={() => setSelected(null)}>Close</SaButton>
+              <SaButton variant="outline" onClick={() => setSelectedId(null)}>Close</SaButton>
               {canEdit && (
-                <SaButton onClick={() => { const t = selected; setSelected(null); openEdit(t); }}>
+                <SaButton onClick={() => { const t = selected; setSelectedId(null); openEdit(t); }}>
                   Edit Details
                 </SaButton>
               )}
@@ -472,17 +640,22 @@ export function OrganizationsPage() {
               </div>
             </div>
 
-            <div className="flex gap-1 border-b border-slate-200">
-              {(["overview", "users", "courses"] as const).map((t) => (
+            <div className="flex flex-wrap gap-1 border-b border-slate-200">
+              {(["overview", "users", "courses", "memberships", "teams", "assignments", "learning"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setDrawerTab(t)}
-                  className={`border-b-2 px-3 py-2 font-bold capitalize cursor-pointer ${
+                  className={`border-b-2 px-2.5 py-2 text-[11px] font-bold capitalize cursor-pointer ${
                     drawerTab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"
                   }`}
                 >
-                  {t} {t === "users" ? `(${selectedUsers.length})` : t === "courses" ? `(${selectedCourses.length})` : ""}
+                  {t}
+                  {t === "users" ? ` (${selectedUsers.length})` : ""}
+                  {t === "courses" ? ` (${selectedCourses.length})` : ""}
+                  {t === "memberships" ? ` (${activeMemberships.length})` : ""}
+                  {t === "teams" ? ` (${selectedTeams.length})` : ""}
+                  {t === "assignments" ? ` (${selectedAssignments.length})` : ""}
                 </button>
               ))}
             </div>
@@ -495,6 +668,18 @@ export function OrganizationsPage() {
                   <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Email</dt><dd className="font-medium text-slate-900">{selected.contactEmail}</dd></div>
                   <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Phone</dt><dd className="font-medium text-slate-900">{selected.contactPhone || "—"}</dd></div>
                   <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Address</dt><dd className="text-right font-medium text-slate-900">{selected.address || "—"}</dd></div>
+                  <div className="flex justify-between gap-3 px-3.5 py-2.5">
+                    <dt className="text-slate-500 shrink-0">Assigned Admins</dt>
+                    <dd className="flex flex-wrap justify-end gap-1">
+                      {selected.assignedAdmins.length > 0 ? (
+                        selected.assignedAdmins.map((admin) => (
+                          <SaBadge key={admin} tone="accent">{admin}</SaBadge>
+                        ))
+                      ) : (
+                        <span className="text-slate-400">None assigned</span>
+                      )}
+                    </dd>
+                  </div>
                   <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Renewal (Simulated)</dt><dd className="font-semibold text-indigo-700">{selected.renewalDate}</dd></div>
                 </dl>
               </>
@@ -535,6 +720,347 @@ export function OrganizationsPage() {
                 )}
               </div>
             )}
+
+            {drawerTab === "memberships" && (
+              <div className="space-y-3">
+                {canEdit && (
+                  <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                    <p className="font-bold text-slate-900">Add Member to Organization</p>
+                    {memberError && <p className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">{memberError}</p>}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <select aria-label="Select member to add" className="sa-select" value={memberUserId} onChange={(e) => { setMemberUserId(e.target.value); setMemberError(null); }}>
+                        <option value="">Select existing user...</option>
+                        {addableUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.fullName} ({u.roleLabel}{!u.organizationId ? " · Individual" : ""})
+                          </option>
+                        ))}
+                      </select>
+                      <select aria-label="Initial team (optional)" className="sa-select" value={memberTeamId} onChange={(e) => setMemberTeamId(e.target.value)}>
+                        <option value="">No team (optional)</option>
+                        {selectedTeams.filter((t) => t.status === "active").map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <SaButton size="sm" onClick={handleAddMember} disabled={!memberUserId}>Add Member</SaButton>
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="mb-1.5 font-bold text-slate-900">Active Memberships ({activeMemberships.length})</h3>
+                  {activeMemberships.length === 0 ? (
+                    <p className="text-slate-500">No active memberships recorded for this organization.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {activeMemberships.map((m) => {
+                        const memberUser = userById.get(m.userId);
+                        return (
+                          <div key={m.id} className="space-y-1.5 rounded-xl border border-slate-200 px-3 py-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <p className="font-semibold text-slate-900">{memberUser?.fullName ?? m.userId}</p>
+                                <p className="text-[11px] text-slate-500">
+                                  {memberUser?.roleLabel ?? m.role} · Joined {m.joinedAt}
+                                  {m.teamName ? ` · Team: ${m.teamName}` : ""}
+                                </p>
+                              </div>
+                              <SaBadge tone="success">Active</SaBadge>
+                            </div>
+                            {canEdit && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                <select
+                                  aria-label={`Team for ${memberUser?.fullName ?? m.userId}`}
+                                  className="sa-select h-8 w-auto min-w-[140px] py-1 text-[11px]"
+                                  value={m.teamId ?? ""}
+                                  onChange={(e) => {
+                                    const res = saActions.assignMemberToTeam(m.id, e.target.value || null, actor);
+                                    if (!res.ok) setMemberError(res.error ?? "Could not update team.");
+                                    else setMemberError(null);
+                                  }}
+                                >
+                                  <option value="">No team</option>
+                                  {selectedTeams.map((t) => (
+                                    <option key={t.id} value={t.id}>{t.name}</option>
+                                  ))}
+                                </select>
+                                <SaButton
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setLeaveTarget({
+                                      id: m.id,
+                                      userName: memberUser?.fullName ?? m.userId,
+                                      orgName: selected.name,
+                                    })
+                                  }
+                                >
+                                  Record Exit
+                                </SaButton>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="mb-1.5 font-bold text-slate-900">Former / Left Memberships ({formerMemberships.length})</h3>
+                  {formerMemberships.length === 0 ? (
+                    <p className="text-slate-500">No former membership history.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {formerMemberships.map((m) => {
+                        const memberUser = userById.get(m.userId);
+                        return (
+                          <div key={m.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                            <div>
+                              <p className="font-semibold text-slate-900">{memberUser?.fullName ?? m.userId}</p>
+                              <p className="text-[11px] text-slate-500">
+                                Joined {m.joinedAt} · Left {m.leftAt ?? "—"}
+                                {m.teamName ? ` · Last Team: ${m.teamName}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <SaBadge tone="neutral">Left</SaBadge>
+                              {canEdit && (
+                                <SaButton
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    const res = saActions.updateOrganizationMembershipStatus(m.id, "active", actor);
+                                    if (!res.ok) setMemberError(res.error ?? "Could not reactivate.");
+                                  }}
+                                >
+                                  Reactivate
+                                </SaButton>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {drawerTab === "teams" && (
+              <div className="space-y-3">
+                {canEdit && (
+                  <div className="flex justify-end">
+                    <SaButton size="sm" onClick={openCreateTeam}>
+                      <Plus className="size-3.5" /> Create Team
+                    </SaButton>
+                  </div>
+                )}
+                {selectedOverview && selectedOverview.teamSummaries.length === 0 ? (
+                  <p className="text-slate-500">No teams created for this organization yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {(selectedOverview?.teamSummaries ?? []).map(({ team, memberCount, assignmentsCount }) => {
+                      const lead = team.leadUserId ? userById.get(team.leadUserId) : undefined;
+                      return (
+                        <div key={team.id} className="rounded-xl border border-slate-200 px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-semibold text-slate-900">{team.name}</p>
+                              {team.description && <p className="mt-0.5 text-[11px] text-slate-600">{team.description}</p>}
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Lead: {lead?.fullName ?? "Unassigned"} · {memberCount} active member(s) · {assignmentsCount} assigned course(s)
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <SaStatusBadge status={team.status} />
+                              {canEdit && (
+                                <SaButton size="sm" variant="outline" onClick={() => openEditTeam(team)}>
+                                  Edit
+                                </SaButton>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {drawerTab === "assignments" && (
+              <div className="space-y-3">
+                {canEdit && (
+                  <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                    <p className="font-bold text-slate-900">Assign Course to Organization</p>
+                    <p className="text-[10px] text-slate-500">
+                      Only Organization-Only and Shared (Both Markets) courses can be assigned. Assignments are separate from individual marketplace enrollments.
+                    </p>
+                    {assignError && <p className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">{assignError}</p>}
+                    <select aria-label="Select eligible course" className="sa-select" value={assignCourseId} onChange={(e) => { setAssignCourseId(e.target.value); setAssignError(null); }}>
+                      <option value="">Select eligible course...</option>
+                      {eligibleAssignCourses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title} ({c.marketAvailability === "both" ? "Both Markets" : "Org Only"})
+                        </option>
+                      ))}
+                    </select>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <select aria-label="Assign to team (optional)" className="sa-select" value={assignTeamId} onChange={(e) => setAssignTeamId(e.target.value)}>
+                        <option value="">No team</option>
+                        {selectedTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                      <select aria-label="Assign to batch (optional)" className="sa-select" value={assignBatchId} onChange={(e) => setAssignBatchId(e.target.value)}>
+                        <option value="">No batch</option>
+                        {store.batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </select>
+                      <input type="date" aria-label="Assignment due date" className="sa-input" value={assignDueDate} onChange={(e) => setAssignDueDate(e.target.value)} />
+                    </div>
+                    <div>
+                      <p className="mb-1 text-[11px] font-semibold text-slate-700">Recipients (Active Members)</p>
+                      {activeMemberships.length === 0 ? (
+                        <p className="text-[11px] text-slate-500">Add active members in the Memberships tab first.</p>
+                      ) : (
+                        <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2">
+                          {activeMemberships.map((m) => {
+                            const u = userById.get(m.userId);
+                            const checked = assignRecipientIds.includes(m.userId);
+                            return (
+                              <label key={m.id} className="inline-flex items-center gap-1.5 text-[11px] text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setAssignRecipientIds((prev) =>
+                                      checked ? prev.filter((id) => id !== m.userId) : [...prev, m.userId]
+                                    )
+                                  }
+                                />
+                                {u?.fullName ?? m.userId}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <SaButton size="sm" onClick={handleCreateAssignment}>Assign Course</SaButton>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {selectedAssignments.length === 0 ? (
+                    <p className="text-slate-500">No course assignments recorded for this organization.</p>
+                  ) : (
+                    selectedAssignments.map((a) => {
+                      const crs = courseById.get(a.courseId);
+                      const team = a.teamId ? selectedTeams.find((t) => t.id === a.teamId) : undefined;
+                      return (
+                        <div key={a.id} className="space-y-1.5 rounded-xl border border-slate-200 px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-900">{crs?.title ?? a.courseId}</p>
+                              <p className="text-[11px] text-slate-500">
+                                {a.assignedToUserIds.length} learner(s)
+                                {team ? ` · Team: ${team.name}` : ""}
+                                {a.dueDate ? ` · Due ${a.dueDate}` : ""}
+                              </p>
+                            </div>
+                            <SaBadge
+                              tone={
+                                a.status === "completed"
+                                  ? "success"
+                                  : a.status === "in_progress"
+                                    ? "info"
+                                    : a.status === "cancelled"
+                                      ? "neutral"
+                                      : "warning"
+                              }
+                            >
+                              {a.status.replace(/_/g, " ")}
+                            </SaBadge>
+                          </div>
+                          {canEdit && a.status !== "cancelled" && a.status !== "completed" && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {a.status === "assigned" && (
+                                <SaButton size="sm" variant="outline" onClick={() => handleAssignmentStatus(a.id, "in_progress")}>
+                                  Mark In Progress
+                                </SaButton>
+                              )}
+                              <SaButton size="sm" variant="outline" onClick={() => handleAssignmentStatus(a.id, "completed")}>
+                                Mark Completed
+                              </SaButton>
+                              <SaButton
+                                size="sm"
+                                variant="danger"
+                                onClick={() => setCancelAssignTarget({ id: a.id, courseTitle: crs?.title ?? a.courseId })}
+                              >
+                                Cancel Assignment
+                              </SaButton>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {drawerTab === "learning" && selectedOverview && (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] text-indigo-900">
+                  Metrics reflect organization memberships, course assignments, and <strong>organization-assigned</strong> enrollments only. Individual marketplace activity is excluded.
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-2.5 text-center">
+                    <p className="text-base font-bold text-slate-900">{selectedOverview.totalOrgLearners}</p>
+                    <p className="text-[10px] font-semibold text-slate-500">Org Learners</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 text-center">
+                    <p className="text-base font-bold text-slate-900">{selectedOverview.activeMemberships}</p>
+                    <p className="text-[10px] font-semibold text-slate-500">Active Members</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 text-center">
+                    <p className="text-base font-bold text-slate-900">{selectedOverview.formerMemberships}</p>
+                    <p className="text-[10px] font-semibold text-slate-500">Former Members</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 text-center">
+                    <p className="text-base font-bold text-slate-900">
+                      {selectedOverview.averageProgressPct !== null ? `${selectedOverview.averageProgressPct}%` : "N/A"}
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-500">Avg Progress</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg border border-slate-200 p-2 text-center"><p className="font-bold text-slate-900">{selectedOverview.totalAssignments}</p><p className="text-[10px] text-slate-500">Total Assigned</p></div>
+                  <div className="rounded-lg border border-slate-200 p-2 text-center"><p className="font-bold text-indigo-700">{selectedOverview.inProgressAssignments}</p><p className="text-[10px] text-slate-500">In Progress</p></div>
+                  <div className="rounded-lg border border-slate-200 p-2 text-center"><p className="font-bold text-emerald-700">{selectedOverview.completedAssignments}</p><p className="text-[10px] text-slate-500">Completed</p></div>
+                  <div className="rounded-lg border border-slate-200 p-2 text-center"><p className="font-bold text-slate-600">{selectedOverview.cancelledAssignments}</p><p className="text-[10px] text-slate-500">Cancelled</p></div>
+                </div>
+                <div>
+                  <h3 className="mb-1.5 font-bold text-slate-900">Org-Assigned Learner Progress ({selectedOverview.orgEnrollments.length})</h3>
+                  {selectedOverview.orgEnrollments.length === 0 ? (
+                    <p className="text-slate-500">No organization-assigned enrollment records yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {selectedOverview.orgEnrollments.map((e) => (
+                        <div key={e.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2">
+                          <div className="min-w-0 pr-2">
+                            <p className="truncate font-semibold text-slate-900">{e.studentName}</p>
+                            <p className="truncate text-[11px] text-slate-500">{e.courseTitle}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="font-bold text-slate-900">{e.progressPct}%</p>
+                            <p className="text-[10px] capitalize text-slate-500">{e.status}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </SaDrawer>
@@ -550,6 +1076,78 @@ export function OrganizationsPage() {
           setConfirmAction(null);
         }}
       />
+
+      <SaConfirmDialog
+        open={Boolean(leaveTarget)}
+        title="Record Organization Exit"
+        message={`Mark ${leaveTarget?.userName ?? ""} as left from ${leaveTarget?.orgName ?? ""}? Their user account, membership history, and personal marketplace enrollments will be preserved.`}
+        confirmLabel="Record Exit"
+        tone="danger"
+        onCancel={() => setLeaveTarget(null)}
+        onConfirm={() => {
+          if (leaveTarget) saActions.leaveOrganization(leaveTarget.id, actor);
+          setLeaveTarget(null);
+        }}
+      />
+
+      <SaConfirmDialog
+        open={Boolean(cancelAssignTarget)}
+        title="Cancel Course Assignment"
+        message={`Cancel the assignment for "${cancelAssignTarget?.courseTitle ?? ""}"? History will be preserved as cancelled.`}
+        confirmLabel="Cancel Assignment"
+        tone="danger"
+        onCancel={() => setCancelAssignTarget(null)}
+        onConfirm={() => {
+          if (cancelAssignTarget) handleAssignmentStatus(cancelAssignTarget.id, "cancelled");
+          setCancelAssignTarget(null);
+        }}
+      />
+
+      <SaModal
+        open={teamModalOpen}
+        title={editingTeam ? `Edit Team: ${editingTeam.name}` : "Create Organization Team"}
+        description={selected ? `Team belongs to ${selected.name}.` : ""}
+        onClose={() => setTeamModalOpen(false)}
+        footer={
+          <>
+            <SaButton variant="outline" onClick={() => setTeamModalOpen(false)}>Cancel</SaButton>
+            <SaButton onClick={(e) => handleSaveTeam(e as unknown as FormEvent)}>
+              {editingTeam ? "Save Team" : "Create Team"}
+            </SaButton>
+          </>
+        }
+      >
+        <form onSubmit={handleSaveTeam} className="space-y-3 text-xs">
+          {teamError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{teamError}</div>}
+          <div>
+            <label htmlFor="sa-team-name" className="mb-1 block font-semibold text-slate-700">Team Name *</label>
+            <input id="sa-team-name" className="sa-input" value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="e.g. Platform Engineering Cohort" />
+          </div>
+          <div>
+            <label htmlFor="sa-team-desc" className="mb-1 block font-semibold text-slate-700">Description</label>
+            <textarea id="sa-team-desc" rows={2} className="sa-textarea" value={teamForm.description} onChange={(e) => setTeamForm({ ...teamForm, description: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="sa-team-lead" className="mb-1 block font-semibold text-slate-700">Team Lead (optional)</label>
+              <select id="sa-team-lead" className="sa-select" value={teamForm.leadUserId} onChange={(e) => setTeamForm({ ...teamForm, leadUserId: e.target.value })}>
+                <option value="">Unassigned</option>
+                {activeMemberships.map((m) => {
+                  const u = userById.get(m.userId);
+                  return <option key={m.id} value={m.userId}>{u?.fullName ?? m.userId}</option>;
+                })}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sa-team-status" className="mb-1 block font-semibold text-slate-700">Status</label>
+              <select id="sa-team-status" className="sa-select" value={teamForm.status} onChange={(e) => setTeamForm({ ...teamForm, status: e.target.value as "active" | "inactive" })}>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+        </form>
+      </SaModal>
     </div>
   );
 }

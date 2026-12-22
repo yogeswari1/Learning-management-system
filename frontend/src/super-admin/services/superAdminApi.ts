@@ -83,12 +83,22 @@ export async function tryFetchLiveCourses(): Promise<SaCourseRecord[]> {
           : rawStatus === "submitted"
             ? "pending_approval"
             : "draft";
+      const explicitOrgId =
+        typeof row.organization_id === "string" && row.organization_id.trim()
+          ? row.organization_id.trim()
+          : undefined;
+      const explicitOrgName =
+        typeof row.organization_name === "string" && row.organization_name.trim()
+          ? row.organization_name.trim()
+          : typeof row.organization === "string" && row.organization.trim()
+            ? row.organization.trim()
+            : undefined;
       return {
         id: `live-crs-${String(row.id ?? Math.random())}`,
         courseCode: `API-${String(row.id ?? "").slice(0, 6).toUpperCase()}`,
         title: String(row.title ?? "Untitled Course"),
-        organizationId: "org-hrx-core",
-        organizationName: "HRX Academy Global (Live)",
+        organizationId: explicitOrgId,
+        organizationName: explicitOrgName ?? "Not specified",
         instructorName: String(row.instructor_name ?? row.instructor_email ?? "Instructor"),
         instructorEmail: String(row.instructor_email ?? ""),
         description: String(row.description ?? ""),
@@ -121,20 +131,33 @@ export async function tryFetchLiveCertificates(): Promise<SaCertificateRecord[]>
     const res = await authenticatedFetch("/api/v1/certificates/?page=1&page_size=50", { method: "GET" });
     if (!res.ok) return [];
     const data = (await res.json()) as { results?: Array<Record<string, unknown>> };
-    return (data.results ?? []).map((row) => ({
-      id: `live-cert-${String(row.id ?? Math.random())}`,
-      certificateCode: String(row.certificate_code ?? "CERT"),
-      studentName: String(row.learner_name ?? "Learner"),
-      studentEmail: String(row.learner_email ?? ""),
-      organizationName: "HRX Academy Global (Live)",
-      courseTitle: String(row.course_title ?? "Course"),
-      instructorName: "Assigned Instructor",
-      issuedAt: String(row.issued_at ?? "").slice(0, 10),
-      status: String(row.status) === "revoked" ? "revoked" : "issued",
-      verificationHash: String(row.certificate_code ?? "verified"),
-      history: [],
-      source: "live_api",
-    }));
+    return (data.results ?? []).map((row) => {
+      const explicitOrgId =
+        typeof row.organization_id === "string" && row.organization_id.trim()
+          ? row.organization_id.trim()
+          : undefined;
+      const explicitOrgName =
+        typeof row.organization_name === "string" && row.organization_name.trim()
+          ? row.organization_name.trim()
+          : typeof row.organization === "string" && row.organization.trim()
+            ? row.organization.trim()
+            : undefined;
+      return {
+        id: `live-cert-${String(row.id ?? Math.random())}`,
+        certificateCode: String(row.certificate_code ?? "CERT"),
+        studentName: String(row.learner_name ?? "Learner"),
+        studentEmail: String(row.learner_email ?? ""),
+        organizationId: explicitOrgId,
+        organizationName: explicitOrgName ?? "Not specified",
+        courseTitle: String(row.course_title ?? "Course"),
+        instructorName: "Assigned Instructor",
+        issuedAt: String(row.issued_at ?? "").slice(0, 10),
+        status: String(row.status) === "revoked" ? "revoked" : "issued",
+        verificationHash: String(row.certificate_code ?? "verified"),
+        history: [],
+        source: "live_api",
+      };
+    });
   } catch {
     return [];
   }

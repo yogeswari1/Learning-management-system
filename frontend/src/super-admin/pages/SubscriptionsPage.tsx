@@ -15,6 +15,7 @@ import {
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import {
   saActions,
+  saSelectors,
   useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
@@ -31,6 +32,7 @@ export function SubscriptionsPage() {
   const [tab, setTab] = useState<"assignments" | "plans" | "history">("assignments");
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<SaSubscriptionPlan | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
   const [planForm, setPlanForm] = useState({
     name: "",
     description: "",
@@ -49,6 +51,7 @@ export function SubscriptionsPage() {
 
   const openCreatePlan = () => {
     setEditingPlan(null);
+    setPlanError(null);
     setPlanForm({
       name: "",
       description: "Custom demonstration subscription tier.",
@@ -66,6 +69,7 @@ export function SubscriptionsPage() {
 
   const openEditPlan = (plan: SaSubscriptionPlan) => {
     setEditingPlan(plan);
+    setPlanError(null);
     setPlanForm({
       name: plan.name,
       description: plan.description,
@@ -83,17 +87,37 @@ export function SubscriptionsPage() {
 
   const handleSavePlan = (e: FormEvent) => {
     e.preventDefault();
-    if (!planForm.name.trim()) return;
+    if (!planForm.name.trim()) {
+      return setPlanError("Plan name is required.");
+    }
+    const price = Number(planForm.monthlyPriceUsd);
+    const duration = Number(planForm.durationDays);
+    const maxUsers = Number(planForm.maxUsers);
+    const maxCourses = Number(planForm.maxCourses);
+    const storageGb = Number(planForm.storageGb);
+    if (Number.isNaN(price) || price < 0) {
+      return setPlanError("Monthly price must be 0 or greater.");
+    }
+    if (Number.isNaN(duration) || duration < 7) {
+      return setPlanError("Duration must be at least 7 days.");
+    }
+    if (Number.isNaN(maxUsers) || maxUsers < 1) {
+      return setPlanError("Max users must be at least 1.");
+    }
+    if (Number.isNaN(maxCourses) || maxCourses < 0 || Number.isNaN(storageGb) || storageGb < 0) {
+      return setPlanError("Max courses and storage cannot be negative.");
+    }
+    setPlanError(null);
     saActions.savePlan(
       {
         name: planForm.name.trim(),
         description: planForm.description.trim(),
         tier: planForm.tier,
-        monthlyPriceUsd: Number(planForm.monthlyPriceUsd),
-        durationDays: Math.max(7, Number(planForm.durationDays)),
-        maxUsers: Number(planForm.maxUsers),
-        maxCourses: Number(planForm.maxCourses),
-        storageGb: Number(planForm.storageGb),
+        monthlyPriceUsd: price,
+        durationDays: duration,
+        maxUsers,
+        maxCourses,
+        storageGb,
         features: planForm.featuresText.split(",").map((s) => s.trim()).filter(Boolean),
         status: planForm.status,
       },
@@ -103,10 +127,16 @@ export function SubscriptionsPage() {
     setPlanModalOpen(false);
   };
 
-  const dist = store.plans.map((p) => ({
-    label: p.tier,
-    value: store.subscriptions.filter((s) => s.tier === p.tier).length,
-  }));
+  const knownPlanIds = new Set(store.plans.map((p) => p.id));
+  const dist = [
+    ...store.plans.map((p) => ({
+      label: p.name,
+      value: store.subscriptions.filter((s) => s.planId === p.id).length,
+    })),
+    ...(store.subscriptions.some((s) => !knownPlanIds.has(s.planId))
+      ? [{ label: "Unlinked", value: store.subscriptions.filter((s) => !knownPlanIds.has(s.planId)).length }]
+      : []),
+  ];
 
   return (
     <div className="space-y-5">
@@ -172,9 +202,10 @@ export function SubscriptionsPage() {
                           <input
                             type="checkbox"
                             checked={sub.autoRenew}
+                            disabled={!canEdit}
                             aria-label={`Auto renew for ${sub.organizationName}`}
-                            onChange={() => saActions.toggleAutoRenew(sub.id)}
-                            className="size-4 accent-indigo-600 cursor-pointer"
+                            onChange={() => { if (canEdit) saActions.toggleAutoRenew(sub.id); }}
+                            className="size-4 accent-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                           />
                         </td>
                         <td className="text-right">
@@ -229,6 +260,9 @@ export function SubscriptionsPage() {
                   <span className="text-xs font-medium text-slate-500"> / {plan.durationDays}d (sim)</span>
                 </p>
                 <p className="mt-1 text-xs text-slate-500">{plan.maxUsers.toLocaleString()} users · {plan.maxCourses} courses · {plan.storageGb} GB</p>
+                <p className="mt-1 text-[11px] font-semibold text-indigo-700">
+                  {saSelectors.getPlanAssignedOrgsCount(store, plan.id)} organization(s) assigned
+                </p>
                 <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
                   {plan.features.map((f) => <li key={f} className="flex items-center gap-2"><Check className="size-3.5 shrink-0 text-emerald-600" />{f}</li>)}
                 </ul>
@@ -269,6 +303,7 @@ export function SubscriptionsPage() {
 
       <SaModal open={planModalOpen} title={editingPlan ? `Edit ${editingPlan.name}` : "Create Simulated Plan"} onClose={() => setPlanModalOpen(false)} footer={<><SaButton variant="outline" onClick={() => setPlanModalOpen(false)}>Cancel</SaButton><SaButton onClick={(e) => handleSavePlan(e as unknown as FormEvent)}>Save Plan</SaButton></>}>
         <form onSubmit={handleSavePlan} className="space-y-3 text-xs">
+          {planError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-medium text-red-700">{planError}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div><label className="mb-1 block font-semibold text-slate-700">Plan Name *</label><input className="sa-input" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} /></div>
             <div><label className="mb-1 block font-semibold text-slate-700">Tier</label><select className="sa-select" value={planForm.tier} onChange={(e) => setPlanForm({ ...planForm, tier: e.target.value as SaPlanTier })}><option value="Free">Free</option><option value="Basic">Basic</option><option value="Premium">Premium</option><option value="Enterprise">Enterprise</option></select></div>

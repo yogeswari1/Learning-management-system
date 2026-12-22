@@ -10,6 +10,7 @@ import {
   SaModal,
   SaNoticeBanner,
   SaPageHeader,
+  SaPagination,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import {
@@ -47,10 +48,12 @@ export function SupportPage() {
   const actor = user?.full_name || user?.email || "Super Admin";
   const canCreate = useSaPermission("support", "create");
   const canEdit = useSaPermission("support", "edit");
+  const pageSize = store.settings.preferences.rowsPerPage || 8;
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | SaTicketStatus>("all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | SaTicketPriority>("all");
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteType, setNoteType] = useState<"response" | "internal_note">("response");
@@ -65,7 +68,7 @@ export function SupportPage() {
     requesterName: "",
     requesterEmail: "",
     requesterRole: "student" as SaSupportTicket["requesterRole"],
-    organizationId: store.organizations[0]?.id ?? "org-hrx-core",
+    organizationId: "",
     assignedTo: ADMINS[0],
   });
 
@@ -89,6 +92,10 @@ export function SupportPage() {
     });
   }, [store.tickets, search, statusFilter, priorityFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
     if (!form.subject.trim() || !form.description.trim()) {
@@ -97,9 +104,15 @@ export function SupportPage() {
     if (!form.requesterName.trim() || !isValidEmail(form.requesterEmail)) {
       return setCreateError("Enter a valid requester name and email.");
     }
-    saActions.createTicket(form, actor);
+    saActions.createTicket(
+      {
+        ...form,
+        organizationId: form.organizationId || undefined,
+      },
+      actor
+    );
     setCreateError(null);
-    setForm({ ...form, subject: "", description: "", requesterName: "", requesterEmail: "" });
+    setForm({ ...form, subject: "", description: "", requesterName: "", requesterEmail: "", organizationId: "" });
     setCreateOpen(false);
   };
 
@@ -148,14 +161,14 @@ export function SupportPage() {
       {filtered.length === 0 ? (
         <SaEmptyState icon={LifeBuoy} title="No tickets found" description="No support tickets match the selected filters." />
       ) : (
-        <div className="sa-surface p-4">
+        <div className="sa-surface space-y-3 p-4">
           <div className="sa-table-wrap">
             <table className="sa-table">
               <thead>
                 <tr><th>Ticket</th><th>Requester</th><th>Priority</th><th>Assigned To</th><th>Status</th><th>Resolved At</th><th className="text-right">Action</th></tr>
               </thead>
               <tbody>
-                {filtered.map((t) => (
+                {paged.map((t) => (
                   <tr key={t.id}>
                     <td>
                       <p className="font-semibold text-slate-900">{t.subject}</p>
@@ -174,6 +187,7 @@ export function SupportPage() {
               </tbody>
             </table>
           </div>
+          <SaPagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onPageChange={setPage} />
         </div>
       )}
 
@@ -189,7 +203,13 @@ export function SupportPage() {
           <div className="grid grid-cols-3 gap-3">
             <div><label className="mb-1 block font-semibold text-slate-700">Category</label><select className="sa-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as SaTicketCategory })}><option value="technical_issue">Technical</option><option value="account_issue">Account</option><option value="student_complaint">Student</option><option value="instructor_complaint">Instructor</option><option value="organization_issue">Organization</option></select></div>
             <div><label className="mb-1 block font-semibold text-slate-700">Priority</label><select className="sa-select" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as SaTicketPriority })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>
-            <div><label className="mb-1 block font-semibold text-slate-700">Organization</label><select className="sa-select" value={form.organizationId} onChange={(e) => setForm({ ...form, organizationId: e.target.value })}>{store.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+            <div>
+              <label htmlFor="sa-ticket-org" className="mb-1 block font-semibold text-slate-700">Organization</label>
+              <select id="sa-ticket-org" className="sa-select" value={form.organizationId} onChange={(e) => setForm({ ...form, organizationId: e.target.value })}>
+                <option value="">None — Individual Marketplace</option>
+                {store.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </div>
           </div>
         </form>
       </SaModal>

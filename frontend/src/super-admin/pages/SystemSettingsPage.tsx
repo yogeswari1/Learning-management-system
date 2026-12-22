@@ -3,11 +3,13 @@ import { RotateCcw, Save } from "lucide-react";
 
 import { useAuth } from "@/context/useAuth";
 import {
+  SaBadge,
   SaButton,
   SaNoticeBanner,
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
-import { saActions, useSaStore } from "@/super-admin/store/superAdminStore";
+import { createDefaultSettings } from "@/super-admin/data/demoData";
+import { saActions, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaSystemSettings } from "@/super-admin/types";
 import { isValidEmail, isValidPhone } from "@/super-admin/utils/validation";
 
@@ -17,10 +19,14 @@ export function SystemSettingsPage() {
   const { user } = useAuth();
   const store = useSaStore();
   const actor = user?.full_name || user?.email || "Super Admin";
+  const canEdit = useSaPermission("settings", "edit");
 
   const [tab, setTab] = useState<SettingsTab>("general");
   const [draft, setDraft] = useState<SaSystemSettings>(store.settings);
   const [error, setError] = useState<string | null>(null);
+
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(store.settings);
+  const sectionDirty = JSON.stringify(draft[tab]) !== JSON.stringify(store.settings[tab]);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -38,7 +44,14 @@ export function SystemSettingsPage() {
   };
 
   const handleResetSection = () => {
+    const defaultSection = createDefaultSettings()[tab];
     saActions.resetSettingsSection(tab, actor);
+    setDraft((prev) => ({ ...prev, [tab]: defaultSection }));
+    setError(null);
+  };
+
+  const handleDiscardChanges = () => {
+    setDraft(store.settings);
     setError(null);
   };
 
@@ -49,18 +62,32 @@ export function SystemSettingsPage() {
         description="Configure isolated Super Admin preferences with input validation, per-section reset, and audit logging."
         actions={
           <>
-            <SaButton type="button" variant="outline" onClick={handleResetSection}>
-              <RotateCcw className="size-3.5" /> Reset Section
-            </SaButton>
-            <SaButton type="submit">
-              <Save className="size-3.5" /> Save Settings
-            </SaButton>
+            {isDirty && (
+              <SaBadge tone="warning">
+                Unsaved {sectionDirty ? `(${tab})` : "changes"}
+              </SaBadge>
+            )}
+            {isDirty && (
+              <SaButton type="button" variant="outline" onClick={handleDiscardChanges}>
+                Cancel Changes
+              </SaButton>
+            )}
+            {canEdit && (
+              <>
+                <SaButton type="button" variant="outline" onClick={handleResetSection}>
+                  <RotateCcw className="size-3.5" /> Reset Section
+                </SaButton>
+                <SaButton type="submit" disabled={!isDirty}>
+                  <Save className="size-3.5" /> Save Settings
+                </SaButton>
+              </>
+            )}
           </>
         }
       />
 
-      <SaNoticeBanner tone="info" title="Portal Theme Isolation">
-        These settings affect ONLY the Super Admin Console. Student Portal and Instructor Portal themes, colors, and UI layouts are strictly preserved.
+      <SaNoticeBanner tone="info" title="Portal Theme Isolation & Simulated Policies">
+        These settings affect ONLY the Super Admin Console (local prototype preferences). Student Portal and Instructor Portal themes, colors, UI layouts, and live Django authentication policies are strictly unaffected.
       </SaNoticeBanner>
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">{error}</div>}
@@ -100,11 +127,11 @@ export function SystemSettingsPage() {
         )}
         {tab === "users" && (
           <>
-            <label className="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" className="size-4 accent-indigo-600" checked={draft.users.allowSelfRegistration} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, allowSelfRegistration: e.target.checked } })} /><span>Allow self-registration policy</span></label>
-            <label className="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" className="size-4 accent-indigo-600" checked={draft.users.requireEmailVerification} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, requireEmailVerification: e.target.checked } })} /><span>Require email verification for new demo accounts</span></label>
+            <label className="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" className="size-4 accent-indigo-600" checked={draft.users.allowSelfRegistration} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, allowSelfRegistration: e.target.checked } })} /><span>Allow self-registration policy (simulated prototype preference)</span></label>
+            <label className="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" className="size-4 accent-indigo-600" checked={draft.users.requireEmailVerification} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, requireEmailVerification: e.target.checked } })} /><span>Require email verification for new demo accounts (simulated)</span></label>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div><label className="mb-1 block font-semibold text-slate-700">Default New Account Status</label><select className="sa-select" value={draft.users.defaultAccountStatus} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, defaultAccountStatus: e.target.value as "active" | "pending" } })}><option value="active">Active</option><option value="pending">Pending Review</option></select></div>
-              <div><label className="mb-1 block font-semibold text-slate-700">Session Idle Timeout (mins)</label><input type="number" className="sa-input" value={draft.users.sessionIdleMinutes} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, sessionIdleMinutes: Number(e.target.value) } })} /></div>
+              <div><label className="mb-1 block font-semibold text-slate-700">Session Idle Timeout (mins, simulated)</label><input type="number" className="sa-input" value={draft.users.sessionIdleMinutes} onChange={(e) => setDraft({ ...draft, users: { ...draft.users, sessionIdleMinutes: Number(e.target.value) } })} /></div>
             </div>
           </>
         )}

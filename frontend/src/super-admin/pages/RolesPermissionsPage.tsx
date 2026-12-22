@@ -11,7 +11,7 @@ import {
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
 import { PERMISSION_CATEGORIES } from "@/super-admin/data/demoData";
-import { saActions, useSaStore } from "@/super-admin/store/superAdminStore";
+import { saActions, saSelectors, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaPermissionActionSet, SaPermissionCategory } from "@/super-admin/types";
 
 const ACTIONS: readonly (keyof SaPermissionActionSet)[] = [
@@ -26,6 +26,8 @@ export function RolesPermissionsPage() {
   const { user } = useAuth();
   const store = useSaStore();
   const actor = user?.full_name || user?.email || "Super Admin";
+  const canCreate = useSaPermission("roles", "create");
+  const canEdit = useSaPermission("roles", "edit");
 
   const [selectedId, setSelectedId] = useState(store.roles[1]?.id ?? store.roles[0]?.id ?? "");
   const selectedRole = store.roles.find((r) => r.id === selectedId) ?? store.roles[0];
@@ -75,9 +77,11 @@ export function RolesPermissionsPage() {
         title="Roles & Permissions"
         description="Manage 15-category administrative RBAC matrix with protected baseline roles and live prototype role preview."
         actions={
-          <SaButton onClick={() => setNewRoleOpen(true)}>
-            <Plus className="size-3.5" /> Create Admin Role
-          </SaButton>
+          canCreate ? (
+            <SaButton onClick={() => setNewRoleOpen(true)}>
+              <Plus className="size-3.5" /> Create Admin Role
+            </SaButton>
+          ) : undefined
         }
       />
 
@@ -129,8 +133,8 @@ export function RolesPermissionsPage() {
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{role.description}</p>
                 </button>
                 <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-400">
-                  <span>{role.assignedUsersCount} assigned · {role.updatedAt}</span>
-                  {!role.isSystem && !role.isProtected && (
+                  <span>{saSelectors.getRoleAssignedCount(store, role.slug)} assigned · {role.updatedAt}</span>
+                  {canEdit && !role.isSystem && !role.isProtected && (
                     <button
                       type="button"
                       onClick={() => setDeleteTargetId(role.id)}
@@ -155,8 +159,9 @@ export function RolesPermissionsPage() {
                   : "Toggle capabilities across all 15 platform modules and save changes."}
               </p>
             </div>
-            {!selectedRole.isProtected && (
+            {canEdit && !selectedRole.isProtected && (
               <div className="flex items-center gap-2">
+                {draftPerms && <SaBadge tone="warning">Unsaved changes</SaBadge>}
                 {draftPerms && <SaButton variant="outline" size="sm" onClick={() => setDraftPerms(null)}>Discard</SaButton>}
                 <SaButton size="sm" disabled={!draftPerms} onClick={handleSave}>
                   <Save className="size-3.5" /> Save Permissions
@@ -185,7 +190,7 @@ export function RolesPermissionsPage() {
                         <input
                           type="checkbox"
                           checked={Boolean(activePerms[cat.key]?.[action])}
-                          disabled={selectedRole.isProtected}
+                          disabled={!canEdit || selectedRole.isProtected}
                           aria-label={`${selectedRole.name} ${cat.label} ${action}`}
                           onChange={() => togglePerm(cat.key, action)}
                           className="size-4 accent-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"

@@ -3,29 +3,36 @@ import { Award, Eye, Plus, RefreshCw, Search } from "lucide-react";
 
 import { useAuth } from "@/context/useAuth";
 import {
+  SaBadge,
   SaButton,
   SaDrawer,
   SaEmptyState,
   SaModal,
   SaNoticeBanner,
   SaPageHeader,
+  SaPagination,
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import { tryFetchLiveCertificates } from "@/super-admin/services/superAdminApi";
-import { saActions, useSaStore } from "@/super-admin/store/superAdminStore";
+import { saActions, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaCertificateRecord } from "@/super-admin/types";
 
 export function CertificatesPage() {
   const { user } = useAuth();
   const store = useSaStore();
   const actor = user?.full_name || user?.email || "Super Admin";
+  const canCreate = useSaPermission("certificates", "create");
+  const canEdit = useSaPermission("certificates", "edit");
+  const pageSize = store.settings.preferences.rowsPerPage || 8;
 
   const [liveCerts, setLiveCerts] = useState<SaCertificateRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "issued" | "revoked">("all");
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedLive, setSelectedLive] = useState<SaCertificateRecord | null>(null);
 
@@ -33,15 +40,30 @@ export function CertificatesPage() {
   const students = store.users.filter((u) => u.role === "student");
   const [studentId, setStudentId] = useState(students[0]?.id ?? "");
   const [courseId, setCourseId] = useState(store.courses[0]?.id ?? "");
+  const [enrollmentId, setEnrollmentId] = useState("");
   const [issueError, setIssueError] = useState<string | null>(null);
+
+  const completedEnrollmentsForStudent = useMemo(
+    () =>
+      store.enrollments.filter(
+        (e) => e.studentId === studentId && e.status === "completed"
+      ),
+    [store.enrollments, studentId]
+  );
 
   const [revokeReason, setRevokeReason] = useState("");
   const [revokeError, setRevokeError] = useState<string | null>(null);
 
   const syncLive = async () => {
     setLoading(true);
+    setSyncStatus(null);
     const data = await tryFetchLiveCertificates();
     setLiveCerts(data);
+    setSyncStatus(
+      data.length > 0
+        ? `Synced ${data.length} live backend certificate(s).`
+        : "No live backend certificates returned (backend may be unreachable or empty). Showing prototype registry only."
+    );
     setLoading(false);
   };
 
@@ -71,6 +93,10 @@ export function CertificatesPage() {
     });
   }, [allCerts, search, statusFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const selected = useMemo(
     () => selectedLive ?? store.certificates.find((c) => c.id === selectedId) ?? null,
     [selectedLive, selectedId, store.certificates]
@@ -78,9 +104,22 @@ export function CertificatesPage() {
 
   const handleIssue = (e: FormEvent) => {
     e.preventDefault();
-    const res = saActions.issueDemoCertificate(studentId, courseId, actor);
+    const linked = enrollmentId
+      ? store.enrollments.find((enr) => enr.id === enrollmentId)
+      : undefined;
+    if (enrollmentId && (!linked || linked.studentId !== studentId || linked.status !== "completed")) {
+      return setIssueError("Selected enrollment must be a completed record belonging to the chosen student.");
+    }
+    const targetCourseId = linked ? linked.courseId : courseId;
+    const res = saActions.issueDemoCertificate(
+      studentId,
+      targetCourseId,
+      actor,
+      linked ? { enrollmentId: linked.id, completionRoute: linked.source } : undefined
+    );
     if (!res.ok) return setIssueError(res.error ?? "Select valid student and course.");
     setIssueError(null);
+    setEnrollmentId("");
     setIssueOpen(false);
   };
 
@@ -102,9 +141,11 @@ export function CertificatesPage() {
             <SaButton variant="outline" onClick={() => void syncLive()} disabled={loading}>
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Sync Live Registry
             </SaButton>
-            <SaButton onClick={() => setIssueOpen(true)}>
-              <Plus className="size-3.5" /> Issue Demo Certificate
-            </SaButton>
+            {canCreate && (
+              <SaButton onClick={() => setIssueOpen(true)}>
+                <Plus className="size-3.5" /> Issue Demo Certificate
+              </SaButton>
+            )}
           </>
         }
       />
@@ -112,6 +153,12 @@ export function CertificatesPage() {
       <SaNoticeBanner tone={liveCerts.length > 0 ? "success" : "info"} title={liveCerts.length > 0 ? "Live + Demo Registry" : "Prototype Certificate Registry"}>
         Revoking or restoring a demonstration certificate updates Dashboard counts and Audit Logs locally only — it does NOT revoke actual backend certificates.
       </SaNoticeBanner>
+
+      {syncStatus && (
+        <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-700">
+          {syncStatus}
+        </div>
+      )}
 
       <div className="sa-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
@@ -130,17 +177,26 @@ export function CertificatesPage() {
       {filtered.length === 0 ? (
         <SaEmptyState icon={Award} title="No certificates found" description="Try updating your search or status filter." />
       ) : (
-        <div className="sa-surface p-4">
+        <div className="sa-surface space-y-3 p-4">
           <div className="sa-table-wrap">
             <table className="sa-table">
-              <thead><tr><th>Certificate ID</th><th>Student</th><th>Course</th><th>Organization</th><th>Issued</th><th>Status</th><th>Source</th><th className="text-right">Details</th></tr></thead>
+              <thead><tr><th>Certificate ID</th><th>Student</th><th>Course</th><th>Route / Affiliation</th><th>Issued</th><th>Status</th><th>Source</th><th className="text-right">Details</th></tr></thead>
               <tbody>
-                {filtered.map((c) => (
+                {paged.map((c) => (
                   <tr key={c.id}>
                     <td className="font-mono text-xs font-semibold text-indigo-700">{c.certificateCode}</td>
                     <td><p className="font-semibold text-slate-900">{c.studentName}</p><p className="text-[11px] text-slate-500">{c.studentEmail}</p></td>
                     <td className="max-w-[220px] truncate">{c.courseTitle}</td>
-                    <td>{c.organizationName}</td>
+                    <td>
+                      <div className="flex flex-col items-start gap-1">
+                        <span>{c.organizationName}</span>
+                        {c.completionRoute && (
+                          <SaBadge tone={c.completionRoute === "individual_marketplace" ? "success" : "info"}>
+                            {c.completionRoute === "individual_marketplace" ? "Individual Marketplace" : "Organization Assigned"}
+                          </SaBadge>
+                        )}
+                      </div>
+                    </td>
                     <td className="text-xs text-slate-500 whitespace-nowrap">{c.issuedAt}</td>
                     <td><SaStatusBadge status={c.status} /></td>
                     <td><SaSourceBadge source={c.source} /></td>
@@ -154,14 +210,47 @@ export function CertificatesPage() {
               </tbody>
             </table>
           </div>
+          <SaPagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onPageChange={setPage} />
         </div>
       )}
 
       <SaModal open={issueOpen} title="Issue Demonstration Certificate" description="Must reference a valid student and course in the prototype store." onClose={() => setIssueOpen(false)} footer={<><SaButton variant="outline" onClick={() => setIssueOpen(false)}>Cancel</SaButton><SaButton onClick={(e) => handleIssue(e as unknown as FormEvent)}>Issue Certificate</SaButton></>}>
         <form onSubmit={handleIssue} className="space-y-3 text-xs">
           {issueError && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{issueError}</p>}
-          <div><label className="mb-1 block font-semibold text-slate-700">Student *</label><select className="sa-select" value={studentId} onChange={(e) => setStudentId(e.target.value)}>{students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.email})</option>)}</select></div>
-          <div><label className="mb-1 block font-semibold text-slate-700">Course *</label><select className="sa-select" value={courseId} onChange={(e) => setCourseId(e.target.value)}>{store.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></div>
+          <div>
+            <label htmlFor="sa-cert-student" className="mb-1 block font-semibold text-slate-700">Student *</label>
+            <select id="sa-cert-student" className="sa-select" value={studentId} onChange={(e) => { setStudentId(e.target.value); setEnrollmentId(""); setIssueError(null); }}>
+              {students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.email})</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="sa-cert-enrollment" className="mb-1 block font-semibold text-slate-700">Linked Completed Enrollment (optional)</label>
+            <select
+              id="sa-cert-enrollment"
+              className="sa-select"
+              value={enrollmentId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setEnrollmentId(nextId);
+                const match = completedEnrollmentsForStudent.find((enr) => enr.id === nextId);
+                if (match) setCourseId(match.courseId);
+                setIssueError(null);
+              }}
+            >
+              <option value="">Manual issuance (no linked enrollment)</option>
+              {completedEnrollmentsForStudent.map((enr) => (
+                <option key={enr.id} value={enr.id}>
+                  {enr.courseTitle} — {enr.source === "individual_marketplace" ? "Individual Marketplace" : "Organization Assigned"} ({enr.id})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="sa-cert-course" className="mb-1 block font-semibold text-slate-700">Course *</label>
+            <select id="sa-cert-course" className="sa-select" disabled={Boolean(enrollmentId)} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+              {store.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </div>
         </form>
       </SaModal>
 
@@ -179,10 +268,25 @@ export function CertificatesPage() {
             <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Status</dt><dd><SaStatusBadge status={selected.status} /></dd></div>
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Organization</dt><dd className="font-medium text-slate-900">{selected.organizationName}</dd></div>
+              <div className="flex justify-between px-3.5 py-2.5">
+                <dt className="text-slate-500">Completion Route</dt>
+                <dd>
+                  {selected.completionRoute ? (
+                    <SaBadge tone={selected.completionRoute === "individual_marketplace" ? "success" : "info"}>
+                      {selected.completionRoute === "individual_marketplace" ? "Individual Marketplace" : "Organization Assigned"}
+                    </SaBadge>
+                  ) : (
+                    <span className="text-slate-400">Not linked</span>
+                  )}
+                </dd>
+              </div>
+              {selected.enrollmentId && (
+                <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Enrollment ID</dt><dd className="font-mono text-slate-700">{selected.enrollmentId}</dd></div>
+              )}
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Issued Date</dt><dd className="font-medium text-slate-900">{selected.issuedAt}</dd></div>
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Hash</dt><dd className="font-mono text-slate-700">{selected.verificationHash}</dd></div>
             </dl>
-            {selected.source !== "live_api" && (
+            {canEdit && selected.source !== "live_api" && (
               selected.status === "issued" ? (
                 <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/70 p-3">
                   <label className="block font-bold text-red-900">Revoke Demo Certificate (Reason Required)</label>

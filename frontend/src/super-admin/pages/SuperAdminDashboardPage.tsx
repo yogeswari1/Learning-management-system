@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Award,
+  Bell,
   BookOpen,
   Building2,
   CheckCircle2,
-  Clock,
   CreditCard,
   GraduationCap,
   LifeBuoy,
@@ -60,9 +61,71 @@ export function SuperAdminDashboardPage() {
     };
   }, []);
 
-  // ALL statistics derived dynamically from current prototype store!
+  // ALL statistics derived dynamically from current prototype store via centralized selector
   const metrics = saSelectors.getDashboardMetrics(store);
+  const dualMetrics = saSelectors.getDualMarketMetrics(store);
   const activeRole = saSelectors.getActiveRole(store);
+
+  const pendingCourseReviews = Math.max(0, metrics.pendingApprovals - metrics.pendingOrganizations);
+  const expiringOrExpiredSubs = metrics.expiringSubscriptions + metrics.expiredSubscriptions;
+
+  // Action Center: show only genuinely actionable items backed by current store data
+  const actionCenterItems = [
+    {
+      id: "course-reviews",
+      label: "Pending Course Reviews",
+      detail: "Submitted or under-review courses awaiting governance decision",
+      count: pendingCourseReviews,
+      to: "/super-admin/courses",
+      tone: "violet" as const,
+      icon: BookOpen,
+    },
+    {
+      id: "org-approvals",
+      label: "Pending Organization Approvals",
+      detail: "Tenant registrations awaiting activation or rejection",
+      count: metrics.pendingOrganizations,
+      to: "/super-admin/organizations",
+      tone: "warning" as const,
+      icon: Building2,
+    },
+    {
+      id: "support-tickets",
+      label: "Open or Escalated Complaints",
+      detail: "Unresolved support tickets needing admin follow-up",
+      count: metrics.openTickets,
+      to: "/super-admin/support",
+      tone: "danger" as const,
+      icon: LifeBuoy,
+    },
+    {
+      id: "expiring-subs",
+      label: "Expiring / Expired Subscriptions",
+      detail: "Simulated plan renewals requiring attention",
+      count: expiringOrExpiredSubs,
+      to: "/super-admin/subscriptions",
+      tone: "warning" as const,
+      icon: CreditCard,
+    },
+    {
+      id: "security-reviews",
+      label: "Unreviewed Security Events",
+      detail: "Flagged access or permission events pending sign-off",
+      count: metrics.pendingSecurityReviews,
+      to: "/super-admin/security",
+      tone: "danger" as const,
+      icon: ShieldAlert,
+    },
+    {
+      id: "unread-notifications",
+      label: "Unread Notifications (Sim)",
+      detail: "Simulated announcement delivery records not yet acknowledged",
+      count: metrics.unreadNotifications,
+      to: "/super-admin/announcements",
+      tone: "info" as const,
+      icon: Bell,
+    },
+  ].filter((item) => item.count > 0);
 
   const planDistribution = store.plans.map((p) => ({
     label: p.tier,
@@ -91,49 +154,30 @@ export function SuperAdminDashboardPage() {
     .sort(([a], [b]) => a.localeCompare(b))
     .slice(-6);
 
-  const alerts = [
-    {
-      label: "Pending Organization Approvals",
-      count: metrics.pendingOrganizations,
-      to: "/super-admin/organizations",
-      tone: "warning" as const,
-      icon: Building2,
-    },
-    {
-      label: "Inactive Organizations",
-      count: metrics.inactiveOrganizations,
-      to: "/super-admin/organizations",
-      tone: "neutral" as const,
-      icon: Clock,
-    },
-    {
-      label: "Expiring / Expired Subscriptions",
-      count: metrics.expiringSubscriptions + metrics.expiredSubscriptions,
-      to: "/super-admin/subscriptions",
-      tone: "danger" as const,
-      icon: CreditCard,
-    },
-    {
-      label: "Open / In-Progress Support Tickets",
-      count: metrics.openTickets,
-      to: "/super-admin/support",
-      tone: "warning" as const,
-      icon: LifeBuoy,
-    },
-    {
-      label: "Security Events Pending Review",
-      count: metrics.pendingSecurityReviews,
-      to: "/super-admin/security",
-      tone: "danger" as const,
-      icon: ShieldAlert,
-    },
-  ];
+  // Reconciled Course Enrollment chart derived strictly from actual store.enrollments records
+  const courseEnrollmentData = store.courses.map((c) => {
+    const actualRecords = store.enrollments.filter((e) => e.courseId === c.id);
+    const avgProgress =
+      actualRecords.length > 0
+        ? Math.round(actualRecords.reduce((acc, r) => acc + r.progressPct, 0) / actualRecords.length)
+        : 0;
+    return {
+      id: c.id,
+      code: c.courseCode.replace("CRS-", ""),
+      title: c.title,
+      recordedEnrollments: actualRecords.length,
+      completedCount: actualRecords.filter((e) => e.status === "completed").length,
+      avgProgress,
+      catalogEstimate: c.enrollmentCount,
+    };
+  });
 
   return (
     <div className="space-y-6">
+      {/* 1. Dashboard Header & Data-Source Indicator */}
       <SaPageHeader
         title="Super Admin Dashboard"
-        description="Dynamic platform overview derived live from connected prototype modules and optional Django read-only APIs."
+        description="Action-oriented governance overview derived dynamically from shared prototype records and optional Django read-only APIs."
         actions={
           <>
             {activeRole && (
@@ -163,11 +207,56 @@ export function SuperAdminDashboardPage() {
         title={live.isLive ? "Hybrid Data Mode (Live API + Prototype Store)" : "Prototype Store Active"}
       >
         {live.isLive
-          ? `Connected to live Django API (/api/v1/dashboard/overview/): ${live.totalLearners ?? 0} live learners and ${live.totalCourses ?? 0} live courses detected. All interactive Super Admin counters below dynamically update from your prototype dataset.`
-          : "Every KPI card and chart below is computed dynamically from the centralized localStorage prototype store. Create an organization, user, course approval, subscription, ticket, or certificate to see counts update immediately."}
+          ? `Connected to live Django API (/api/v1/dashboard/overview/): ${live.totalLearners ?? 0} live learners and ${live.totalCourses ?? 0} live courses detected. Interactive counters below reflect your shared prototype store.`
+          : "All KPI cards, Action Center items, and charts below are computed from the centralized localStorage prototype store. No live backend metrics are fabricated."}
       </SaNoticeBanner>
 
-      {/* 10 Dynamic Clickable KPI Cards */}
+      {/* 2. Compact Action Center (Prioritized Above Analytics) */}
+      <section aria-label="Action Center" className="sa-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Action Center</h2>
+            <p className="text-xs text-slate-500">Pending administrative items requiring review or follow-up</p>
+          </div>
+          <SaBadge tone={actionCenterItems.length > 0 ? "warning" : "success"}>
+            {actionCenterItems.reduce((sum, item) => sum + item.count, 0)} Total Open
+          </SaBadge>
+        </div>
+
+        {actionCenterItems.length === 0 ? (
+          <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="size-4 shrink-0" />
+            <span>All clear — there are no pending administrative actions right now.</span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {actionCenterItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.id}
+                  to={item.to}
+                  className="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Icon className="mt-0.5 size-4 shrink-0 text-slate-600 group-hover:text-indigo-600" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900">{item.label}</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{item.detail}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <SaBadge tone={item.tone}>{item.count}</SaBadge>
+                    <ArrowRight className="size-3.5 text-slate-400 group-hover:text-indigo-600" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 3. Essential KPI Cards */}
       <section aria-label="Platform overview metrics" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
         <SaKpiCard
           label="Total Organizations"
@@ -213,7 +302,7 @@ export function SuperAdminDashboardPage() {
         <SaKpiCard
           label="Pending Approvals"
           value={metrics.pendingApprovals}
-          sublabel={`${metrics.pendingOrganizations} orgs + course reviews`}
+          sublabel={`${metrics.pendingOrganizations} orgs + ${pendingCourseReviews} courses`}
           icon={AlertTriangle}
           tone="warning"
           onClick={() => navigate("/super-admin/organizations")}
@@ -252,13 +341,62 @@ export function SuperAdminDashboardPage() {
         />
       </section>
 
-      {/* Dynamic Charts */}
+      {/* 3b. Dual-Market Snapshot (Disjoint Counts, No Double-Counting) */}
+      <section aria-label="Dual-Market Snapshot" className="sa-surface space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Dual-Market Snapshot</h2>
+            <p className="text-xs text-slate-500">
+              Separates Individual Marketplace from Organization Learning without double-counting learners or mixing enrollments with assignments.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <SaBadge tone="info">Prototype Store</SaBadge>
+            <Link to="/super-admin/analytics" className="text-xs font-semibold text-indigo-600 hover:underline">
+              Full Analytics →
+            </Link>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Distinct Learners</p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900">{dualMetrics.totalDistinctLearners}</p>
+            <p className="mt-1 text-[11px] text-slate-600">
+              {dualMetrics.individualLearners} individual · {dualMetrics.organizationLearners} org · {dualMetrics.dualMarketLearners} both
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Canonical Courses</p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900">{metrics.totalCourses}</p>
+            <p className="mt-1 text-[11px] text-slate-600">
+              {dualMetrics.marketplaceOnlyCourses} marketplace · {dualMetrics.organizationOnlyCourses} org · {dualMetrics.sharedCourses} shared
+              {dualMetrics.unspecifiedMarketCourses > 0 ? ` · ${dualMetrics.unspecifiedMarketCourses} unspec.` : ""}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">Marketplace Enrollments</p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900">{dualMetrics.individualEnrollments}</p>
+            <p className="mt-1 text-[11px] text-emerald-900">
+              Access: {dualMetrics.marketplaceActiveAccess} active · {dualMetrics.marketplaceExpiredAccess} expired · {dualMetrics.marketplaceRevokedAccess} revoked
+            </p>
+          </div>
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-800">Org Course Assignments</p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900">{dualMetrics.courseAssignments}</p>
+            <p className="mt-1 text-[11px] text-indigo-900">
+              {dualMetrics.activeCourseAssignments} active · {dualMetrics.completedCourseAssignments} completed · {dualMetrics.cancelledCourseAssignments} cancelled
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Institutional Analytics Charts */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="sa-surface p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Registration Cohorts (From User Directory)</h2>
-              <p className="text-xs text-slate-500">Grouped by registration month (YYYY-MM)</p>
+              <h2 className="text-sm font-bold text-slate-900">Registration Cohorts</h2>
+              <p className="text-xs text-slate-500">Grouped by registration month from User Directory</p>
             </div>
             <SaBadge tone="info">Computed</SaBadge>
           </div>
@@ -290,73 +428,87 @@ export function SuperAdminDashboardPage() {
         </div>
 
         <div className="sa-surface p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Course Enrollment Counts</h2>
-              <p className="text-xs text-slate-500">Derived from prototype course catalog</p>
-            </div>
-            <SaBadge tone="warning">Demo</SaBadge>
-          </div>
-          <SaBarChart
-            ariaLabel="Course enrollment statistics"
-            barColor="#7C3AED"
-            data={store.courses.map((c) => ({
-              label: c.courseCode.replace("CRS-", ""),
-              value: c.enrollmentCount,
-            }))}
-          />
+          <h2 className="text-sm font-bold text-slate-900">Subscription Tiers (Simulated)</h2>
+          <p className="mb-3 text-xs text-slate-500">Organization distribution by assigned plan</p>
+          <SaDonutChart ariaLabel="Subscription distribution" data={planDistribution} />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sa-surface p-5">
-            <h2 className="text-sm font-bold text-slate-900">Subscription Tiers</h2>
-            <p className="mb-3 text-xs text-slate-500">Simulated org plans</p>
-            <SaDonutChart ariaLabel="Subscription distribution" data={planDistribution} />
+        <div className="sa-surface p-5">
+          <h2 className="text-sm font-bold text-slate-900">Account Status</h2>
+          <p className="mb-3 text-xs text-slate-500">Centralized directory breakdown</p>
+          <SaDonutChart
+            ariaLabel="User status breakdown"
+            data={[
+              { label: "Active", value: metrics.activeUsers, color: "#059669" },
+              { label: "Inactive", value: metrics.inactiveUsers, color: "#94A3B8" },
+              { label: "Suspended", value: metrics.suspendedUsers, color: "#DC2626" },
+            ]}
+          />
+        </div>
+      </section>
+
+      {/* 5. Academic Performance & Reconciled Enrollment Data */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="sa-surface p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Prototype Enrollment Records by Course</h2>
+              <p className="text-xs text-slate-500">
+                Counted strictly from {store.enrollments.length} linked prototype enrollment record(s)
+              </p>
+            </div>
+            <SaBadge tone="info">Reconciled</SaBadge>
           </div>
-          <div className="sa-surface p-5">
-            <h2 className="text-sm font-bold text-slate-900">Account Status</h2>
-            <p className="mb-3 text-xs text-slate-500">Directory breakdown</p>
-            <SaDonutChart
-              ariaLabel="User status breakdown"
-              data={[
-                { label: "Active", value: metrics.activeUsers, color: "#059669" },
-                { label: "Inactive", value: metrics.inactiveUsers, color: "#94A3B8" },
-                { label: "Suspended", value: metrics.suspendedUsers, color: "#DC2626" },
-              ]}
-            />
+          <SaBarChart
+            ariaLabel="Recorded course enrollments"
+            barColor="#7C3AED"
+            data={courseEnrollmentData.map((c) => ({
+              label: c.code,
+              value: c.recordedEnrollments,
+            }))}
+          />
+          <p className="mt-2 text-[11px] text-slate-400">
+            Note: Illustrative catalog totals on course cards are excluded here to prevent conflicting figures.
+          </p>
+        </div>
+
+        <div className="sa-surface p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Academic Progress (Recorded Enrollments)</h2>
+              <p className="text-xs text-slate-500">Average learner progress % from linked enrollment rows</p>
+            </div>
+            <SaBadge tone="info">Computed</SaBadge>
+          </div>
+          <div className="sa-table-wrap">
+            <table className="sa-table">
+              <thead>
+                <tr><th>Course</th><th>Records</th><th>Completed</th><th>Avg Progress</th></tr>
+              </thead>
+              <tbody>
+                {courseEnrollmentData.map((row) => (
+                  <tr key={row.id}>
+                    <td className="max-w-[210px] truncate font-medium text-slate-900">{row.title}</td>
+                    <td>{row.recordedEnrollments}</td>
+                    <td>{row.completedCount}</td>
+                    <td>
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-full rounded-full bg-indigo-600" style={{ width: `${row.avgProgress}%` }} />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-700">{row.avgProgress}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
-      {/* Alerts & Audit Feed */}
+      {/* 6. Recent Administrative Activity & Summaries */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="sa-surface p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Alerts & Action Items</h2>
-            <Link to="/super-admin/announcements" className="text-xs font-semibold text-indigo-600 hover:underline">
-              Broadcasts →
-            </Link>
-          </div>
-          <div className="space-y-2.5">
-            {alerts.map((alert) => {
-              const Icon = alert.icon;
-              return (
-                <Link
-                  key={alert.label}
-                  to={alert.to}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
-                >
-                  <span className="flex items-center gap-2.5 text-xs font-medium text-slate-700">
-                    <Icon className="size-4 text-slate-500" />
-                    {alert.label}
-                  </span>
-                  <SaBadge tone={alert.count > 0 ? alert.tone : "success"}>{alert.count}</SaBadge>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
         <div className="sa-surface p-5 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Recent Administrative Activity</h2>
@@ -383,13 +535,10 @@ export function SuperAdminDashboardPage() {
             </table>
           </div>
         </div>
-      </section>
 
-      {/* Recently Updated Orgs & Courses */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="sa-surface p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Organizations Overview</h2>
+        <div className="sa-surface p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">Organizations Snapshot</h2>
             <Link to="/super-admin/organizations" className="text-xs font-semibold text-indigo-600 hover:underline">
               Manage →
             </Link>
@@ -412,26 +561,6 @@ export function SuperAdminDashboardPage() {
                 </div>
               );
             })}
-          </div>
-        </div>
-
-        <div className="sa-surface p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Recent Courses</h2>
-            <Link to="/super-admin/courses" className="text-xs font-semibold text-indigo-600 hover:underline">
-              Review →
-            </Link>
-          </div>
-          <div className="space-y-2">
-            {store.courses.slice(0, 4).map((crs) => (
-              <div key={crs.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-900">{crs.title}</p>
-                  <p className="truncate text-[11px] text-slate-500">{crs.organizationName} · {crs.instructorName}</p>
-                </div>
-                <SaStatusBadge status={crs.status} />
-              </div>
-            ))}
           </div>
         </div>
       </section>

@@ -15,6 +15,7 @@ import {
   pushSaToast,
   saActions,
   saSelectors,
+  useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
 import type { SaBackupRecord, SaStoreDataPayload } from "@/super-admin/types";
@@ -24,6 +25,9 @@ export function DataManagementPage() {
   const { user } = useAuth();
   const store = useSaStore();
   const actor = user?.full_name || user?.email || "Super Admin";
+  const canCreate = useSaPermission("data", "create");
+  const canEdit = useSaPermission("data", "edit");
+  const canExport = useSaPermission("data", "export");
 
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [label, setLabel] = useState("");
@@ -104,15 +108,21 @@ export function DataManagementPage() {
         description="Export full prototype JSON backups, validate & preview imports, restore safely with automatic snapshots, or reset demo data."
         actions={
           <>
-            <SaButton variant="outline" onClick={() => setResetConfirmOpen(true)}>
-              <RotateCcw className="size-3.5" /> Reset Demo Data
-            </SaButton>
-            <SaButton variant="outline" onClick={handleExportFullJson}>
-              <Download className="size-3.5" /> Export Full JSON Backup
-            </SaButton>
-            <SaButton onClick={() => setBackupModalOpen(true)}>
-              <Database className="size-3.5" /> Create Snapshot
-            </SaButton>
+            {canEdit && (
+              <SaButton variant="outline" onClick={() => setResetConfirmOpen(true)}>
+                <RotateCcw className="size-3.5" /> Reset Demo Data
+              </SaButton>
+            )}
+            {canExport && (
+              <SaButton variant="outline" onClick={handleExportFullJson}>
+                <Download className="size-3.5" /> Export Full JSON Backup
+              </SaButton>
+            )}
+            {canCreate && (
+              <SaButton onClick={() => setBackupModalOpen(true)}>
+                <Database className="size-3.5" /> Create Snapshot
+              </SaButton>
+            )}
           </>
         }
       />
@@ -138,10 +148,12 @@ export function DataManagementPage() {
                   <td className="font-mono text-[11px] text-slate-500">{b.checksum}</td>
                   <td className="text-xs text-slate-500 whitespace-nowrap">{b.createdAt}</td>
                   <td className="text-right">
-                    {b.snapshot ? (
+                    {b.snapshot && canEdit ? (
                       <SaButton size="sm" variant="outline" onClick={() => setRestoreTarget(b)}>
                         <RotateCcw className="size-3.5" /> Restore
                       </SaButton>
+                    ) : b.snapshot ? (
+                      <span className="text-[11px] text-slate-400">Read-only role</span>
                     ) : (
                       <span className="text-[11px] text-slate-400">Metadata only</span>
                     )}
@@ -160,10 +172,12 @@ export function DataManagementPage() {
             <h2 className="text-sm font-bold text-slate-900">Import & Validate JSON Backup</h2>
             <p className="text-xs text-slate-500">Validates required arrays, settings object, and user/org relationships before showing a restore preview.</p>
           </div>
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-            <Upload className="size-3.5" /> Choose Backup JSON
-            <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => void handleImportFile(e)} />
-          </label>
+          {canEdit && (
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              <Upload className="size-3.5" /> Choose Backup JSON
+              <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => void handleImportFile(e)} />
+            </label>
+          )}
         </div>
         {importError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">Validation failed: {importError}</div>}
         <div className="sa-table-wrap">
@@ -212,6 +226,10 @@ export function DataManagementPage() {
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.organizations}</p><p className="text-[10px] text-slate-500">Organizations</p></div>
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.users}</p><p className="text-[10px] text-slate-500">Users</p></div>
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.courses}</p><p className="text-[10px] text-slate-500">Courses</p></div>
+              <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.teams}</p><p className="text-[10px] text-slate-500">Teams</p></div>
+              <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.memberships}</p><p className="text-[10px] text-slate-500">Memberships</p></div>
+              <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.enrollments}</p><p className="text-[10px] text-slate-500">Enrollments</p></div>
+              <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.assignments}</p><p className="text-[10px] text-slate-500">Assignments</p></div>
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.subscriptions}</p><p className="text-[10px] text-slate-500">Subscriptions</p></div>
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.tickets}</p><p className="text-[10px] text-slate-500">Tickets</p></div>
               <div className="rounded-lg bg-slate-50 p-2.5 text-center"><p className="text-lg font-bold">{importPreview.result.preview.auditLogs}</p><p className="text-[10px] text-slate-500">Audit Logs</p></div>

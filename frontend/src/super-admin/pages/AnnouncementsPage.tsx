@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Bell, CheckCircle2, Edit3, Megaphone, Plus } from "lucide-react";
+import { Bell, CheckCircle2, Edit3, Megaphone, Plus, Trash2 } from "lucide-react";
 
 import { useAuth } from "@/context/useAuth";
 import {
   SaBadge,
   SaButton,
+  SaConfirmDialog,
+  SaEmptyState,
   SaModal,
   SaNoticeBanner,
   SaPageHeader,
@@ -12,6 +14,7 @@ import {
 } from "@/super-admin/components/SaPrimitives";
 import {
   saActions,
+  saSelectors,
   useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
@@ -20,6 +23,18 @@ import type {
   SaAnnouncementAudience,
   SaAnnouncementCategory,
 } from "@/super-admin/types";
+
+const AUDIENCE_LABELS: Record<SaAnnouncementAudience, string> = {
+  all: "All Users",
+  organizations: "Selected Organization",
+  org_admins: "Organization Admins",
+  instructors: "Instructors Only",
+  students: "Students (All)",
+  individual_learners: "Individual Marketplace Learners",
+  organization_learners: "Organization Learners",
+};
+
+const VALID_AUDIENCES = Object.keys(AUDIENCE_LABELS) as SaAnnouncementAudience[];
 
 export function AnnouncementsPage() {
   const { user } = useAuth();
@@ -30,7 +45,9 @@ export function AnnouncementsPage() {
   const [tab, setTab] = useState<"announcements" | "deliveries">("announcements");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteDraftId, setDeleteDraftId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
     content: "",
@@ -44,6 +61,7 @@ export function AnnouncementsPage() {
   const openCreate = () => {
     setEditingId(null);
     setPreviewMode(false);
+    setFormError(null);
     setForm({ title: "", content: "", category: "platform", priority: "normal", audience: "all", targetOrganizationId: "", scheduledFor: "" });
     setModalOpen(true);
   };
@@ -51,6 +69,7 @@ export function AnnouncementsPage() {
   const openEdit = (a: SaAnnouncement) => {
     setEditingId(a.id);
     setPreviewMode(false);
+    setFormError(null);
     setForm({
       title: a.title,
       content: a.content,
@@ -63,12 +82,35 @@ export function AnnouncementsPage() {
     setModalOpen(true);
   };
 
+  const scopedOrgId =
+    form.audience === "organizations" || form.audience === "organization_learners"
+      ? form.targetOrganizationId || undefined
+      : undefined;
+
+  const previewRecipients = saSelectors.previewAnnouncementRecipients(
+    store,
+    form.audience,
+    scopedOrgId
+  );
+
   const handleSave = (status: SaAnnouncement["status"], e?: FormEvent) => {
     if (e) e.preventDefault();
-    if (!form.title.trim() || !form.content.trim()) return;
-    const org = form.targetOrganizationId
-      ? store.organizations.find((o) => o.id === form.targetOrganizationId)
+    if (!form.title.trim() || !form.content.trim()) {
+      setFormError("Title and content are required.");
+      return;
+    }
+    if (!VALID_AUDIENCES.includes(form.audience)) {
+      setFormError("Select a valid announcement audience.");
+      return;
+    }
+    const org = scopedOrgId
+      ? store.organizations.find((o) => o.id === scopedOrgId)
       : undefined;
+    if (scopedOrgId && !org) {
+      setFormError("Select a valid target organization.");
+      return;
+    }
+    setFormError(null);
     if (editingId) {
       saActions.updateAnnouncementDraft(editingId, {
         title: form.title.trim(),
@@ -128,6 +170,13 @@ export function AnnouncementsPage() {
       </div>
 
       {tab === "announcements" ? (
+        store.announcements.length === 0 ? (
+          <SaEmptyState
+            icon={Megaphone}
+            title="No announcements yet"
+            description="Create a draft or publish an announcement targeting individual learners, organization learners, or platform roles."
+          />
+        ) : (
         <div className="space-y-3">
           {store.announcements.map((a) => (
             <div key={a.id} className="sa-surface p-5">
@@ -142,16 +191,21 @@ export function AnnouncementsPage() {
                   </div>
                   <p className="text-xs leading-relaxed text-slate-600">{a.content}</p>
                   <p className="text-[11px] text-slate-400">
-                    Audience: <strong className="capitalize text-slate-700">{a.audience.replace("_", " ")}</strong>
+                    Audience: <strong className="text-slate-700">{AUDIENCE_LABELS[a.audience] ?? a.audience.replace(/_/g, " ")}</strong>
                     {a.targetOrganization ? ` · ${a.targetOrganization}` : ""} · By {a.createdBy}
                   </p>
                 </div>
                 {canCreate && (
                   <div className="flex shrink-0 gap-1.5">
                     {a.status === "draft" && (
-                      <SaButton size="sm" variant="outline" onClick={() => openEdit(a)}>
-                        <Edit3 className="size-3.5" /> Edit
-                      </SaButton>
+                      <>
+                        <SaButton size="sm" variant="outline" onClick={() => openEdit(a)}>
+                          <Edit3 className="size-3.5" /> Edit
+                        </SaButton>
+                        <SaButton size="sm" variant="danger" onClick={() => setDeleteDraftId(a.id)} aria-label="Delete draft">
+                          <Trash2 className="size-3.5" />
+                        </SaButton>
+                      </>
                     )}
                     {a.status !== "published" ? (
                       <SaButton size="sm" onClick={() => saActions.setAnnouncementStatus(a.id, "published", actor)}>Publish</SaButton>
@@ -164,8 +218,23 @@ export function AnnouncementsPage() {
             </div>
           ))}
         </div>
+        )
       ) : (
-        <div className="sa-surface p-4">
+        store.notifications.length === 0 ? (
+          <SaEmptyState
+            icon={Bell}
+            title="No simulated delivery records"
+            description="Publish an announcement to generate local in-app delivery records for matching prototype recipients."
+          />
+        ) : (
+        <div className="sa-surface space-y-3 p-4">
+          {store.notifications.some((n) => !n.read) && (
+            <div className="flex justify-end">
+              <SaButton size="sm" variant="outline" onClick={() => saActions.markAllNotificationsRead(actor)}>
+                <CheckCircle2 className="size-3.5" /> Mark All Read
+              </SaButton>
+            </div>
+          )}
           <div className="sa-table-wrap">
             <table className="sa-table">
               <thead><tr><th>Announcement</th><th>Recipient</th><th>Role</th><th>Organization</th><th>Delivered</th><th>Read</th></tr></thead>
@@ -192,6 +261,7 @@ export function AnnouncementsPage() {
             </table>
           </div>
         </div>
+        )
       )}
 
       <SaModal
@@ -219,9 +289,19 @@ export function AnnouncementsPage() {
       >
         {previewMode ? (
           <div className="space-y-3 text-xs">
+            {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{formError}</div>}
             <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-indigo-900">
-              <p className="font-bold">Target Audience: <span className="capitalize">{form.audience.replace("_", " ")}</span></p>
-              <p className="mt-0.5">Category: {form.category} · Priority: {form.priority}{form.scheduledFor ? ` · Scheduled: ${form.scheduledFor}` : ""}</p>
+              <p className="font-bold">Target Audience: {AUDIENCE_LABELS[form.audience]}</p>
+              <p className="mt-0.5">
+                Category: {form.category} · Priority: {form.priority}
+                {scopedOrgId ? ` · Org: ${store.organizations.find((o) => o.id === scopedOrgId)?.name ?? scopedOrgId}` : ""}
+                {form.scheduledFor ? ` · Scheduled: ${form.scheduledFor}` : ""}
+              </p>
+              <p className="mt-1 font-semibold">
+                Simulated matching recipients: {previewRecipients.length}
+                {form.audience === "individual_learners" ? " (org-specific filters excluded)" : ""}
+                {form.audience === "organization_learners" ? " (active org memberships only)" : ""}
+              </p>
             </div>
             <div className="rounded-xl border border-slate-200 p-4">
               <h3 className="text-sm font-bold text-slate-900">{form.title}</h3>
@@ -230,6 +310,7 @@ export function AnnouncementsPage() {
           </div>
         ) : (
           <div className="space-y-3 text-xs">
+            {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{formError}</div>}
             <div><label className="mb-1 block font-semibold text-slate-700">Title *</label><input className="sa-input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
             <div><label className="mb-1 block font-semibold text-slate-700">Content *</label><textarea rows={4} className="sa-textarea" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">
@@ -237,13 +318,42 @@ export function AnnouncementsPage() {
               <div><label className="mb-1 block font-semibold text-slate-700">Priority</label><select className="sa-select" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as SaAnnouncement["priority"] })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="mb-1 block font-semibold text-slate-700">Audience</label><select className="sa-select" value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value as SaAnnouncementAudience })}><option value="all">All Users</option><option value="organizations">Selected Organization</option><option value="org_admins">Organization Admins</option><option value="instructors">Instructors Only</option><option value="students">Students Only</option></select></div>
+              <div>
+                <label htmlFor="sa-ann-audience" className="mb-1 block font-semibold text-slate-700">Audience</label>
+                <select
+                  id="sa-ann-audience"
+                  className="sa-select"
+                  value={form.audience}
+                  onChange={(e) => {
+                    const nextAud = e.target.value as SaAnnouncementAudience;
+                    setForm({
+                      ...form,
+                      audience: nextAud,
+                      targetOrganizationId:
+                        nextAud === "organizations" || nextAud === "organization_learners"
+                          ? form.targetOrganizationId
+                          : "",
+                    });
+                  }}
+                >
+                  <option value="all">All Users</option>
+                  <option value="individual_learners">Individual Marketplace Learners</option>
+                  <option value="organization_learners">Organization Learners</option>
+                  <option value="organizations">Selected Organization</option>
+                  <option value="org_admins">Organization Admins</option>
+                  <option value="instructors">Instructors Only</option>
+                  <option value="students">Students (All)</option>
+                </select>
+              </div>
               <div><label className="mb-1 block font-semibold text-slate-700">Schedule (optional)</label><input type="datetime-local" className="sa-input" value={form.scheduledFor} onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })} /></div>
             </div>
-            {form.audience === "organizations" && (
+            <p className="text-[11px] text-slate-500">
+              Preview: <strong>{previewRecipients.length}</strong> eligible simulated recipient(s) currently match this audience.
+            </p>
+            {(form.audience === "organizations" || form.audience === "organization_learners") && (
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Target Organization</label>
-                <select className="sa-select" value={form.targetOrganizationId} onChange={(e) => setForm({ ...form, targetOrganizationId: e.target.value })}>
+                <label htmlFor="sa-ann-org" className="mb-1 block font-semibold text-slate-700">Target Organization (optional)</label>
+                <select id="sa-ann-org" className="sa-select" value={form.targetOrganizationId} onChange={(e) => setForm({ ...form, targetOrganizationId: e.target.value })}>
                   <option value="">All Organizations</option>
                   {store.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
@@ -252,6 +362,19 @@ export function AnnouncementsPage() {
           </div>
         )}
       </SaModal>
+
+      <SaConfirmDialog
+        open={Boolean(deleteDraftId)}
+        title="Delete Draft Announcement?"
+        message="This removes the unpublished draft announcement permanently from your local prototype store."
+        confirmLabel="Delete Draft"
+        tone="danger"
+        onCancel={() => setDeleteDraftId(null)}
+        onConfirm={() => {
+          if (deleteDraftId) saActions.deleteAnnouncementDraft(deleteDraftId, actor);
+          setDeleteDraftId(null);
+        }}
+      />
     </div>
   );
 }

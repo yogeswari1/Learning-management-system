@@ -105,6 +105,11 @@ export function AdminProfilePage() {
 
           <div className="sa-surface p-5">
             <h3 className="mb-3 text-sm font-bold text-slate-900">My Recent Activity ({profileActivity.length})</h3>
+            {profileActivity.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                No recent administrative activity recorded in this session yet.
+              </p>
+            ) : (
             <div className="sa-table-wrap">
               <table className="sa-table">
                 <thead><tr><th>Audit ID</th><th>Action</th><th>Entity</th><th>Source</th><th>Time</th></tr></thead>
@@ -121,6 +126,7 @@ export function AdminProfilePage() {
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         </div>
       </div>

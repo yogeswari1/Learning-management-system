@@ -6,23 +6,28 @@ import {
   SaBadge,
   SaButton,
   SaDrawer,
+  SaEmptyState,
   SaKpiCard,
   SaNoticeBanner,
   SaPageHeader,
+  SaPagination,
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
-import { saActions, useSaStore } from "@/super-admin/store/superAdminStore";
+import { saActions, saSelectors, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaSecurityEvent } from "@/super-admin/types";
 
 export function SecurityPage() {
   const { user } = useAuth();
   const store = useSaStore();
   const actor = user?.full_name || user?.email || "Super Admin";
+  const canReview = useSaPermission("security", "approve");
+  const pageSize = store.settings.preferences.rowsPerPage || 8;
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | SaSecurityEvent["eventType"]>("all");
   const [severityFilter, setSeverityFilter] = useState<"all" | SaSecurityEvent["severity"]>("all");
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selected = useMemo(
@@ -48,9 +53,15 @@ export function SecurityPage() {
     });
   }, [store.securityEvents, search, typeFilter, severityFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const activeSessions = store.securityEvents.filter((e) => e.status === "active").length;
   const failedAttempts = store.securityEvents.filter((e) => e.eventType === "login_failed").length;
   const pendingReview = store.securityEvents.filter((e) => e.reviewStatus === "pending_review").length;
+  const suspendedAccounts = store.users.filter((u) => u.status === "suspended").length;
+  const revokedMarketplaceAccess = saSelectors.getDualMarketMetrics(store).marketplaceRevokedAccess;
 
   return (
     <div className="space-y-5">
@@ -63,10 +74,12 @@ export function SecurityPage() {
         No live SIEM integration is connected. Demo events are clearly labeled. Passwords, password hashes, tokens, and secret keys are never exposed or stored here.
       </SaNoticeBanner>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-6">
         <SaKpiCard label="Active Sessions" value={activeSessions} sublabel="Demo telemetry" icon={UserCheck} tone="success" />
         <SaKpiCard label="Failed Logins" value={failedAttempts} sublabel="Blocked attempts" icon={Lock} tone="danger" />
         <SaKpiCard label="Pending Review" value={pendingReview} sublabel="Needs admin sign-off" icon={ShieldAlert} tone="warning" />
+        <SaKpiCard label="Suspended Accounts" value={suspendedAccounts} sublabel="Local directory (read-only)" icon={Lock} tone="warning" />
+        <SaKpiCard label="Revoked Marketplace" value={revokedMarketplaceAccess} sublabel="Individual access (read-only)" icon={ShieldAlert} tone="danger" />
         <SaKpiCard label="Secrets Exposed" value="0" sublabel="Masked by design" icon={Shield} tone="accent" />
       </div>
 
@@ -92,28 +105,33 @@ export function SecurityPage() {
         </select>
       </div>
 
-      <div className="sa-surface p-4">
-        <div className="sa-table-wrap">
-          <table className="sa-table">
-            <thead><tr><th>Event</th><th>Actor</th><th>Location</th><th>Severity</th><th>Review</th><th>Source</th><th className="text-right">Action</th></tr></thead>
-            <tbody>
-              {filtered.map((ev) => (
-                <tr key={ev.id}>
-                  <td><p className="font-semibold text-slate-900 capitalize">{ev.eventType.replace(/_/g, " ")}</p><p className="max-w-xs truncate text-[11px] text-slate-500">{ev.details}</p></td>
-                  <td><p className="font-medium text-slate-800">{ev.actor}</p><p className="text-[11px] text-slate-500">{ev.role}</p></td>
-                  <td className="text-xs text-slate-600">{ev.location}</td>
-                  <td><SaBadge tone={ev.severity === "high" ? "danger" : ev.severity === "warning" ? "warning" : "info"}>{ev.severity}</SaBadge></td>
-                  <td><SaBadge tone={ev.reviewStatus === "reviewed" ? "success" : "warning"}>{ev.reviewStatus === "reviewed" ? "Reviewed" : "Pending"}</SaBadge></td>
-                  <td><SaSourceBadge source={ev.source} /></td>
-                  <td className="text-right">
-                    <SaButton size="sm" variant="outline" onClick={() => setSelectedId(ev.id)}><Eye className="size-3.5" /> Inspect</SaButton>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {paged.length === 0 ? (
+        <SaEmptyState icon={Shield} title="No security events match" description="Adjust search, event type, or severity filters to view demonstration telemetry." />
+      ) : (
+        <div className="sa-surface space-y-3 p-4">
+          <div className="sa-table-wrap">
+            <table className="sa-table">
+              <thead><tr><th>Event</th><th>Actor</th><th>Location</th><th>Severity</th><th>Review</th><th>Source</th><th className="text-right">Action</th></tr></thead>
+              <tbody>
+                {paged.map((ev) => (
+                  <tr key={ev.id}>
+                    <td><p className="font-semibold text-slate-900 capitalize">{ev.eventType.replace(/_/g, " ")}</p><p className="max-w-xs truncate text-[11px] text-slate-500">{ev.details}</p></td>
+                    <td><p className="font-medium text-slate-800">{ev.actor}</p><p className="text-[11px] text-slate-500">{ev.role}</p></td>
+                    <td className="text-xs text-slate-600">{ev.location}</td>
+                    <td><SaBadge tone={ev.severity === "high" ? "danger" : ev.severity === "warning" ? "warning" : "info"}>{ev.severity}</SaBadge></td>
+                    <td><SaBadge tone={ev.reviewStatus === "reviewed" ? "success" : "warning"}>{ev.reviewStatus === "reviewed" ? "Reviewed" : "Pending"}</SaBadge></td>
+                    <td><SaSourceBadge source={ev.source} /></td>
+                    <td className="text-right">
+                      <SaButton size="sm" variant="outline" onClick={() => setSelectedId(ev.id)}><Eye className="size-3.5" /> Inspect</SaButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <SaPagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onPageChange={setPage} />
         </div>
-      </div>
+      )}
 
       <SaDrawer
         open={Boolean(selected)}
@@ -124,7 +142,7 @@ export function SecurityPage() {
           selected && (
             <>
               <SaButton variant="outline" onClick={() => setSelectedId(null)}>Close</SaButton>
-              {selected.reviewStatus !== "reviewed" && (
+              {canReview && selected.reviewStatus !== "reviewed" && (
                 <SaButton onClick={() => saActions.markSecurityReviewed(selected.id, actor)}>
                   <CheckCircle2 className="size-3.5" /> Mark as Reviewed
                 </SaButton>

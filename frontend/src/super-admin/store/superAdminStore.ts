@@ -3,23 +3,36 @@ import { useSyncExternalStore } from "react";
 import {
   createDefaultSettings,
   createInitialSuperAdminState,
+  PERMISSION_CATEGORIES,
   SA_STORAGE_VERSION,
 } from "@/super-admin/data/demoData";
 import type {
   SaAcademicCategory,
   SaAcademicYear,
+  SaAccessStatus,
   SaAnnouncement,
+  SaAssignmentStatus,
   SaAuditLogEntry,
   SaBackupRecord,
   SaBatch,
   SaCertificateRecord,
+  SaCourseRecord,
   SaCourseStatus,
+  SaCourseVisibility,
   SaDepartment,
+  SaEnrollmentRecord,
+  SaEnrollmentSource,
   SaImportRecord,
+  SaLearnerType,
   SaLearningProgram,
+  SaMarketAvailability,
+  SaMembershipStatus,
   SaNotificationRecord,
   SaOrganization,
+  SaOrganizationCourseAssignment,
+  SaOrganizationMembership,
   SaOrganizationStatus,
+  SaOrganizationTeam,
   SaPermissionActionSet,
   SaPermissionCategory,
   SaRoleDefinition,
@@ -34,6 +47,7 @@ import type {
   SaTicketStatus,
   SaToast,
   SaUser,
+  SaUserRole,
   SaUserStatus,
 } from "@/super-admin/types";
 import {
@@ -62,9 +76,12 @@ function extractPayload(s: SaStoreState): SaStoreDataPayload {
   return {
     organizations: s.organizations,
     users: s.users,
+    teams: s.teams,
+    organizationMemberships: s.organizationMemberships,
     roles: s.roles,
     courses: s.courses,
     enrollments: s.enrollments,
+    courseAssignments: s.courseAssignments,
     departments: s.departments,
     categories: s.categories,
     subjects: s.subjects,
@@ -91,7 +108,11 @@ function countRecords(p: SaStoreDataPayload): number {
   return (
     p.organizations.length +
     p.users.length +
+    (p.teams?.length ?? 0) +
+    (p.organizationMemberships?.length ?? 0) +
     p.courses.length +
+    (p.enrollments?.length ?? 0) +
+    (p.courseAssignments?.length ?? 0) +
     p.departments.length +
     p.categories.length +
     p.plans.length +
@@ -101,6 +122,218 @@ function countRecords(p: SaStoreDataPayload): number {
     p.certificates.length +
     p.auditLogs.length
   );
+}
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isValidIsoDate(value?: string): boolean {
+  if (!value) return false;
+  const part = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(part)) return false;
+  const d = new Date(`${part}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === part;
+}
+
+/**
+ * Pure, non-mutating access status calculator.
+ * - "revoked" always remains "revoked".
+ * - Missing expiration date does not auto-expire.
+ * - Uses consistent YYYY-MM-DD UTC date comparison.
+ */
+export function computeAccessStatus(
+  enrollment: Pick<SaEnrollmentRecord, "accessStatus" | "accessExpiresAt">,
+  asOfIso = todayIsoDate()
+): SaAccessStatus {
+  if (enrollment.accessStatus === "revoked") return "revoked";
+  if (!enrollment.accessExpiresAt) return enrollment.accessStatus ?? "active";
+  const expiry = enrollment.accessExpiresAt.slice(0, 10);
+  const reference = asOfIso.slice(0, 10);
+  if (!isValidIsoDate(expiry) || !isValidIsoDate(reference)) {
+    return enrollment.accessStatus ?? "active";
+  }
+  return expiry < reference ? "expired" : "active";
+}
+
+export function isAccessExpiringSoon(
+  enrollment: Pick<SaEnrollmentRecord, "accessStatus" | "accessExpiresAt">,
+  withinDays = 30,
+  asOfIso = todayIsoDate()
+): boolean {
+  if (!enrollment.accessExpiresAt) return false;
+  if (computeAccessStatus(enrollment, asOfIso) !== "active") return false;
+  const expiry = enrollment.accessExpiresAt.slice(0, 10);
+  const reference = asOfIso.slice(0, 10);
+  if (!isValidIsoDate(expiry) || !isValidIsoDate(reference)) return false;
+  const diffMs = Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${reference}T00:00:00Z`);
+  const diffDays = diffMs / 86_400_000;
+  return diffDays >= 0 && diffDays <= withinDays;
+}
+
+/**
+ * Non-destructive, idempotent dual-market normalization for persisted v2 records.
+ * - Preserves all existing IDs and arrays without creating duplicate records.
+ * - Never silently reclassifies existing organization courses or enrollments as marketplace data.
+ * - Defaults absent membership / assignment arrays to empty arrays.
+ */
+export function normalizeDualMarketData(input: {
+  users: SaUser[];
+  courses: SaCourseRecord[];
+  enrollments: SaEnrollmentRecord[];
+  teams?: SaOrganizationTeam[];
+  organizationMemberships?: SaOrganizationMembership[];
+  courseAssignments?: SaOrganizationCourseAssignment[];
+}): {
+  users: SaUser[];
+  courses: SaCourseRecord[];
+  enrollments: SaEnrollmentRecord[];
+  teams: SaOrganizationTeam[];
+  organizationMemberships: SaOrganizationMembership[];
+  courseAssignments: SaOrganizationCourseAssignment[];
+} {
+  const teams = Array.isArray(input.teams)
+    ? input.teams.map((t) => ({
+        ...t,
+        status: t.status === "inactive" ? ("inactive" as const) : ("active" as const),
+      }))
+    : [];
+
+  const organizationMemberships = Array.isArray(input.organizationMemberships)
+    ? input.organizationMemberships.map((m) => ({
+        ...m,
+        status: m.status === "left" ? ("left" as SaMembershipStatus) : ("active" as SaMembershipStatus),
+      }))
+    : [];
+
+  const courseAssignments = Array.isArray(input.courseAssignments)
+    ? input.courseAssignments.map((a) => ({
+        ...a,
+        assignedToUserIds: Array.isArray(a.assignedToUserIds) ? a.assignedToUserIds : [],
+        status: (a.status ?? "assigned") as SaAssignmentStatus,
+      }))
+    : [];
+
+  const users = input.users.map((u) => {
+    const cleanOrgId =
+      typeof u.organizationId === "string" && u.organizationId.trim()
+        ? u.organizationId.trim()
+        : undefined;
+    if (u.learnerType) {
+      return cleanOrgId === u.organizationId ? u : { ...u, organizationId: cleanOrgId };
+    }
+    if (u.role === "student") {
+      return {
+        ...u,
+        organizationId: cleanOrgId,
+        organizationName: u.organizationName || (cleanOrgId ? "Organization" : "Individual Marketplace"),
+        learnerType: (cleanOrgId ? "organization" : "individual") as SaLearnerType,
+      };
+    }
+    return cleanOrgId === u.organizationId ? u : { ...u, organizationId: cleanOrgId };
+  });
+
+  const courses = input.courses.map((c) => {
+    const cleanOrgId =
+      typeof c.organizationId === "string" && c.organizationId.trim()
+        ? c.organizationId.trim()
+        : undefined;
+    if (c.source === "live_api") {
+      return cleanOrgId === c.organizationId ? c : { ...c, organizationId: cleanOrgId };
+    }
+    if (c.marketAvailability && c.visibility) {
+      return cleanOrgId === c.organizationId ? c : { ...c, organizationId: cleanOrgId };
+    }
+    return {
+      ...c,
+      organizationId: cleanOrgId,
+      marketAvailability: c.marketAvailability ?? (cleanOrgId ? "organization_only" : undefined),
+      visibility: c.visibility ?? (cleanOrgId ? "restricted" : undefined),
+    };
+  });
+
+  const enrollments = input.enrollments.map((e) => {
+    const cleanOrgId =
+      typeof e.organizationId === "string" && e.organizationId.trim()
+        ? e.organizationId.trim()
+        : undefined;
+    const source: SaEnrollmentSource =
+      e.source === "individual_marketplace" || e.source === "organization_assigned"
+        ? e.source
+        : cleanOrgId
+          ? "organization_assigned"
+          : "individual_marketplace";
+    const accessStatus: SaAccessStatus =
+      e.accessStatus === "active" || e.accessStatus === "expired" || e.accessStatus === "revoked"
+        ? e.accessStatus
+        : "active";
+    return {
+      ...e,
+      organizationId: cleanOrgId,
+      source,
+      accessStatus,
+    };
+  });
+
+  return { users, courses, enrollments, teams, organizationMemberships, courseAssignments };
+}
+
+/**
+ * Non-destructive backfill for legacy localStorage academic records that only
+ * stored display names instead of stable parent IDs. Never drops or overwrites
+ * existing records.
+ */
+export function normalizeAcademicLinks(input: {
+  departments: SaDepartment[];
+  categories: SaAcademicCategory[];
+  programs: SaLearningProgram[];
+  subjects: SaSubject[];
+  academicYears: SaAcademicYear[];
+  batches: SaBatch[];
+  sections: SaSection[];
+  users: SaUser[];
+}) {
+  const deptByName = new Map(input.departments.map((d) => [d.name.trim().toLowerCase(), d]));
+  const categories = input.categories.map((c) => {
+    if (c.departmentId) return c;
+    const match = deptByName.get(c.departmentName.trim().toLowerCase());
+    return match ? { ...c, departmentId: match.id } : c;
+  });
+  const programs = input.programs.map((p) => {
+    if (p.departmentId) return p;
+    const match = deptByName.get(p.departmentName.trim().toLowerCase());
+    return match ? { ...p, departmentId: match.id } : p;
+  });
+  const progByName = new Map(programs.map((p) => [p.name.trim().toLowerCase(), p]));
+  const subjects = input.subjects.map((s) => {
+    if (s.departmentId) return s;
+    const match = deptByName.get(s.departmentName.trim().toLowerCase());
+    return match ? { ...s, departmentId: match.id } : s;
+  });
+  const yearByLabel = new Map(input.academicYears.map((y) => [y.label.trim().toLowerCase(), y]));
+  const batches = input.batches.map((b) => {
+    const prog = b.programId ? undefined : progByName.get(b.programName.trim().toLowerCase());
+    const yr = b.academicYearId ? undefined : yearByLabel.get(b.academicYear.trim().toLowerCase());
+    if (!prog && !yr) return b;
+    return {
+      ...b,
+      programId: b.programId ?? prog?.id,
+      academicYearId: b.academicYearId ?? yr?.id,
+    };
+  });
+  const batchByName = new Map(batches.map((b) => [b.name.trim().toLowerCase(), b]));
+  const userByName = new Map(input.users.map((u) => [u.fullName.trim().toLowerCase(), u]));
+  const sections = input.sections.map((sec) => {
+    const bat = sec.batchId ? undefined : batchByName.get(sec.batchName.trim().toLowerCase());
+    const inst = sec.instructorId ? undefined : userByName.get(sec.instructorName.trim().toLowerCase());
+    if (!bat && !inst) return sec;
+    return {
+      ...sec,
+      batchId: sec.batchId ?? bat?.id,
+      instructorId: sec.instructorId ?? inst?.id,
+    };
+  });
+  return { categories, programs, subjects, batches, sections };
 }
 
 function loadState(): SaStoreState {
@@ -114,21 +347,54 @@ function loadState(): SaStoreState {
       // Safe version migration fallback preserving recognizable arrays if present
       return { ...fallback, version: SA_STORAGE_VERSION };
     }
+    const baseUsers = Array.isArray(parsed.users) ? parsed.users : fallback.users;
+    const baseCourses = Array.isArray(parsed.courses) ? parsed.courses : fallback.courses;
+    const baseEnrollments = Array.isArray(parsed.enrollments) ? parsed.enrollments : fallback.enrollments;
+    const baseTeams = Array.isArray(parsed.teams) ? parsed.teams : [];
+    const baseMemberships = Array.isArray(parsed.organizationMemberships)
+      ? parsed.organizationMemberships
+      : [];
+    const baseAssignments = Array.isArray(parsed.courseAssignments)
+      ? parsed.courseAssignments
+      : [];
+    const dualMarket = normalizeDualMarketData({
+      users: baseUsers,
+      courses: baseCourses,
+      enrollments: baseEnrollments,
+      teams: baseTeams,
+      organizationMemberships: baseMemberships,
+      courseAssignments: baseAssignments,
+    });
+    const baseDepts = Array.isArray(parsed.departments) ? parsed.departments : fallback.departments;
+    const baseYears = Array.isArray(parsed.academicYears) ? parsed.academicYears : fallback.academicYears;
+    const normalized = normalizeAcademicLinks({
+      departments: baseDepts,
+      categories: Array.isArray(parsed.categories) ? parsed.categories : fallback.categories,
+      programs: Array.isArray(parsed.programs) ? parsed.programs : fallback.programs,
+      subjects: Array.isArray(parsed.subjects) ? parsed.subjects : fallback.subjects,
+      academicYears: baseYears,
+      batches: Array.isArray(parsed.batches) ? parsed.batches : fallback.batches,
+      sections: Array.isArray(parsed.sections) ? parsed.sections : fallback.sections,
+      users: dualMarket.users,
+    });
     return {
       ...fallback,
       ...parsed,
       organizations: Array.isArray(parsed.organizations) ? parsed.organizations : fallback.organizations,
-      users: Array.isArray(parsed.users) ? parsed.users : fallback.users,
+      users: dualMarket.users,
+      teams: dualMarket.teams,
+      organizationMemberships: dualMarket.organizationMemberships,
       roles: Array.isArray(parsed.roles) ? parsed.roles : fallback.roles,
-      courses: Array.isArray(parsed.courses) ? parsed.courses : fallback.courses,
-      enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : fallback.enrollments,
-      departments: Array.isArray(parsed.departments) ? parsed.departments : fallback.departments,
-      categories: Array.isArray(parsed.categories) ? parsed.categories : fallback.categories,
-      subjects: Array.isArray(parsed.subjects) ? parsed.subjects : fallback.subjects,
-      batches: Array.isArray(parsed.batches) ? parsed.batches : fallback.batches,
-      sections: Array.isArray(parsed.sections) ? parsed.sections : fallback.sections,
-      academicYears: Array.isArray(parsed.academicYears) ? parsed.academicYears : fallback.academicYears,
-      programs: Array.isArray(parsed.programs) ? parsed.programs : fallback.programs,
+      courses: dualMarket.courses,
+      enrollments: dualMarket.enrollments,
+      courseAssignments: dualMarket.courseAssignments,
+      departments: baseDepts,
+      categories: normalized.categories,
+      subjects: normalized.subjects,
+      batches: normalized.batches,
+      sections: normalized.sections,
+      academicYears: baseYears,
+      programs: normalized.programs,
       plans: Array.isArray(parsed.plans) ? parsed.plans : fallback.plans,
       subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : fallback.subscriptions,
       subscriptionHistory: Array.isArray(parsed.subscriptionHistory) ? parsed.subscriptionHistory : fallback.subscriptionHistory,
@@ -166,7 +432,11 @@ function emit() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Gracefully handle quota errors without crashing UI
+    pushSaToast({
+      type: "warning",
+      title: "Browser storage limit reached",
+      message: "Changes are kept in memory. Consider removing older snapshots in Data Management.",
+    });
   }
   listeners.forEach((l) => l());
 }
@@ -214,7 +484,19 @@ export function useSaStore(): SaStoreState {
 /** Derived selectors so Dashboard, Organizations, Analytics, and Plans never drift out of sync. */
 export const saSelectors = {
   getOrganizationStats(s: SaStoreState, orgId: string) {
-    const users = s.users.filter((u) => u.organizationId === orgId);
+    const usersWithMembershipHistory = new Set(
+      s.organizationMemberships.map((m) => m.userId)
+    );
+    const activeMemberIds = new Set(
+      s.organizationMemberships
+        .filter((m) => m.organizationId === orgId && m.status === "active")
+        .map((m) => m.userId)
+    );
+    const users = s.users.filter((u) =>
+      usersWithMembershipHistory.has(u.id)
+        ? activeMemberIds.has(u.id)
+        : u.organizationId === orgId
+    );
     const instructors = users.filter((u) => u.role === "instructor").length;
     const students = users.filter((u) => u.role === "student").length;
     const admins = users.filter((u) => u.role === "org_admin" || u.role === "super_admin").length;
@@ -225,6 +507,104 @@ export const saSelectors = {
         (t.status === "open" || t.status === "in_progress" || t.status === "escalated" || t.status === "waiting_for_response")
     ).length;
     return { totalUsers: users.length, instructors, students, admins, courses, activeCourses, openTickets };
+  },
+
+  getActiveMembershipsForUser(s: SaStoreState, userId: string): SaOrganizationMembership[] {
+    return s.organizationMemberships.filter((m) => m.userId === userId && m.status === "active");
+  },
+
+  hasActiveMembership(s: SaStoreState, userId: string, organizationId: string): boolean {
+    return s.organizationMemberships.some(
+      (m) => m.userId === userId && m.organizationId === organizationId && m.status === "active"
+    );
+  },
+
+  getEffectiveEnrollmentAccessStatus(
+    enrollment: Pick<SaEnrollmentRecord, "accessStatus" | "accessExpiresAt">,
+    asOfIso?: string
+  ): SaAccessStatus {
+    return computeAccessStatus(enrollment, asOfIso);
+  },
+
+  getExpiringAccessEnrollments(
+    s: SaStoreState,
+    withinDays = 30,
+    asOfIso?: string
+  ): SaEnrollmentRecord[] {
+    return s.enrollments.filter((e) => isAccessExpiringSoon(e, withinDays, asOfIso));
+  },
+
+  getIndividualEnrollments(s: SaStoreState): SaEnrollmentRecord[] {
+    return s.enrollments.filter((e) => e.source === "individual_marketplace");
+  },
+
+  getOrganizationAssignedEnrollments(s: SaStoreState): SaEnrollmentRecord[] {
+    return s.enrollments.filter((e) => e.source === "organization_assigned");
+  },
+
+  getDualMarketMetrics(s: SaStoreState, asOfIso = todayIsoDate(), expiringWithinDays = 30) {
+    const students = s.users.filter((u) => u.role === "student");
+    const individualLearners = students.filter((u) => u.learnerType === "individual").length;
+    const organizationLearners = students.filter((u) => u.learnerType === "organization").length;
+    const dualMarketLearners = students.filter((u) => u.learnerType === "both").length;
+    const individualEnrollments = s.enrollments.filter((e) => e.source === "individual_marketplace");
+    const orgEnrollments = s.enrollments.filter((e) => e.source === "organization_assigned");
+    const computedAccess = s.enrollments.map((e) => computeAccessStatus(e, asOfIso));
+    const marketplaceComputedAccess = individualEnrollments.map((e) => computeAccessStatus(e, asOfIso));
+    const individualAvgProgressPct =
+      individualEnrollments.length > 0
+        ? Math.round(
+            individualEnrollments.reduce((sum, e) => sum + e.progressPct, 0) /
+              individualEnrollments.length
+          )
+        : null;
+    const organizationAvgProgressPct =
+      orgEnrollments.length > 0
+        ? Math.round(
+            orgEnrollments.reduce((sum, e) => sum + e.progressPct, 0) / orgEnrollments.length
+          )
+        : null;
+
+    return {
+      totalDistinctLearners: students.length,
+      individualLearners,
+      organizationLearners,
+      dualMarketLearners,
+      activeMemberships: s.organizationMemberships.filter((m) => m.status === "active").length,
+      formerMemberships: s.organizationMemberships.filter((m) => m.status === "left").length,
+      activeTeams: s.teams.filter((t) => t.status === "active").length,
+      inactiveTeams: s.teams.filter((t) => t.status === "inactive").length,
+      marketplaceOnlyCourses: s.courses.filter((c) => c.marketAvailability === "marketplace_only").length,
+      organizationOnlyCourses: s.courses.filter((c) => c.marketAvailability === "organization_only").length,
+      sharedCourses: s.courses.filter((c) => c.marketAvailability === "both").length,
+      unspecifiedMarketCourses: s.courses.filter((c) => !c.marketAvailability).length,
+      individualEnrollments: individualEnrollments.length,
+      organizationAssignedEnrollments: orgEnrollments.length,
+      individualCompletedEnrollments: individualEnrollments.filter((e) => e.status === "completed").length,
+      organizationCompletedEnrollments: orgEnrollments.filter((e) => e.status === "completed").length,
+      individualAvgProgressPct,
+      organizationAvgProgressPct,
+      activeAccessEnrollments: computedAccess.filter((st) => st === "active").length,
+      expiredAccessEnrollments: computedAccess.filter((st) => st === "expired").length,
+      revokedAccessEnrollments: computedAccess.filter((st) => st === "revoked").length,
+      expiringAccessEnrollments: s.enrollments.filter((e) =>
+        isAccessExpiringSoon(e, expiringWithinDays, asOfIso)
+      ).length,
+      marketplaceActiveAccess: marketplaceComputedAccess.filter((st) => st === "active").length,
+      marketplaceExpiredAccess: marketplaceComputedAccess.filter((st) => st === "expired").length,
+      marketplaceRevokedAccess: marketplaceComputedAccess.filter((st) => st === "revoked").length,
+      marketplaceExpiringAccess: individualEnrollments.filter((e) =>
+        isAccessExpiringSoon(e, expiringWithinDays, asOfIso)
+      ).length,
+      courseAssignments: s.courseAssignments.length,
+      activeCourseAssignments: s.courseAssignments.filter(
+        (a) => a.status === "assigned" || a.status === "in_progress"
+      ).length,
+      assignedCourseAssignments: s.courseAssignments.filter((a) => a.status === "assigned").length,
+      inProgressCourseAssignments: s.courseAssignments.filter((a) => a.status === "in_progress").length,
+      completedCourseAssignments: s.courseAssignments.filter((a) => a.status === "completed").length,
+      cancelledCourseAssignments: s.courseAssignments.filter((a) => a.status === "cancelled").length,
+    };
   },
 
   getDashboardMetrics(s: SaStoreState) {
@@ -271,6 +651,14 @@ export const saSelectors = {
     return s.roles.find((r) => r.id === s.activePrototypeRoleId) ?? s.roles[0];
   },
 
+  getRoleAssignedCount(s: SaStoreState, roleSlug: string): number {
+    return s.users.filter((u) => u.role === roleSlug).length;
+  },
+
+  getPlanAssignedOrgsCount(s: SaStoreState, planId: string): number {
+    return s.subscriptions.filter((sub) => sub.planId === planId).length;
+  },
+
   buildBackupDocument(s: SaStoreState) {
     const payload = extractPayload(s);
     const json = JSON.stringify(payload);
@@ -281,6 +669,64 @@ export const saSelectors = {
       recordsCount: countRecords(payload),
       checksum: makeChecksum(json),
       data: payload,
+    };
+  },
+
+  previewAnnouncementRecipients(
+    s: SaStoreState,
+    audience: SaAnnouncement["audience"],
+    targetOrgId?: string
+  ): SaUser[] {
+    return resolveRecipients(s, audience, targetOrgId);
+  },
+
+  /**
+   * Organization-only learning overview strictly derived from memberships,
+   * assignments, and organization_assigned enrollments (excludes individual_marketplace).
+   */
+  getOrganizationLearningOverview(s: SaStoreState, orgId: string) {
+    const orgMemberships = s.organizationMemberships.filter((m) => m.organizationId === orgId);
+    const activeMemberships = orgMemberships.filter((m) => m.status === "active");
+    const formerMemberships = orgMemberships.filter((m) => m.status === "left");
+    const learnerIds = new Set(
+      activeMemberships.filter((m) => m.role === "student").map((m) => m.userId)
+    );
+    const assignments = s.courseAssignments.filter((a) => a.organizationId === orgId);
+    const orgEnrollments = s.enrollments.filter(
+      (e) => e.source === "organization_assigned" && e.organizationId === orgId
+    );
+    const averageProgressPct =
+      orgEnrollments.length > 0
+        ? Math.round(
+            orgEnrollments.reduce((acc, e) => acc + e.progressPct, 0) / orgEnrollments.length
+          )
+        : null;
+    const teams = s.teams.filter((t) => t.organizationId === orgId);
+    const teamSummaries = teams.map((t) => {
+      const teamActiveMembers = activeMemberships.filter((m) => m.teamId === t.id);
+      const teamAssignments = assignments.filter((a) => a.teamId === t.id);
+      return {
+        team: t,
+        memberCount: teamActiveMembers.length,
+        assignmentsCount: teamAssignments.length,
+        activeAssignmentsCount: teamAssignments.filter(
+          (a) => a.status === "assigned" || a.status === "in_progress"
+        ).length,
+        completedAssignmentsCount: teamAssignments.filter((a) => a.status === "completed").length,
+      };
+    });
+    return {
+      totalOrgLearners: learnerIds.size,
+      activeMemberships: activeMemberships.length,
+      formerMemberships: formerMemberships.length,
+      totalAssignments: assignments.length,
+      assignedAssignments: assignments.filter((a) => a.status === "assigned").length,
+      inProgressAssignments: assignments.filter((a) => a.status === "in_progress").length,
+      completedAssignments: assignments.filter((a) => a.status === "completed").length,
+      cancelledAssignments: assignments.filter((a) => a.status === "cancelled").length,
+      orgEnrollments,
+      averageProgressPct,
+      teamSummaries,
     };
   },
 };
@@ -308,21 +754,75 @@ function updateState(updater: (prev: SaStoreState) => SaStoreState) {
   emit();
 }
 
-function resolveRecipients(
+const VALID_MARKET_AVAILABILITIES: readonly SaMarketAvailability[] = [
+  "marketplace_only",
+  "organization_only",
+  "both",
+];
+
+const VALID_COURSE_VISIBILITIES: readonly SaCourseVisibility[] = [
+  "public",
+  "restricted",
+  "hidden",
+];
+
+export function resolveRecipients(
   s: SaStoreState,
   audience: SaAnnouncement["audience"],
   targetOrgId?: string
 ): SaUser[] {
-  return s.users.filter((u) => {
-    if (u.status === "suspended") return false;
-    if (targetOrgId && u.organizationId !== targetOrgId) return false;
-    if (audience === "all") return true;
-    if (audience === "organizations") return true;
-    if (audience === "org_admins") return u.role === "org_admin" || u.role === "super_admin";
-    if (audience === "instructors") return u.role === "instructor";
-    if (audience === "students") return u.role === "student";
-    return false;
-  });
+  const cleanOrgId = targetOrgId?.trim() || undefined;
+  const activeMemberIdsByOrg = new Set(
+    s.organizationMemberships
+      .filter((m) => m.status === "active" && (!cleanOrgId || m.organizationId === cleanOrgId))
+      .map((m) => m.userId)
+  );
+  const individualEnrolledUserIds = new Set(
+    s.enrollments
+      .filter((e) => e.source === "individual_marketplace")
+      .map((e) => e.studentId)
+  );
+
+  // Guard: never leak an org-scoped announcement to unrelated individual marketplace learners
+  if (audience === "individual_learners" && cleanOrgId) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const matched: SaUser[] = [];
+  for (const u of s.users) {
+    if (seen.has(u.id)) continue;
+    if (u.status === "suspended") continue;
+
+    let include = false;
+    if (audience === "individual_learners") {
+      include =
+        u.role === "student" &&
+        (u.learnerType === "individual" ||
+          u.learnerType === "both" ||
+          individualEnrolledUserIds.has(u.id));
+    } else if (audience === "organization_learners") {
+      include = u.role === "student" && activeMemberIdsByOrg.has(u.id);
+    } else if (audience === "all") {
+      include = !cleanOrgId || activeMemberIdsByOrg.has(u.id);
+    } else if (audience === "organizations") {
+      include = !cleanOrgId || activeMemberIdsByOrg.has(u.id);
+    } else if (audience === "org_admins") {
+      include =
+        (u.role === "org_admin" || u.role === "super_admin") &&
+        (!cleanOrgId || activeMemberIdsByOrg.has(u.id));
+    } else if (audience === "instructors") {
+      include = u.role === "instructor" && (!cleanOrgId || activeMemberIdsByOrg.has(u.id));
+    } else if (audience === "students") {
+      include = u.role === "student" && (!cleanOrgId || activeMemberIdsByOrg.has(u.id));
+    }
+
+    if (include) {
+      seen.add(u.id);
+      matched.push(u);
+    }
+  }
+  return matched;
 }
 
 function buildDeliveryRecords(
@@ -451,21 +951,38 @@ export const saActions = {
   updateOrganization(id: string, patch: Partial<SaOrganization>, actor = "Super Admin"): { ok: boolean; error?: string } {
     const existing = state.organizations.find((o) => o.id === id);
     if (!existing) return { ok: false, error: "Organization not found." };
-    if (patch.name && state.organizations.some((o) => o.id !== id && o.name.trim().toLowerCase() === patch.name!.trim().toLowerCase())) {
+    const nextName = patch.name !== undefined ? patch.name.trim() : undefined;
+    if (nextName !== undefined && !nextName) {
+      return { ok: false, error: "Organization name cannot be empty." };
+    }
+    if (nextName && state.organizations.some((o) => o.id !== id && o.name.trim().toLowerCase() === nextName.toLowerCase())) {
       return { ok: false, error: "Another organization already uses this name." };
     }
+    const effectivePatch = nextName !== undefined ? { ...patch, name: nextName } : patch;
     updateState((prev) => ({
       ...prev,
-      organizations: prev.organizations.map((o) => (o.id === id ? { ...o, ...patch } : o)),
-      users: patch.name
-        ? prev.users.map((u) => (u.organizationId === id ? { ...u, organizationName: patch.name! } : u))
+      organizations: prev.organizations.map((o) => (o.id === id ? { ...o, ...effectivePatch } : o)),
+      users: nextName
+        ? prev.users.map((u) => (u.organizationId === id ? { ...u, organizationName: nextName } : u))
         : prev.users,
-      courses: patch.name
-        ? prev.courses.map((c) => (c.organizationId === id ? { ...c, organizationName: patch.name! } : c))
+      courses: nextName
+        ? prev.courses.map((c) => (c.organizationId === id ? { ...c, organizationName: nextName } : c))
         : prev.courses,
-      subscriptions: patch.name
-        ? prev.subscriptions.map((s) => (s.organizationId === id ? { ...s, organizationName: patch.name! } : s))
+      subscriptions: nextName
+        ? prev.subscriptions.map((s) => (s.organizationId === id ? { ...s, organizationName: nextName } : s))
         : prev.subscriptions,
+      departments: nextName
+        ? prev.departments.map((d) => (d.organizationId === id ? { ...d, organizationName: nextName } : d))
+        : prev.departments,
+      tickets: nextName
+        ? prev.tickets.map((t) => (t.organizationId === id ? { ...t, organizationName: nextName } : t))
+        : prev.tickets,
+      certificates: nextName
+        ? prev.certificates.map((c) => (c.organizationId === id ? { ...c, organizationName: nextName } : c))
+        : prev.certificates,
+      announcements: nextName
+        ? prev.announcements.map((a) => (a.targetOrganizationId === id ? { ...a, targetOrganization: nextName } : a))
+        : prev.announcements,
       auditLogs: [
         appendAudit(prev, {
           action: "organization.updated",
@@ -473,15 +990,15 @@ export const saActions = {
           performedBy: actor,
           entityType: "Organization",
           entityId: id,
-          affectedEntity: `${patch.name ?? existing.name} (${existing.code})`,
-          organizationName: patch.name ?? existing.name,
+          affectedEntity: `${nextName ?? existing.name} (${existing.code})`,
+          organizationName: nextName ?? existing.name,
           status: "success",
           details: "Updated organization details and synced related references.",
         }),
         ...prev.auditLogs,
       ],
     }));
-    pushSaToast({ type: "success", title: "Organization updated", message: patch.name ?? existing.name });
+    pushSaToast({ type: "success", title: "Organization updated", message: nextName ?? existing.name });
     return { ok: true };
   },
 
@@ -515,33 +1032,75 @@ export const saActions = {
 
   // Users
   createUser(
-    payload: Omit<SaUser, "id" | "userCode" | "registrationDate" | "lastActive" | "issuesCount" | "source">,
+    payload: Omit<
+      SaUser,
+      "id" | "userCode" | "registrationDate" | "lastActive" | "issuesCount" | "source" | "learnerType"
+    > & { learnerType?: SaLearnerType },
     actor = "Super Admin"
   ): { ok: boolean; error?: string } {
     const emailNorm = payload.email.trim().toLowerCase();
     if (state.users.some((u) => u.email.trim().toLowerCase() === emailNorm)) {
       return { ok: false, error: "A user with this email already exists in the directory." };
     }
-    const org = state.organizations.find((o) => o.id === payload.organizationId);
-    if (!org) return { ok: false, error: "Selected organization does not exist." };
+    const cleanOrgId =
+      typeof payload.organizationId === "string" && payload.organizationId.trim()
+        ? payload.organizationId.trim()
+        : undefined;
+    if (payload.role === "student" && payload.learnerType === "individual" && cleanOrgId) {
+      return {
+        ok: false,
+        error: "An individual marketplace learner cannot be assigned an organizationId directly.",
+      };
+    }
+    const isIndependentStudent =
+      payload.role === "student" && (payload.learnerType === "individual" || !cleanOrgId);
+    const org = cleanOrgId ? state.organizations.find((o) => o.id === cleanOrgId) : undefined;
+    if (!isIndependentStudent && !org) {
+      return { ok: false, error: "Selected organization does not exist." };
+    }
+    if (cleanOrgId && !org) {
+      return { ok: false, error: "Selected organization does not exist." };
+    }
     const prefix = payload.role === "super_admin" ? "SA" : payload.role === "org_admin" ? "OA" : payload.role === "instructor" ? "INS" : "STU";
+    const resolvedLearnerType: SaLearnerType | undefined =
+      payload.role === "student"
+        ? payload.learnerType ?? (org ? "organization" : "individual")
+        : payload.learnerType;
+    const today = todayIsoDate();
     const record: SaUser = {
       ...payload,
       id: makeId("usr"),
       email: emailNorm,
-      organizationName: org.name,
+      organizationId: org?.id,
+      organizationName: org ? org.name : "Individual Marketplace",
+      learnerType: resolvedLearnerType,
       userCode: `${prefix}-${Math.floor(1000 + Math.random() * 8999)}`,
-      registrationDate: new Date().toISOString().slice(0, 10),
+      registrationDate: today,
       lastActive: "Never (just created)",
       issuesCount: 0,
       source: "recorded_session",
     };
+    const membership: SaOrganizationMembership | undefined = org
+      ? {
+          id: makeId("mem"),
+          userId: record.id,
+          organizationId: org.id,
+          role: record.role,
+          status: "active",
+          joinedAt: today,
+        }
+      : undefined;
     updateState((prev) => ({
       ...prev,
       users: [record, ...prev.users],
-      subscriptions: prev.subscriptions.map((s) =>
-        s.organizationId === record.organizationId ? { ...s, seatsUsed: s.seatsUsed + 1 } : s
-      ),
+      organizationMemberships: membership
+        ? [membership, ...prev.organizationMemberships]
+        : prev.organizationMemberships,
+      subscriptions: org
+        ? prev.subscriptions.map((s) =>
+            s.organizationId === org.id ? { ...s, seatsUsed: s.seatsUsed + 1 } : s
+          )
+        : prev.subscriptions,
       auditLogs: [
         appendAudit(prev, {
           action: "user.created",
@@ -552,7 +1111,7 @@ export const saActions = {
           affectedEntity: `${record.fullName} (${record.email})`,
           organizationName: record.organizationName,
           status: "success",
-          details: `Added prototype account with role '${record.roleLabel}'.`,
+          details: `Added prototype account with role '${record.roleLabel}'${resolvedLearnerType ? ` (${resolvedLearnerType})` : ""}.`,
         }),
         ...prev.auditLogs,
       ],
@@ -561,17 +1120,61 @@ export const saActions = {
     return { ok: true };
   },
 
-  updateUser(id: string, patch: Partial<SaUser>, actor = "Super Admin") {
+  updateUser(id: string, patch: Partial<SaUser>, actor = "Super Admin"): { ok: boolean; error?: string } {
     const existing = state.users.find((u) => u.id === id);
-    if (!existing) return;
-    const nextOrg = patch.organizationId
-      ? state.organizations.find((o) => o.id === patch.organizationId)
+    if (!existing) return { ok: false, error: "User not found." };
+
+    const hasOrgPatch = Object.prototype.hasOwnProperty.call(patch, "organizationId");
+    const nextOrgId = hasOrgPatch
+      ? typeof patch.organizationId === "string" && patch.organizationId.trim()
+        ? patch.organizationId.trim()
+        : undefined
+      : existing.organizationId;
+    const orgChanged = hasOrgPatch && nextOrgId !== existing.organizationId;
+
+    const nextOrg = nextOrgId
+      ? state.organizations.find((o) => o.id === nextOrgId)
       : undefined;
+    if (hasOrgPatch && nextOrgId && !nextOrg) {
+      return { ok: false, error: "Selected organization does not exist." };
+    }
+
+    if (orgChanged) {
+      const activeMemberships = state.organizationMemberships.filter(
+        (m) => m.userId === id && m.status === "active"
+      );
+      if (activeMemberships.length > 0 && (!nextOrgId || !activeMemberships.some((m) => m.organizationId === nextOrgId))) {
+        return {
+          ok: false,
+          error:
+            "Organization cannot be changed directly while active membership records exist. Manage organization affiliation via Organizations → Memberships.",
+        };
+      }
+      if (nextOrgId && !activeMemberships.some((m) => m.organizationId === nextOrgId)) {
+        return {
+          ok: false,
+          error:
+            "Cannot assign an organization without an active membership record. Add the user via Organizations → Memberships.",
+        };
+      }
+    }
+
+    const resolvedOrgName = hasOrgPatch
+      ? nextOrg
+        ? nextOrg.name
+        : "Individual Marketplace"
+      : existing.organizationName;
+
     updateState((prev) => ({
       ...prev,
       users: prev.users.map((u) =>
         u.id === id
-          ? { ...u, ...patch, organizationName: nextOrg?.name ?? patch.organizationName ?? u.organizationName }
+          ? {
+              ...u,
+              ...patch,
+              organizationId: hasOrgPatch ? nextOrgId : u.organizationId,
+              organizationName: hasOrgPatch ? resolvedOrgName : u.organizationName,
+            }
           : u
       ),
       auditLogs: [
@@ -582,7 +1185,7 @@ export const saActions = {
           entityType: "User",
           entityId: id,
           affectedEntity: `${patch.fullName ?? existing.fullName} (${existing.userCode})`,
-          organizationName: nextOrg?.name ?? existing.organizationName,
+          organizationName: resolvedOrgName,
           status: "success",
           details: "Updated permitted user profile information.",
         }),
@@ -590,6 +1193,7 @@ export const saActions = {
       ],
     }));
     pushSaToast({ type: "success", title: "User updated", message: patch.fullName ?? existing.fullName });
+    return { ok: true };
   },
 
   setUserStatus(id: string, status: SaUserStatus, actor = "Super Admin") {
@@ -698,9 +1302,24 @@ export const saActions = {
     return { ok: true };
   },
 
-  deleteRole(roleId: string, actor = "Super Admin") {
+  deleteRole(roleId: string, actor = "Super Admin"): { ok: boolean; error?: string } {
     const role = state.roles.find((r) => r.id === roleId);
-    if (!role || role.isSystem || role.isProtected) return;
+    if (!role) return { ok: false, error: "Role not found." };
+    if (role.isSystem || role.isProtected) {
+      return { ok: false, error: "System and protected baseline roles cannot be deleted." };
+    }
+    const assignedCount = state.users.filter((u) => u.role === role.slug).length;
+    if (assignedCount > 0) {
+      pushSaToast({
+        type: "warning",
+        title: "Role cannot be deleted",
+        message: `${assignedCount} user(s) are currently assigned to '${role.name}'. Reassign them first.`,
+      });
+      return {
+        ok: false,
+        error: `Cannot delete role '${role.name}' while ${assignedCount} user(s) are assigned to it.`,
+      };
+    }
     updateState((prev) => ({
       ...prev,
       activePrototypeRoleId: prev.activePrototypeRoleId === roleId ? "role-super-admin" : prev.activePrototypeRoleId,
@@ -721,15 +1340,34 @@ export const saActions = {
       ],
     }));
     pushSaToast({ type: "info", title: "Custom role removed", message: role.name });
+    return { ok: true };
   },
 
   updateRolePermissions(
     roleId: string,
     permissions: Record<SaPermissionCategory, SaPermissionActionSet>,
     actor = "Super Admin"
-  ) {
+  ): { ok: boolean; error?: string } {
     const role = state.roles.find((r) => r.id === roleId);
-    if (!role || role.isProtected) return;
+    if (!role) return { ok: false, error: "Role not found." };
+    if (role.isProtected) {
+      return { ok: false, error: "Protected baseline roles cannot be modified." };
+    }
+    const validCategories = new Set(PERMISSION_CATEGORIES.map((c) => c.key));
+    const validActions: Array<keyof SaPermissionActionSet> = ["view", "create", "edit", "approve", "export"];
+    for (const [catKey, actionSet] of Object.entries(permissions)) {
+      if (!validCategories.has(catKey as SaPermissionCategory)) {
+        return { ok: false, error: `Invalid permission category "${catKey}".` };
+      }
+      if (!actionSet || typeof actionSet !== "object") {
+        return { ok: false, error: `Invalid permission set for category "${catKey}".` };
+      }
+      for (const act of validActions) {
+        if (typeof actionSet[act] !== "boolean") {
+          return { ok: false, error: `Permission "${catKey}.${act}" must be a boolean.` };
+        }
+      }
+    }
     updateState((prev) => ({
       ...prev,
       roles: prev.roles.map((r) =>
@@ -768,6 +1406,7 @@ export const saActions = {
       ],
     }));
     pushSaToast({ type: "success", title: "Permissions saved", message: role.name });
+    return { ok: true };
   },
 
   // Courses Governance
@@ -824,6 +1463,60 @@ export const saActions = {
     });
   },
 
+  updateCourseMarket(
+    courseId: string,
+    marketAvailability: SaMarketAvailability,
+    visibility: SaCourseVisibility,
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.courses.find((c) => c.id === courseId);
+    if (!existing) {
+      return { ok: false, error: "Course not found in prototype catalog." };
+    }
+    if (existing.source === "live_api") {
+      return { ok: false, error: "Live backend courses cannot be edited locally." };
+    }
+    if (!VALID_MARKET_AVAILABILITIES.includes(marketAvailability)) {
+      return { ok: false, error: "Invalid market availability value." };
+    }
+    if (!VALID_COURSE_VISIBILITIES.includes(visibility)) {
+      return { ok: false, error: "Invalid visibility value." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      courses: prev.courses.map((c) =>
+        c.id === courseId
+          ? {
+              ...c,
+              marketAvailability,
+              visibility,
+              updatedAt: todayIsoDate(),
+            }
+          : c
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: "course.market.updated",
+          module: "Courses",
+          performedBy: actor,
+          entityType: "Course",
+          entityId: courseId,
+          affectedEntity: `${existing.title} (${existing.courseCode})`,
+          organizationName: existing.organizationName,
+          status: "success",
+          details: `Updated market availability from '${existing.marketAvailability ?? "unspecified"}' to '${marketAvailability}' and visibility from '${existing.visibility ?? "unspecified"}' to '${visibility}'. Existing enrollments and assignments preserved.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({
+      type: "success",
+      title: "Course market settings saved",
+      message: `${existing.courseCode} → ${marketAvailability.replace(/_/g, " ")} (${visibility})`,
+    });
+    return { ok: true };
+  },
+
   // Academic Management (CRUD + duplicate guard + safe delete)
   createDepartment(payload: Omit<SaDepartment, "id" | "courseCount" | "studentCount">, actor = "Super Admin"): { ok: boolean; error?: string } {
     if (state.departments.some((d) => d.name.trim().toLowerCase() === payload.name.trim().toLowerCase() && d.organizationName === payload.organizationName)) {
@@ -844,11 +1537,21 @@ export const saActions = {
   updateDepartment(id: string, patch: Partial<SaDepartment>, actor = "Super Admin") {
     const existing = state.departments.find((d) => d.id === id);
     if (!existing) return;
+    const nextName = patch.name ?? existing.name;
     updateState((prev) => ({
       ...prev,
       departments: prev.departments.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+      categories: patch.name
+        ? prev.categories.map((c) => (c.departmentId === id || c.departmentName === existing.name ? { ...c, departmentId: id, departmentName: nextName } : c))
+        : prev.categories,
+      programs: patch.name
+        ? prev.programs.map((p) => (p.departmentId === id || p.departmentName === existing.name ? { ...p, departmentId: id, departmentName: nextName } : p))
+        : prev.programs,
+      subjects: patch.name
+        ? prev.subjects.map((s) => (s.departmentId === id || s.departmentName === existing.name ? { ...s, departmentId: id, departmentName: nextName } : s))
+        : prev.subjects,
       auditLogs: [
-        appendAudit(prev, { action: "academic.department.updated", module: "Academic Management", performedBy: actor, entityType: "Department", entityId: id, affectedEntity: patch.name ?? existing.name, organizationName: existing.organizationName, status: "success", details: "Updated academic department." }),
+        appendAudit(prev, { action: "academic.department.updated", module: "Academic Management", performedBy: actor, entityType: "Department", entityId: id, affectedEntity: nextName, organizationName: existing.organizationName, status: "success", details: "Updated academic department and synced child references." }),
         ...prev.auditLogs,
       ],
     }));
@@ -857,8 +1560,15 @@ export const saActions = {
   deleteDepartment(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
     const existing = state.departments.find((d) => d.id === id);
     if (!existing) return { ok: false, error: "Department not found." };
-    const referenced = state.categories.some((c) => c.departmentName === existing.name);
-    if (referenced) return { ok: false, error: "Cannot delete department while categories reference it." };
+    const catRef = state.categories.some((c) => c.departmentId === id || c.departmentName === existing.name);
+    const progRef = state.programs.some((p) => p.departmentId === id || p.departmentName === existing.name);
+    const subRef = state.subjects.some((s) => s.departmentId === id || s.departmentName === existing.name);
+    if (catRef || progRef || subRef) {
+      return {
+        ok: false,
+        error: "Cannot delete department while categories, programs, or subjects reference it.",
+      };
+    }
     updateState((prev) => ({
       ...prev,
       departments: prev.departments.filter((d) => d.id !== id),
@@ -916,6 +1626,455 @@ export const saActions = {
       ],
     }));
     pushSaToast({ type: "info", title: "Category deleted" });
+    return { ok: true };
+  },
+
+  // Subjects CRUD
+  createSubject(
+    payload: { name: string; code: string; departmentId: string; programId?: string; credits: number },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const dept = state.departments.find((d) => d.id === payload.departmentId);
+    if (!dept) return { ok: false, error: "Select a valid department." };
+    if (payload.programId && !state.programs.some((p) => p.id === payload.programId)) {
+      return { ok: false, error: "Selected program does not exist." };
+    }
+    const name = payload.name.trim();
+    const code = payload.code.trim().toUpperCase();
+    if (!name || !code) return { ok: false, error: "Subject name and code are required." };
+    if (payload.credits < 1 || payload.credits > 12) return { ok: false, error: "Credits must be between 1 and 12." };
+    if (state.subjects.some((s) => s.code.toLowerCase() === code.toLowerCase())) {
+      return { ok: false, error: `Subject code "${code}" already exists.` };
+    }
+    if (state.subjects.some((s) => s.name.toLowerCase() === name.toLowerCase() && (s.departmentId === dept.id || s.departmentName === dept.name))) {
+      return { ok: false, error: "A subject with this name already exists in this department." };
+    }
+    const record: SaSubject = {
+      id: makeId("sub"),
+      name,
+      code,
+      departmentId: dept.id,
+      departmentName: dept.name,
+      programId: payload.programId || undefined,
+      credits: payload.credits,
+      coursesLinked: 0,
+      status: "active",
+    };
+    updateState((prev) => ({
+      ...prev,
+      subjects: [record, ...prev.subjects],
+      auditLogs: [
+        appendAudit(prev, { action: "academic.subject.created", module: "Academic Management", performedBy: actor, entityType: "Subject", entityId: record.id, affectedEntity: `${record.name} (${record.code})`, organizationName: dept.organizationName, status: "success", details: `Created subject under ${dept.name}.` }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Subject created", message: record.name });
+    return { ok: true };
+  },
+  updateSubject(
+    id: string,
+    patch: { name: string; code: string; departmentId: string; programId?: string; credits: number },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.subjects.find((s) => s.id === id);
+    if (!existing) return { ok: false, error: "Subject not found." };
+    const dept = state.departments.find((d) => d.id === patch.departmentId);
+    if (!dept) return { ok: false, error: "Select a valid department." };
+    const name = patch.name.trim();
+    const code = patch.code.trim().toUpperCase();
+    if (!name || !code) return { ok: false, error: "Subject name and code are required." };
+    if (patch.credits < 1 || patch.credits > 12) return { ok: false, error: "Credits must be between 1 and 12." };
+    if (state.subjects.some((s) => s.id !== id && s.code.toLowerCase() === code.toLowerCase())) {
+      return { ok: false, error: `Subject code "${code}" is already in use.` };
+    }
+    updateState((prev) => ({
+      ...prev,
+      subjects: prev.subjects.map((s) =>
+        s.id === id ? { ...s, name, code, departmentId: dept.id, departmentName: dept.name, programId: patch.programId || undefined, credits: patch.credits } : s
+      ),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.subject.updated", module: "Academic Management", performedBy: actor, entityType: "Subject", entityId: id, affectedEntity: `${name} (${code})`, organizationName: dept.organizationName, status: "success", details: "Updated subject details." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Subject updated", message: name });
+    return { ok: true };
+  },
+  deleteSubject(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+    const existing = state.subjects.find((s) => s.id === id);
+    if (!existing) return { ok: false, error: "Subject not found." };
+    if (existing.coursesLinked > 0) {
+      return { ok: false, error: `Cannot delete subject with ${existing.coursesLinked} linked course reference(s).` };
+    }
+    updateState((prev) => ({
+      ...prev,
+      subjects: prev.subjects.filter((s) => s.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.subject.deleted", module: "Academic Management", performedBy: actor, entityType: "Subject", entityId: id, affectedEntity: existing.name, organizationName: "Platform Wide", status: "warning", details: "Deleted unreferenced subject." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Subject deleted" });
+    return { ok: true };
+  },
+
+  // Learning Programs CRUD
+  createProgram(
+    payload: { name: string; code: string; departmentId: string; durationMonths: number; status: SaLearningProgram["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const dept = state.departments.find((d) => d.id === payload.departmentId);
+    if (!dept) return { ok: false, error: "Select a valid department." };
+    const name = payload.name.trim();
+    const code = payload.code.trim().toUpperCase();
+    if (!name || !code) return { ok: false, error: "Program name and code are required." };
+    if (payload.durationMonths < 1 || payload.durationMonths > 60) return { ok: false, error: "Duration must be between 1 and 60 months." };
+    if (state.programs.some((p) => p.code.toLowerCase() === code.toLowerCase() || p.name.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, error: "A program with this name or code already exists." };
+    }
+    const record: SaLearningProgram = {
+      id: makeId("prg"),
+      name,
+      code,
+      departmentId: dept.id,
+      departmentName: dept.name,
+      durationMonths: payload.durationMonths,
+      coursesCount: 0,
+      enrolledStudents: 0,
+      status: payload.status,
+    };
+    updateState((prev) => ({
+      ...prev,
+      programs: [record, ...prev.programs],
+      auditLogs: [
+        appendAudit(prev, { action: "academic.program.created", module: "Academic Management", performedBy: actor, entityType: "Program", entityId: record.id, affectedEntity: `${record.name} (${record.code})`, organizationName: dept.organizationName, status: "success", details: `Created learning program under ${dept.name}.` }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Program created", message: record.name });
+    return { ok: true };
+  },
+  updateProgram(
+    id: string,
+    patch: { name: string; code: string; departmentId: string; durationMonths: number; status: SaLearningProgram["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.programs.find((p) => p.id === id);
+    if (!existing) return { ok: false, error: "Program not found." };
+    const dept = state.departments.find((d) => d.id === patch.departmentId);
+    if (!dept) return { ok: false, error: "Select a valid department." };
+    const name = patch.name.trim();
+    const code = patch.code.trim().toUpperCase();
+    if (!name || !code) return { ok: false, error: "Program name and code are required." };
+    if (patch.durationMonths < 1 || patch.durationMonths > 60) return { ok: false, error: "Duration must be between 1 and 60 months." };
+    if (state.programs.some((p) => p.id !== id && (p.code.toLowerCase() === code.toLowerCase() || p.name.toLowerCase() === name.toLowerCase()))) {
+      return { ok: false, error: "Another program already uses this name or code." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      programs: prev.programs.map((p) =>
+        p.id === id ? { ...p, name, code, departmentId: dept.id, departmentName: dept.name, durationMonths: patch.durationMonths, status: patch.status } : p
+      ),
+      batches: prev.batches.map((b) =>
+        b.programId === id || b.programName === existing.name ? { ...b, programId: id, programName: name } : b
+      ),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.program.updated", module: "Academic Management", performedBy: actor, entityType: "Program", entityId: id, affectedEntity: `${name} (${code})`, organizationName: dept.organizationName, status: "success", details: "Updated learning program and synced batch labels." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Program updated", message: name });
+    return { ok: true };
+  },
+  deleteProgram(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+    const existing = state.programs.find((p) => p.id === id);
+    if (!existing) return { ok: false, error: "Program not found." };
+    const hasBatch = state.batches.some((b) => b.programId === id || b.programName === existing.name);
+    const hasSubject = state.subjects.some((s) => s.programId === id);
+    if (hasBatch || hasSubject) {
+      return { ok: false, error: "Cannot delete program while batches or subjects reference it." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      programs: prev.programs.filter((p) => p.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.program.deleted", module: "Academic Management", performedBy: actor, entityType: "Program", entityId: id, affectedEntity: existing.name, organizationName: "Platform Wide", status: "warning", details: "Deleted unreferenced learning program." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Program deleted" });
+    return { ok: true };
+  },
+
+  // Batches CRUD
+  createBatch(
+    payload: { name: string; programId: string; academicYearId: string; status: SaBatch["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const prog = state.programs.find((p) => p.id === payload.programId);
+    const year = state.academicYears.find((y) => y.id === payload.academicYearId);
+    if (!prog) return { ok: false, error: "Select a valid learning program." };
+    if (!year) return { ok: false, error: "Select a valid academic year." };
+    const name = payload.name.trim();
+    if (!name) return { ok: false, error: "Batch name is required." };
+    if (state.batches.some((b) => b.name.toLowerCase() === name.toLowerCase() && (b.academicYearId === year.id || b.academicYear === year.label))) {
+      return { ok: false, error: "A batch with this name already exists for this academic year." };
+    }
+    const record: SaBatch = {
+      id: makeId("bat"),
+      name,
+      programId: prog.id,
+      programName: prog.name,
+      academicYearId: year.id,
+      academicYear: year.label,
+      sectionsCount: 0,
+      studentsCount: 0,
+      status: payload.status,
+    };
+    updateState((prev) => ({
+      ...prev,
+      batches: [record, ...prev.batches],
+      auditLogs: [
+        appendAudit(prev, { action: "academic.batch.created", module: "Academic Management", performedBy: actor, entityType: "Batch", entityId: record.id, affectedEntity: `${record.name} (${year.label})`, organizationName: "Platform Wide", status: "success", details: `Created batch under ${prog.name}.` }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Batch created", message: record.name });
+    return { ok: true };
+  },
+  updateBatch(
+    id: string,
+    patch: { name: string; programId: string; academicYearId: string; status: SaBatch["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.batches.find((b) => b.id === id);
+    if (!existing) return { ok: false, error: "Batch not found." };
+    const prog = state.programs.find((p) => p.id === patch.programId);
+    const year = state.academicYears.find((y) => y.id === patch.academicYearId);
+    if (!prog) return { ok: false, error: "Select a valid learning program." };
+    if (!year) return { ok: false, error: "Select a valid academic year." };
+    const name = patch.name.trim();
+    if (!name) return { ok: false, error: "Batch name is required." };
+    if (state.batches.some((b) => b.id !== id && b.name.toLowerCase() === name.toLowerCase() && (b.academicYearId === year.id || b.academicYear === year.label))) {
+      return { ok: false, error: "Another batch already uses this name in the selected year." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      batches: prev.batches.map((b) =>
+        b.id === id ? { ...b, name, programId: prog.id, programName: prog.name, academicYearId: year.id, academicYear: year.label, status: patch.status } : b
+      ),
+      sections: prev.sections.map((s) =>
+        s.batchId === id || s.batchName === existing.name ? { ...s, batchId: id, batchName: name } : s
+      ),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.batch.updated", module: "Academic Management", performedBy: actor, entityType: "Batch", entityId: id, affectedEntity: name, organizationName: "Platform Wide", status: "success", details: "Updated batch details and synced section labels." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Batch updated", message: name });
+    return { ok: true };
+  },
+  deleteBatch(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+    const existing = state.batches.find((b) => b.id === id);
+    if (!existing) return { ok: false, error: "Batch not found." };
+    if (state.sections.some((s) => s.batchId === id || s.batchName === existing.name)) {
+      return { ok: false, error: "Cannot delete batch while sections reference it." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      batches: prev.batches.filter((b) => b.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.batch.deleted", module: "Academic Management", performedBy: actor, entityType: "Batch", entityId: id, affectedEntity: existing.name, organizationName: "Platform Wide", status: "warning", details: "Deleted unreferenced batch." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Batch deleted" });
+    return { ok: true };
+  },
+
+  // Sections CRUD
+  createSection(
+    payload: { name: string; batchId: string; instructorId?: string; instructorName: string; enrolled: number; capacity: number },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const batch = state.batches.find((b) => b.id === payload.batchId);
+    if (!batch) return { ok: false, error: "Select a valid batch." };
+    const name = payload.name.trim();
+    if (!name) return { ok: false, error: "Section name is required." };
+    if (payload.capacity < 1) return { ok: false, error: "Capacity must be at least 1." };
+    if (payload.enrolled < 0 || payload.enrolled > payload.capacity) {
+      return { ok: false, error: "Enrolled count must be between 0 and capacity." };
+    }
+    if (state.sections.some((s) => s.name.toLowerCase() === name.toLowerCase() && (s.batchId === batch.id || s.batchName === batch.name))) {
+      return { ok: false, error: "A section with this name already exists in this batch." };
+    }
+    const inst = payload.instructorId ? state.users.find((u) => u.id === payload.instructorId) : undefined;
+    const record: SaSection = {
+      id: makeId("sec"),
+      name,
+      batchId: batch.id,
+      batchName: batch.name,
+      instructorId: inst?.id,
+      instructorName: inst?.fullName ?? (payload.instructorName.trim() || "TBA"),
+      enrolled: payload.enrolled,
+      capacity: payload.capacity,
+      status: "active",
+    };
+    updateState((prev) => ({
+      ...prev,
+      sections: [record, ...prev.sections],
+      auditLogs: [
+        appendAudit(prev, { action: "academic.section.created", module: "Academic Management", performedBy: actor, entityType: "Section", entityId: record.id, affectedEntity: `${record.name} (${batch.name})`, organizationName: "Platform Wide", status: "success", details: "Created batch section." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Section created", message: record.name });
+    return { ok: true };
+  },
+  updateSection(
+    id: string,
+    patch: { name: string; batchId: string; instructorId?: string; instructorName: string; enrolled: number; capacity: number },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.sections.find((s) => s.id === id);
+    if (!existing) return { ok: false, error: "Section not found." };
+    const batch = state.batches.find((b) => b.id === patch.batchId);
+    if (!batch) return { ok: false, error: "Select a valid batch." };
+    const name = patch.name.trim();
+    if (!name) return { ok: false, error: "Section name is required." };
+    if (patch.capacity < 1 || patch.enrolled < 0 || patch.enrolled > patch.capacity) {
+      return { ok: false, error: "Enrolled count must be between 0 and capacity (>= 1)." };
+    }
+    if (state.sections.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase() && (s.batchId === batch.id || s.batchName === batch.name))) {
+      return { ok: false, error: "Another section in this batch already uses that name." };
+    }
+    const inst = patch.instructorId ? state.users.find((u) => u.id === patch.instructorId) : undefined;
+    updateState((prev) => ({
+      ...prev,
+      sections: prev.sections.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              name,
+              batchId: batch.id,
+              batchName: batch.name,
+              instructorId: inst?.id,
+              instructorName: inst?.fullName ?? (patch.instructorName.trim() || "TBA"),
+              enrolled: patch.enrolled,
+              capacity: patch.capacity,
+            }
+          : s
+      ),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.section.updated", module: "Academic Management", performedBy: actor, entityType: "Section", entityId: id, affectedEntity: name, organizationName: "Platform Wide", status: "success", details: "Updated section details." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Section updated", message: name });
+    return { ok: true };
+  },
+  deleteSection(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+    const existing = state.sections.find((s) => s.id === id);
+    if (!existing) return { ok: false, error: "Section not found." };
+    if (existing.enrolled > 0) {
+      return { ok: false, error: `Cannot delete section with ${existing.enrolled} enrolled student(s). Reassign or set enrolled to 0 first.` };
+    }
+    updateState((prev) => ({
+      ...prev,
+      sections: prev.sections.filter((s) => s.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.section.deleted", module: "Academic Management", performedBy: actor, entityType: "Section", entityId: id, affectedEntity: existing.name, organizationName: "Platform Wide", status: "warning", details: "Deleted empty section." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Section deleted" });
+    return { ok: true };
+  },
+
+  // Academic Years CRUD
+  createAcademicYear(
+    payload: { label: string; startDate: string; endDate: string; status: SaAcademicYear["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const label = payload.label.trim();
+    if (!label || !payload.startDate || !payload.endDate) {
+      return { ok: false, error: "Label, start date, and end date are required." };
+    }
+    if (payload.startDate >= payload.endDate) {
+      return { ok: false, error: "Start date must be before end date." };
+    }
+    if (state.academicYears.some((y) => y.label.toLowerCase() === label.toLowerCase())) {
+      return { ok: false, error: `Academic year "${label}" already exists.` };
+    }
+    const record: SaAcademicYear = {
+      id: makeId("ay"),
+      label,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      isCurrent: false,
+      programsCount: 0,
+      status: payload.status,
+    };
+    updateState((prev) => ({
+      ...prev,
+      academicYears: [record, ...prev.academicYears],
+      auditLogs: [
+        appendAudit(prev, { action: "academic.year.created", module: "Academic Management", performedBy: actor, entityType: "AcademicYear", entityId: record.id, affectedEntity: label, organizationName: "Platform Wide", status: "success", details: `Added academic year ${payload.startDate} to ${payload.endDate}.` }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Academic year created", message: label });
+    return { ok: true };
+  },
+  updateAcademicYear(
+    id: string,
+    patch: { label: string; startDate: string; endDate: string; status: SaAcademicYear["status"] },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.academicYears.find((y) => y.id === id);
+    if (!existing) return { ok: false, error: "Academic year not found." };
+    const label = patch.label.trim();
+    if (!label || !patch.startDate || !patch.endDate) {
+      return { ok: false, error: "Label, start date, and end date are required." };
+    }
+    if (patch.startDate >= patch.endDate) {
+      return { ok: false, error: "Start date must be before end date." };
+    }
+    if (state.academicYears.some((y) => y.id !== id && y.label.toLowerCase() === label.toLowerCase())) {
+      return { ok: false, error: `Academic year "${label}" already exists.` };
+    }
+    updateState((prev) => ({
+      ...prev,
+      academicYears: prev.academicYears.map((y) => (y.id === id ? { ...y, label, startDate: patch.startDate, endDate: patch.endDate, status: patch.status } : y)),
+      batches: prev.batches.map((b) =>
+        b.academicYearId === id || b.academicYear === existing.label ? { ...b, academicYearId: id, academicYear: label } : b
+      ),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.year.updated", module: "Academic Management", performedBy: actor, entityType: "AcademicYear", entityId: id, affectedEntity: label, organizationName: "Platform Wide", status: "success", details: "Updated academic year and synced batch labels." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Academic year updated", message: label });
+    return { ok: true };
+  },
+  deleteAcademicYear(id: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+    const existing = state.academicYears.find((y) => y.id === id);
+    if (!existing) return { ok: false, error: "Academic year not found." };
+    if (existing.isCurrent) {
+      return { ok: false, error: "Cannot delete the current active academic year." };
+    }
+    if (state.batches.some((b) => b.academicYearId === id || b.academicYear === existing.label)) {
+      return { ok: false, error: "Cannot delete academic year while batches reference it." };
+    }
+    updateState((prev) => ({
+      ...prev,
+      academicYears: prev.academicYears.filter((y) => y.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "academic.year.deleted", module: "Academic Management", performedBy: actor, entityType: "AcademicYear", entityId: id, affectedEntity: existing.label, organizationName: "Platform Wide", status: "warning", details: "Deleted unreferenced academic year." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Academic year deleted" });
     return { ok: true };
   },
 
@@ -1038,12 +2197,13 @@ export const saActions = {
       requesterName: string;
       requesterEmail: string;
       requesterRole: SaSupportTicket["requesterRole"];
-      organizationId: string;
+      organizationId?: string;
       assignedTo: string;
     },
     actor = "Super Admin"
   ) {
-    const org = state.organizations.find((o) => o.id === payload.organizationId);
+    const cleanOrgId = payload.organizationId?.trim() || undefined;
+    const org = cleanOrgId ? state.organizations.find((o) => o.id === cleanOrgId) : undefined;
     const ticket: SaSupportTicket = {
       id: makeId("tkt"),
       ticketCode: `SUP-2026-${Math.floor(405 + state.tickets.length + Math.random() * 50)}`,
@@ -1056,7 +2216,7 @@ export const saActions = {
       requesterEmail: payload.requesterEmail.trim(),
       requesterRole: payload.requesterRole,
       organizationId: org?.id,
-      organizationName: org?.name ?? "HRX Academy Global",
+      organizationName: org ? org.name : "Individual Marketplace",
       assignedTo: payload.assignedTo,
       createdAt: nowStamp(),
       updatedAt: nowStamp(),
@@ -1199,11 +2359,731 @@ export const saActions = {
     }));
   },
 
+  markAllNotificationsRead(actor = "Super Admin") {
+    const unread = state.notifications.filter((n) => !n.read).length;
+    if (unread === 0) return;
+    updateState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+      auditLogs: [
+        appendAudit(prev, { action: "notifications.mark_all_read", module: "Announcements", performedBy: actor, entityType: "Notification", entityId: "bulk", affectedEntity: `${unread} notification(s)`, organizationName: "Platform Wide", status: "success", details: "Marked all simulated notification deliveries as read." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: `Marked ${unread} notification(s) read` });
+  },
+
+  deleteAnnouncementDraft(id: string, actor = "Super Admin") {
+    const existing = state.announcements.find((a) => a.id === id);
+    if (!existing || existing.status !== "draft") return;
+    updateState((prev) => ({
+      ...prev,
+      announcements: prev.announcements.filter((a) => a.id !== id),
+      auditLogs: [
+        appendAudit(prev, { action: "announcement.draft_deleted", module: "Announcements", performedBy: actor, entityType: "Announcement", entityId: id, affectedEntity: existing.title, organizationName: existing.targetOrganization || "All Organizations", status: "warning", details: "Deleted draft announcement." }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "info", title: "Draft deleted", message: existing.title });
+  },
+
+  // Organization Teams Management
+  createOrganizationTeam(
+    payload: {
+      organizationId: string;
+      name: string;
+      description?: string;
+      leadUserId?: string;
+      status?: "active" | "inactive";
+    },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string; team?: SaOrganizationTeam } {
+    const org = state.organizations.find((o) => o.id === payload.organizationId);
+    if (!org) return { ok: false, error: "Referenced organization does not exist." };
+    const name = payload.name.trim();
+    if (!name) return { ok: false, error: "Team name is required." };
+    if (
+      state.teams.some(
+        (t) => t.organizationId === org.id && t.name.trim().toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      return { ok: false, error: `A team named "${name}" already exists in this organization.` };
+    }
+    const leadUserId = payload.leadUserId?.trim() || undefined;
+    if (leadUserId && !state.users.some((u) => u.id === leadUserId)) {
+      return { ok: false, error: "Selected team lead does not exist." };
+    }
+    const team: SaOrganizationTeam = {
+      id: makeId("team"),
+      organizationId: org.id,
+      name,
+      description: payload.description?.trim() || undefined,
+      leadUserId,
+      status: payload.status ?? "active",
+      createdAt: todayIsoDate(),
+    };
+    updateState((prev) => ({
+      ...prev,
+      teams: [team, ...prev.teams],
+      auditLogs: [
+        appendAudit(prev, {
+          action: "team.created",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationTeam",
+          entityId: team.id,
+          affectedEntity: `${team.name} @ ${org.name}`,
+          organizationName: org.name,
+          status: "success",
+          details: `Created organization team '${team.name}'.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Team created", message: `${team.name} (${org.name})` });
+    return { ok: true, team };
+  },
+
+  updateOrganizationTeam(
+    teamId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      leadUserId?: string;
+      status?: "active" | "inactive";
+    },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.teams.find((t) => t.id === teamId);
+    if (!existing) return { ok: false, error: "Team not found." };
+    const nextName = patch.name !== undefined ? patch.name.trim() : existing.name;
+    if (!nextName) return { ok: false, error: "Team name is required." };
+    if (
+      state.teams.some(
+        (t) =>
+          t.id !== teamId &&
+          t.organizationId === existing.organizationId &&
+          t.name.trim().toLowerCase() === nextName.toLowerCase()
+      )
+    ) {
+      return { ok: false, error: `Another team named "${nextName}" already exists in this organization.` };
+    }
+    const leadUserId =
+      patch.leadUserId !== undefined ? patch.leadUserId.trim() || undefined : existing.leadUserId;
+    if (leadUserId && !state.users.some((u) => u.id === leadUserId)) {
+      return { ok: false, error: "Selected team lead does not exist." };
+    }
+    const org = state.organizations.find((o) => o.id === existing.organizationId);
+    updateState((prev) => ({
+      ...prev,
+      teams: prev.teams.map((t) =>
+        t.id === teamId
+          ? {
+              ...t,
+              name: nextName,
+              description:
+                patch.description !== undefined
+                  ? patch.description.trim() || undefined
+                  : t.description,
+              leadUserId,
+              status: patch.status ?? t.status,
+              updatedAt: todayIsoDate(),
+            }
+          : t
+      ),
+      organizationMemberships:
+        nextName !== existing.name
+          ? prev.organizationMemberships.map((m) =>
+              m.teamId === teamId ? { ...m, teamName: nextName } : m
+            )
+          : prev.organizationMemberships,
+      auditLogs: [
+        appendAudit(prev, {
+          action: "team.updated",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationTeam",
+          entityId: teamId,
+          affectedEntity: `${nextName} @ ${org?.name ?? existing.organizationId}`,
+          organizationName: org?.name ?? "Unknown",
+          status: "success",
+          details: `Updated team '${nextName}'${nextName !== existing.name ? ` (renamed from '${existing.name}')` : ""}.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Team updated", message: nextName });
+    return { ok: true };
+  },
+
+  assignMemberToTeam(
+    membershipId: string,
+    teamId: string | null,
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const membership = state.organizationMemberships.find((m) => m.id === membershipId);
+    if (!membership) return { ok: false, error: "Membership record not found." };
+    if (membership.status !== "active") {
+      return {
+        ok: false,
+        error: "Only active organization members can be assigned to a team.",
+      };
+    }
+    const nextTeamId = teamId?.trim() || undefined;
+    const team = nextTeamId ? state.teams.find((t) => t.id === nextTeamId) : undefined;
+    if (nextTeamId && !team) {
+      return { ok: false, error: "Referenced team does not exist." };
+    }
+    if (team && team.organizationId !== membership.organizationId) {
+      return {
+        ok: false,
+        error: "Cannot assign a member to a team belonging to a different organization.",
+      };
+    }
+    if (nextTeamId && membership.teamId === nextTeamId) {
+      return { ok: false, error: "Member is already assigned to this team." };
+    }
+    const org = state.organizations.find((o) => o.id === membership.organizationId);
+    const user = state.users.find((u) => u.id === membership.userId);
+    updateState((prev) => ({
+      ...prev,
+      organizationMemberships: prev.organizationMemberships.map((m) =>
+        m.id === membershipId
+          ? {
+              ...m,
+              teamId: team?.id,
+              teamName: team?.name,
+            }
+          : m
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: team ? "team.member.assigned" : "team.member.removed",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationMembership",
+          entityId: membershipId,
+          affectedEntity: `${user?.fullName ?? membership.userId} → ${team ? team.name : "No team"}`,
+          organizationName: org?.name ?? "Unknown",
+          status: "success",
+          details: team
+            ? `Assigned active member to team '${team.name}' (organization and learning history preserved).`
+            : `Removed member from team '${membership.teamName ?? membership.teamId ?? "none"}' (membership preserved).`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({
+      type: "success",
+      title: team ? "Member assigned to team" : "Member removed from team",
+      message: `${user?.fullName ?? membership.userId}${team ? ` → ${team.name}` : ""}`,
+    });
+    return { ok: true };
+  },
+
+  // Organization Memberships & Dual-Market Course Assignments
+  createOrganizationMembership(
+    payload: {
+      userId: string;
+      organizationId: string;
+      role?: SaUserRole;
+      teamId?: string;
+      teamName?: string;
+      joinedAt?: string;
+    },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string; membership?: SaOrganizationMembership } {
+    const user = state.users.find((u) => u.id === payload.userId);
+    if (!user) return { ok: false, error: "Referenced user does not exist." };
+    const org = state.organizations.find((o) => o.id === payload.organizationId);
+    if (!org) return { ok: false, error: "Referenced organization does not exist." };
+    const duplicate = state.organizationMemberships.some(
+      (m) => m.userId === user.id && m.organizationId === org.id && m.status === "active"
+    );
+    if (duplicate) {
+      return { ok: false, error: "User already has an active membership in this organization." };
+    }
+    const cleanTeamId = payload.teamId?.trim() || undefined;
+    const team = cleanTeamId ? state.teams.find((t) => t.id === cleanTeamId) : undefined;
+    if (cleanTeamId && (!team || team.organizationId !== org.id)) {
+      return { ok: false, error: "Selected team does not belong to this organization." };
+    }
+    const joinedAt = payload.joinedAt ?? todayIsoDate();
+    if (!isValidIsoDate(joinedAt)) {
+      return { ok: false, error: "Membership join date must be a valid YYYY-MM-DD date." };
+    }
+    const membership: SaOrganizationMembership = {
+      id: makeId("mem"),
+      userId: user.id,
+      organizationId: org.id,
+      role: payload.role ?? user.role,
+      teamId: team?.id,
+      teamName: team?.name ?? (payload.teamName?.trim() || undefined),
+      status: "active",
+      joinedAt,
+    };
+    const hasPersonalEnrollment = state.enrollments.some(
+      (e) => e.studentId === user.id && e.source === "individual_marketplace"
+    );
+    const nextLearnerType: SaLearnerType | undefined =
+      user.role === "student"
+        ? hasPersonalEnrollment || user.learnerType === "individual" || user.learnerType === "both"
+          ? "both"
+          : "organization"
+        : user.learnerType;
+
+    updateState((prev) => ({
+      ...prev,
+      organizationMemberships: [membership, ...prev.organizationMemberships],
+      users: prev.users.map((u) =>
+        u.id === user.id ? { ...u, learnerType: nextLearnerType } : u
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: "membership.created",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationMembership",
+          entityId: membership.id,
+          affectedEntity: `${user.fullName} → ${org.name}`,
+          organizationName: org.name,
+          status: "success",
+          details: `Added active organization membership${membership.teamName ? ` (team: ${membership.teamName})` : ""}.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Membership added", message: `${user.fullName} → ${org.name}` });
+    return { ok: true, membership };
+  },
+
+  updateOrganizationMembershipStatus(
+    membershipId: string,
+    status: SaMembershipStatus,
+    actor = "Super Admin",
+    options?: { leftAt?: string; revokeOrgDependentAccess?: boolean }
+  ): { ok: boolean; error?: string } {
+    if (status === "left") {
+      return saActions.leaveOrganization(membershipId, actor, options);
+    }
+    const existing = state.organizationMemberships.find((m) => m.id === membershipId);
+    if (!existing) return { ok: false, error: "Membership record not found." };
+    const duplicateActive = state.organizationMemberships.some(
+      (m) =>
+        m.id !== membershipId &&
+        m.userId === existing.userId &&
+        m.organizationId === existing.organizationId &&
+        m.status === "active"
+    );
+    if (duplicateActive) {
+      return { ok: false, error: "An active membership already exists for this user and organization." };
+    }
+    const org = state.organizations.find((o) => o.id === existing.organizationId);
+    updateState((prev) => ({
+      ...prev,
+      organizationMemberships: prev.organizationMemberships.map((m) =>
+        m.id === membershipId ? { ...m, status: "active", leftAt: undefined } : m
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: "membership.reactivated",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationMembership",
+          entityId: membershipId,
+          affectedEntity: `${existing.userId} @ ${org?.name ?? existing.organizationId}`,
+          organizationName: org?.name ?? "Unknown",
+          status: "success",
+          details: "Reactivated organization membership.",
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Membership reactivated" });
+    return { ok: true };
+  },
+
+  /**
+   * Membership exit workflow:
+   * - Marks membership as "left" and records leftAt.
+   * - Preserves the user account and ALL individual_marketplace enrollments.
+   * - Keeps organization assignment history intact.
+   * - Only reconciles organization_assigned access when revokeOrgDependentAccess is explicitly true.
+   */
+  leaveOrganization(
+    membershipId: string,
+    actor = "Super Admin",
+    options?: { leftAt?: string; revokeOrgDependentAccess?: boolean }
+  ): { ok: boolean; error?: string } {
+    const existing = state.organizationMemberships.find((m) => m.id === membershipId);
+    if (!existing) return { ok: false, error: "Membership record not found." };
+    if (existing.status === "left") {
+      return { ok: false, error: "Membership is already marked as left." };
+    }
+    const leftAt = options?.leftAt ?? todayIsoDate();
+    if (!isValidIsoDate(leftAt)) {
+      return { ok: false, error: "Exit date must be a valid YYYY-MM-DD date." };
+    }
+    if (isValidIsoDate(existing.joinedAt) && leftAt < existing.joinedAt.slice(0, 10)) {
+      return { ok: false, error: "Exit date cannot be earlier than membership join date." };
+    }
+    const revokeOrgAccess = Boolean(options?.revokeOrgDependentAccess);
+    const org = state.organizations.find((o) => o.id === existing.organizationId);
+    const user = state.users.find((u) => u.id === existing.userId);
+    const affectedOrgEnrollmentCount = revokeOrgAccess
+      ? state.enrollments.filter(
+          (e) =>
+            e.source === "organization_assigned" &&
+            (e.membershipId === membershipId ||
+              (e.studentId === existing.userId && e.organizationId === existing.organizationId)) &&
+            e.accessStatus !== "revoked"
+        ).length
+      : 0;
+
+    updateState((prev) => ({
+      ...prev,
+      organizationMemberships: prev.organizationMemberships.map((m) =>
+        m.id === membershipId ? { ...m, status: "left", leftAt } : m
+      ),
+      enrollments: revokeOrgAccess
+        ? prev.enrollments.map((e) => {
+            if (e.source !== "organization_assigned") return e;
+            const matchesMembership =
+              e.membershipId === membershipId ||
+              (e.studentId === existing.userId && e.organizationId === existing.organizationId);
+            if (!matchesMembership || e.accessStatus === "revoked") return e;
+            return { ...e, accessStatus: "revoked" };
+          })
+        : prev.enrollments,
+      auditLogs: [
+        appendAudit(prev, {
+          action: "membership.left",
+          module: "Organizations",
+          performedBy: actor,
+          entityType: "OrganizationMembership",
+          entityId: membershipId,
+          affectedEntity: `${user?.fullName ?? existing.userId} ← ${org?.name ?? existing.organizationId}`,
+          organizationName: org?.name ?? "Unknown",
+          status: "warning",
+          details: revokeOrgAccess
+            ? `Membership ended on ${leftAt}. Personal enrollments and account preserved; ${affectedOrgEnrollmentCount} organization-assigned enrollment(s) marked revoked.`
+            : `Membership ended on ${leftAt}. User account, assignment history, and personal/assigned enrollments preserved.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({
+      type: "info",
+      title: "Organization membership ended",
+      message: "User account and personal marketplace enrollments preserved.",
+    });
+    return { ok: true };
+  },
+
+  createOrganizationCourseAssignment(
+    payload: {
+      organizationId: string;
+      courseId: string;
+      assignedToUserIds: string[];
+      teamId?: string;
+      batchId?: string;
+      assignedBy: string;
+      dueDate?: string;
+      status?: SaAssignmentStatus;
+    },
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string; assignment?: SaOrganizationCourseAssignment } {
+    const org = state.organizations.find((o) => o.id === payload.organizationId);
+    if (!org) return { ok: false, error: "Referenced organization does not exist." };
+    const course = state.courses.find((c) => c.id === payload.courseId);
+    if (!course) return { ok: false, error: "Referenced course does not exist." };
+    if (course.marketAvailability === "marketplace_only") {
+      return {
+        ok: false,
+        error: "Marketplace-only courses cannot be assigned to organizations until availability allows organization learning.",
+      };
+    }
+    const cleanTeamId = payload.teamId?.trim() || undefined;
+    if (cleanTeamId) {
+      const team = state.teams.find((t) => t.id === cleanTeamId);
+      if (!team || team.organizationId !== org.id) {
+        return { ok: false, error: "Selected team does not belong to this organization." };
+      }
+    }
+    const uniqueRecipients = Array.from(new Set(payload.assignedToUserIds.map((id) => id.trim()).filter(Boolean)));
+    if (uniqueRecipients.length === 0) {
+      return { ok: false, error: "At least one recipient user must be selected." };
+    }
+    const missingUser = uniqueRecipients.find((uid) => !state.users.some((u) => u.id === uid));
+    if (missingUser) {
+      return { ok: false, error: `Assigned user "${missingUser}" does not exist.` };
+    }
+    if (payload.batchId && !state.batches.some((b) => b.id === payload.batchId)) {
+      return { ok: false, error: "Selected batch does not exist." };
+    }
+    if (payload.dueDate && !isValidIsoDate(payload.dueDate)) {
+      return { ok: false, error: "Due date must be a valid YYYY-MM-DD date." };
+    }
+    const duplicate = state.courseAssignments.some(
+      (a) =>
+        a.organizationId === org.id &&
+        a.courseId === course.id &&
+        (a.batchId ?? "") === (payload.batchId ?? "") &&
+        (a.teamId ?? "") === (cleanTeamId ?? "") &&
+        a.status !== "cancelled" &&
+        a.status !== "completed" &&
+        a.assignedToUserIds.some((uid) => uniqueRecipients.includes(uid))
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: "An active organization assignment already exists for this course and one or more selected recipients.",
+      };
+    }
+    const assignment: SaOrganizationCourseAssignment = {
+      id: makeId("asg"),
+      organizationId: org.id,
+      courseId: course.id,
+      assignedToUserIds: uniqueRecipients,
+      teamId: cleanTeamId,
+      batchId: payload.batchId || undefined,
+      assignedBy: payload.assignedBy.trim() || actor,
+      dueDate: payload.dueDate || undefined,
+      status: payload.status ?? "assigned",
+      createdAt: todayIsoDate(),
+    };
+    updateState((prev) => ({
+      ...prev,
+      courseAssignments: [assignment, ...prev.courseAssignments],
+      auditLogs: [
+        appendAudit(prev, {
+          action: "course.assignment.created",
+          module: "Courses",
+          performedBy: actor,
+          entityType: "OrganizationCourseAssignment",
+          entityId: assignment.id,
+          affectedEntity: `${course.title} → ${org.name} (${uniqueRecipients.length} learner(s))`,
+          organizationName: org.name,
+          status: "success",
+          details: `Created organization course assignment${assignment.batchId ? ` for batch ${assignment.batchId}` : ""}. Kept separate from individual marketplace enrollments.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: "Course assigned", message: `${org.name} (${uniqueRecipients.length} user(s))` });
+    return { ok: true, assignment };
+  },
+
+  updateCourseAssignmentStatus(
+    assignmentId: string,
+    status: SaAssignmentStatus,
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const allowed: SaAssignmentStatus[] = ["assigned", "in_progress", "completed", "cancelled"];
+    if (!allowed.includes(status)) {
+      return { ok: false, error: "Invalid assignment status." };
+    }
+    const existing = state.courseAssignments.find((a) => a.id === assignmentId);
+    if (!existing) return { ok: false, error: "Course assignment not found." };
+    if (existing.status === status) {
+      return { ok: false, error: `Assignment is already '${status.replace(/_/g, " ")}'.` };
+    }
+    const org = state.organizations.find((o) => o.id === existing.organizationId);
+    updateState((prev) => ({
+      ...prev,
+      courseAssignments: prev.courseAssignments.map((a) =>
+        a.id === assignmentId ? { ...a, status, updatedAt: todayIsoDate() } : a
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: `course.assignment.${status}`,
+          module: "Courses",
+          performedBy: actor,
+          entityType: "OrganizationCourseAssignment",
+          entityId: assignmentId,
+          affectedEntity: `${existing.courseId} @ ${org?.name ?? existing.organizationId}`,
+          organizationName: org?.name ?? "Unknown",
+          status: status === "cancelled" ? "warning" : "success",
+          details: `Updated course assignment status from '${existing.status}' to '${status}'.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({ type: "success", title: `Assignment ${status.replace(/_/g, " ")}` });
+    return { ok: true };
+  },
+
+  updateEnrollmentExpiry(
+    enrollmentId: string,
+    accessExpiresAt: string | null,
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.enrollments.find((e) => e.id === enrollmentId);
+    if (!existing) {
+      return { ok: false, error: "Enrollment record not found." };
+    }
+    if (existing.source !== "individual_marketplace") {
+      return {
+        ok: false,
+        error: "Expiry updates are permitted only for individual marketplace enrollments.",
+      };
+    }
+    const normalized = accessExpiresAt === null ? undefined : accessExpiresAt.trim() || undefined;
+    if (normalized && !isValidIsoDate(normalized)) {
+      return { ok: false, error: "Expiry date must be a valid YYYY-MM-DD date." };
+    }
+    const nextAccessStatus: SaAccessStatus =
+      existing.accessStatus === "revoked"
+        ? "revoked"
+        : computeAccessStatus({ accessStatus: "active", accessExpiresAt: normalized });
+
+    updateState((prev) => ({
+      ...prev,
+      enrollments: prev.enrollments.map((e) =>
+        e.id === enrollmentId
+          ? {
+              ...e,
+              accessExpiresAt: normalized,
+              accessStatus: nextAccessStatus,
+            }
+          : e
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: "enrollment.expiry.updated",
+          module: "Users",
+          performedBy: actor,
+          entityType: "Enrollment",
+          entityId: enrollmentId,
+          affectedEntity: `${existing.studentName} — ${existing.courseTitle}`,
+          organizationName: "Individual Marketplace",
+          status: "success",
+          details: normalized
+            ? `Updated individual marketplace access expiry from '${existing.accessExpiresAt ?? "none"}' to '${normalized}'. Effective access: ${nextAccessStatus}. Learning progress (${existing.progressPct}%) preserved.`
+            : `Removed access expiry date (was '${existing.accessExpiresAt ?? "none"}'). Effective access: ${nextAccessStatus}. Learning progress (${existing.progressPct}%) preserved.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({
+      type: "success",
+      title: normalized ? "Access expiry updated" : "Access expiry removed",
+      message: `${existing.studentName} · ${nextAccessStatus}`,
+    });
+    return { ok: true };
+  },
+
+  revokeEnrollmentAccess(
+    enrollmentId: string,
+    reason: string,
+    actor = "Super Admin"
+  ): { ok: boolean; error?: string } {
+    const existing = state.enrollments.find((e) => e.id === enrollmentId);
+    if (!existing) {
+      return { ok: false, error: "Enrollment record not found." };
+    }
+    if (existing.source !== "individual_marketplace") {
+      return {
+        ok: false,
+        error: "Access revocation here is permitted only for individual marketplace enrollments.",
+      };
+    }
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      return { ok: false, error: "A revocation reason is required." };
+    }
+    if (existing.accessStatus === "revoked") {
+      return { ok: false, error: "Access for this enrollment is already revoked." };
+    }
+
+    updateState((prev) => ({
+      ...prev,
+      enrollments: prev.enrollments.map((e) =>
+        e.id === enrollmentId
+          ? {
+              ...e,
+              accessStatus: "revoked",
+              revokedReason: trimmedReason,
+            }
+          : e
+      ),
+      auditLogs: [
+        appendAudit(prev, {
+          action: "enrollment.access.revoked",
+          module: "Users",
+          performedBy: actor,
+          entityType: "Enrollment",
+          entityId: enrollmentId,
+          affectedEntity: `${existing.studentName} — ${existing.courseTitle}`,
+          organizationName: "Individual Marketplace",
+          status: "warning",
+          details: `Revoked individual marketplace access. Reason: ${trimmedReason}. Progress (${existing.progressPct}%) and status ('${existing.status}') preserved; organization memberships and assignments untouched.`,
+        }),
+        ...prev.auditLogs,
+      ],
+    }));
+    pushSaToast({
+      type: "warning",
+      title: "Marketplace access revoked",
+      message: `${existing.studentName} — progress history preserved.`,
+    });
+    return { ok: true };
+  },
+
   // Certificates oversight (demo records only)
-  issueDemoCertificate(studentId: string, courseId: string, actor = "Super Admin"): { ok: boolean; error?: string } {
+  issueDemoCertificate(
+    studentId: string,
+    courseId: string,
+    actor = "Super Admin",
+    options?: { enrollmentId?: string; completionRoute?: SaEnrollmentSource }
+  ): { ok: boolean; error?: string } {
     const student = state.users.find((u) => u.id === studentId && u.role === "student");
     const course = state.courses.find((c) => c.id === courseId);
     if (!student || !course) return { ok: false, error: "Select a valid student and course." };
+    let linkedEnrollment: SaEnrollmentRecord | undefined;
+    if (options?.enrollmentId) {
+      linkedEnrollment = state.enrollments.find((e) => e.id === options.enrollmentId);
+      if (!linkedEnrollment) {
+        return { ok: false, error: "Referenced enrollment record does not exist." };
+      }
+      if (linkedEnrollment.studentId !== student.id || linkedEnrollment.courseId !== course.id) {
+        return { ok: false, error: "Referenced enrollment does not match the selected student and course." };
+      }
+      if (linkedEnrollment.status !== "completed") {
+        return {
+          ok: false,
+          error: `Certificates can only be issued for completed enrollments (current status: '${linkedEnrollment.status}').`,
+        };
+      }
+      const effectiveAccess = computeAccessStatus(linkedEnrollment);
+      if (effectiveAccess === "expired" || effectiveAccess === "revoked") {
+        return {
+          ok: false,
+          error: `Certificates cannot be issued for an enrollment whose access is '${effectiveAccess}'.`,
+        };
+      }
+    }
+    const existingActive = state.certificates.find(
+      (c) => c.studentId === student.id && c.courseId === course.id && c.status === "issued"
+    );
+    if (existingActive) {
+      return {
+        ok: false,
+        error: `An active certificate (${existingActive.certificateCode}) already exists for this student and course.`,
+      };
+    }
+    const resolvedRoute = linkedEnrollment?.source ?? options?.completionRoute;
+    const isMarketplaceCert =
+      linkedEnrollment?.source === "individual_marketplace" ||
+      (!linkedEnrollment && resolvedRoute === "individual_marketplace");
+    const certOrgId = isMarketplaceCert
+      ? undefined
+      : linkedEnrollment?.organizationId ?? course.organizationId;
+    const certOrgName = isMarketplaceCert
+      ? "Individual Marketplace"
+      : linkedEnrollment?.organizationId
+        ? state.organizations.find((o) => o.id === linkedEnrollment.organizationId)?.name ?? course.organizationName
+        : course.organizationName;
     const code = `HRX-2026-${course.courseCode.split("-")[1] ?? "GEN"}-${Math.floor(1000 + Math.random() * 8999)}`;
     const cert: SaCertificateRecord = {
       id: makeId("cert-demo"),
@@ -1211,12 +3091,14 @@ export const saActions = {
       studentId: student.id,
       studentName: student.fullName,
       studentEmail: student.email,
-      organizationId: course.organizationId,
-      organizationName: course.organizationName,
+      organizationId: certOrgId,
+      organizationName: certOrgName,
       courseId: course.id,
       courseTitle: course.title,
+      enrollmentId: linkedEnrollment?.id,
+      completionRoute: resolvedRoute,
       instructorName: course.instructorName,
-      issuedAt: new Date().toISOString().slice(0, 10),
+      issuedAt: todayIsoDate(),
       status: "issued",
       verificationHash: `sim-${makeChecksum(code + student.email)}`,
       history: [{ id: makeId("ch"), status: "issued", actor, reason: "Issued in Super Admin prototype registry.", timestamp: nowStamp() }],
@@ -1259,9 +3141,12 @@ export const saActions = {
   },
 
   // Security Event Review
-  markSecurityReviewed(eventId: string, actor = "Super Admin") {
+  markSecurityReviewed(eventId: string, actor = "Super Admin"): { ok: boolean; error?: string } {
     const ev = state.securityEvents.find((e) => e.id === eventId);
-    if (!ev) return;
+    if (!ev) return { ok: false, error: "Security event not found." };
+    if (ev.reviewStatus === "reviewed") {
+      return { ok: false, error: "Security event has already been reviewed." };
+    }
     updateState((prev) => ({
       ...prev,
       securityEvents: prev.securityEvents.map((e) =>
@@ -1273,6 +3158,7 @@ export const saActions = {
       ],
     }));
     pushSaToast({ type: "success", title: "Security event reviewed" });
+    return { ok: true };
   },
 
   // Data & Backup Management (Real prototype JSON snapshots + safety restore!)
@@ -1293,14 +3179,19 @@ export const saActions = {
       snapshot,
       isSimulated: true,
     };
-    updateState((prev) => ({
-      ...prev,
-      backups: [record, ...prev.backups],
-      auditLogs: [
-        appendAudit(prev, { action: "data.backup.created", module: "Data Management", performedBy: actor, entityType: "Backup", entityId: record.id, affectedEntity: record.backupCode, organizationName: "Platform Wide", status: "success", details: `Created prototype snapshot (${record.recordsCount} records, ${record.sizeKb} KB).` }),
-        ...prev.auditLogs,
-      ],
-    }));
+    updateState((prev) => {
+      const nextBackups = [record, ...prev.backups].map((b, idx) =>
+        idx >= 6 && b.snapshot ? { ...b, snapshot: undefined } : b
+      );
+      return {
+        ...prev,
+        backups: nextBackups,
+        auditLogs: [
+          appendAudit(prev, { action: "data.backup.created", module: "Data Management", performedBy: actor, entityType: "Backup", entityId: record.id, affectedEntity: record.backupCode, organizationName: "Platform Wide", status: "success", details: `Created prototype snapshot (${record.recordsCount} records, ${record.sizeKb} KB).` }),
+          ...prev.auditLogs,
+        ],
+      };
+    });
     pushSaToast({ type: "success", title: "Snapshot backup created", message: record.backupCode });
     return record;
   },
@@ -1323,9 +3214,23 @@ export const saActions = {
       snapshot: safety,
       isSimulated: true,
     };
+    const normalizedPayload = normalizeDualMarketData({
+      users: payload.users ?? [],
+      courses: payload.courses ?? [],
+      enrollments: payload.enrollments ?? [],
+      teams: payload.teams ?? [],
+      organizationMemberships: payload.organizationMemberships ?? [],
+      courseAssignments: payload.courseAssignments ?? [],
+    });
     updateState((prev) => ({
       ...prev,
       ...payload,
+      users: normalizedPayload.users,
+      courses: normalizedPayload.courses,
+      enrollments: normalizedPayload.enrollments,
+      teams: normalizedPayload.teams,
+      organizationMemberships: normalizedPayload.organizationMemberships,
+      courseAssignments: normalizedPayload.courseAssignments,
       version: SA_STORAGE_VERSION,
       backups: [safetyBackup, ...prev.backups],
       auditLogs: [
