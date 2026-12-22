@@ -289,7 +289,12 @@ class AdminCourseDetailView(APIView):
 
 
 class AdminCategoryListCreateView(APIView):
-    """Super Admin category listing, filtering, pagination, and creation."""
+    """Super Admin category listing, filtering, pagination, and creation.
+
+    NOTE: In config/urls.py, apps.categories.urls is currently mounted before
+    apps.lms.superadmin_urls, so /api/v1/categories/ requests are currently
+    shadowed by apps.categories.views. Flagged for team route consolidation.
+    """
 
     permission_classes = [IsSuperAdmin]
 
@@ -339,11 +344,29 @@ class AdminCategoryDetailView(APIView):
         serializer = CategorySerializer(category, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
+        record_audit_event(
+            actor=request.user,
+            portal=AuditLog.Portal.SUPER_ADMIN,
+            action="admin.category.updated",
+            resource_type="Category",
+            resource_id=str(updated.id),
+            summary=f"Super Admin {request.user.email} updated category '{updated.name}'.",
+        )
         return Response(CategorySerializer(updated).data)
 
     def delete(self, request: Request, category_id: str) -> Response:
         category = get_object_or_404(Category, id=category_id)
+        deleted_id = str(category.id)
+        deleted_name = category.name
         category.delete()
+        record_audit_event(
+            actor=request.user,
+            portal=AuditLog.Portal.SUPER_ADMIN,
+            action="admin.category.deleted",
+            resource_type="Category",
+            resource_id=deleted_id,
+            summary=f"Super Admin {request.user.email} deleted category '{deleted_name}'.",
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -393,6 +416,15 @@ class AdminEnrollmentListCreateView(APIView):
             status=next_status,
             amount_paid=course.price,
         )
+        record_audit_event(
+            actor=request.user,
+            portal=AuditLog.Portal.SUPER_ADMIN,
+            action="admin.enrollment.created",
+            resource_type="CourseEnrollment",
+            resource_id=str(enrollment.id),
+            summary=f"Super Admin {request.user.email} enrolled '{enrollment.learner_email}' in '{course.title}'.",
+            metadata={"status": enrollment.status, "course_id": str(course.id)},
+        )
         return Response(
             AdminEnrollmentSerializer(enrollment).data,
             status=status.HTTP_201_CREATED,
@@ -416,6 +448,8 @@ class AdminEnrollmentDetailView(APIView):
             CourseEnrollment.objects.select_related("course", "learner"),
             id=enrollment_id,
         )
+        previous_status = enrollment.status
+        previous_progress = enrollment.progress_pct
         next_status = str(request.data.get("status", "")).strip().lower()
         if next_status in {c[0] for c in CourseEnrollment.Status.choices}:
             enrollment.status = next_status
@@ -426,6 +460,20 @@ class AdminEnrollmentDetailView(APIView):
             except (TypeError, ValueError):
                 pass
         enrollment.save(update_fields=["status", "progress_pct", "updated_at"])
+        record_audit_event(
+            actor=request.user,
+            portal=AuditLog.Portal.SUPER_ADMIN,
+            action="admin.enrollment.updated",
+            resource_type="CourseEnrollment",
+            resource_id=str(enrollment.id),
+            summary=f"Super Admin {request.user.email} updated enrollment for '{enrollment.learner_email}' ({previous_status} -> {enrollment.status}).",
+            metadata={
+                "previous_status": previous_status,
+                "status": enrollment.status,
+                "previous_progress_pct": previous_progress,
+                "progress_pct": enrollment.progress_pct,
+            },
+        )
         return Response(AdminEnrollmentSerializer(enrollment).data)
 
 
@@ -857,8 +905,28 @@ class AdminCertificateRevokeView(APIView):
         item = get_object_or_404(
             CourseEnrollment.objects.select_related("course"), id=certificate_id
         )
+        reason = str(request.data.get("reason", "")).strip()
+        previous_status = item.status
         item.status = CourseEnrollment.Status.CANCELLED
         item.save(update_fields=["status", "updated_at"])
+        cert_code = f"CERT-{str(item.id)[:8].upper()}"
+        record_audit_event(
+            actor=request.user,
+            portal=AuditLog.Portal.SUPER_ADMIN,
+            action="admin.certificate.revoked",
+            resource_type="Certificate",
+            resource_id=str(item.id),
+            summary=(
+                f"Super Admin {request.user.email} revoked certificate {cert_code} "
+                f"for '{item.learner_email}' on '{item.course.title}'."
+                + (f" Reason: {reason}" if reason else "")
+            ),
+            metadata={
+                "certificate_code": cert_code,
+                "previous_enrollment_status": previous_status,
+                "reason": reason,
+            },
+        )
         return Response(_serialize_certificate(item))
 
 

@@ -1,55 +1,43 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Award, Eye, Plus, RefreshCw, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Award, Eye, RefreshCw, Search } from "lucide-react";
 
-import { useAuth } from "@/context/useAuth";
 import {
   SaBadge,
   SaButton,
   SaDrawer,
   SaEmptyState,
-  SaModal,
   SaNoticeBanner,
   SaPageHeader,
   SaPagination,
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
-import { tryFetchLiveCertificates } from "@/super-admin/services/superAdminApi";
-import { saActions, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
+import {
+  fetchCertificates,
+  revokeLiveCertificate,
+} from "@/super-admin/services/superAdminApi";
+import {
+  pushSaToast,
+  useSaPermission,
+  useSaStore,
+} from "@/super-admin/store/superAdminStore";
 import type { SaCertificateRecord } from "@/super-admin/types";
 
 export function CertificatesPage() {
-  const { user } = useAuth();
   const store = useSaStore();
-  const actor = user?.full_name || user?.email || "Super Admin";
-  const canCreate = useSaPermission("certificates", "create");
   const canEdit = useSaPermission("certificates", "edit");
   const pageSize = store.settings.preferences.rowsPerPage || 8;
 
   const [liveCerts, setLiveCerts] = useState<SaCertificateRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "issued" | "revoked">("all");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedLive, setSelectedLive] = useState<SaCertificateRecord | null>(null);
-
-  const [issueOpen, setIssueOpen] = useState(false);
-  const students = store.users.filter((u) => u.role === "student");
-  const [studentId, setStudentId] = useState(students[0]?.id ?? "");
-  const [courseId, setCourseId] = useState(store.courses[0]?.id ?? "");
-  const [enrollmentId, setEnrollmentId] = useState("");
-  const [issueError, setIssueError] = useState<string | null>(null);
-
-  const completedEnrollmentsForStudent = useMemo(
-    () =>
-      store.enrollments.filter(
-        (e) => e.studentId === studentId && e.status === "completed"
-      ),
-    [store.enrollments, studentId]
-  );
 
   const [revokeReason, setRevokeReason] = useState("");
   const [revokeError, setRevokeError] = useState<string | null>(null);
@@ -57,27 +45,41 @@ export function CertificatesPage() {
   const syncLive = async () => {
     setLoading(true);
     setSyncStatus(null);
-    const data = await tryFetchLiveCertificates();
-    setLiveCerts(data);
-    setSyncStatus(
-      data.length > 0
-        ? `Synced ${data.length} live backend certificate(s).`
-        : "No live backend certificates returned (backend may be unreachable or empty). Showing prototype registry only."
-    );
+    setLoadError(null);
+    const res = await fetchCertificates();
+    if (res.ok) {
+      const data = res.data ?? [];
+      setLiveCerts(data);
+      setSyncStatus(
+        data.length > 0
+          ? `Synced ${data.length} live backend certificate(s).`
+          : "No live backend certificates returned from /api/v1/certificates/."
+      );
+    } else {
+      setLiveCerts([]);
+      setLoadError(res.error ?? "Failed to load live certificates.");
+    }
     setLoading(false);
   };
 
   useEffect(() => {
     let active = true;
-    void tryFetchLiveCertificates().then((rows) => {
-      if (active) setLiveCerts(rows);
+    void fetchCertificates().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setLiveCerts(res.data ?? []);
+        setLoadError(null);
+      } else {
+        setLiveCerts([]);
+        setLoadError(res.error ?? "Failed to load live certificates.");
+      }
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const allCerts = useMemo(() => [...liveCerts, ...store.certificates], [liveCerts, store.certificates]);
+  const allCerts = liveCerts;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -98,61 +100,58 @@ export function CertificatesPage() {
   const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const selected = useMemo(
-    () => selectedLive ?? store.certificates.find((c) => c.id === selectedId) ?? null,
-    [selectedLive, selectedId, store.certificates]
+    () => (selectedId ? allCerts.find((c) => c.id === selectedId) ?? null : null),
+    [selectedId, allCerts]
   );
 
-  const handleIssue = (e: FormEvent) => {
-    e.preventDefault();
-    const linked = enrollmentId
-      ? store.enrollments.find((enr) => enr.id === enrollmentId)
-      : undefined;
-    if (enrollmentId && (!linked || linked.studentId !== studentId || linked.status !== "completed")) {
-      return setIssueError("Selected enrollment must be a completed record belonging to the chosen student.");
-    }
-    const targetCourseId = linked ? linked.courseId : courseId;
-    const res = saActions.issueDemoCertificate(
-      studentId,
-      targetCourseId,
-      actor,
-      linked ? { enrollmentId: linked.id, completionRoute: linked.source } : undefined
-    );
-    if (!res.ok) return setIssueError(res.error ?? "Select valid student and course.");
-    setIssueError(null);
-    setEnrollmentId("");
-    setIssueOpen(false);
-  };
-
-  const handleRevoke = () => {
+  const handleRevoke = async () => {
     if (!selected) return;
     if (!revokeReason.trim()) return setRevokeError("Revocation reason is required.");
-    saActions.setCertificateStatus(selected.id, "revoked", revokeReason.trim(), actor);
-    setRevokeReason("");
+    setRevoking(true);
     setRevokeError(null);
+    const res = await revokeLiveCertificate(selected.id, revokeReason.trim());
+    if (!res.ok) {
+      setRevokeError(res.error ?? "Failed to revoke certificate.");
+      setRevoking(false);
+      return;
+    }
+    pushSaToast({
+      type: "warning",
+      title: "Certificate revoked",
+      message: selected.certificateCode,
+    });
+    setRevokeReason("");
+    const refreshed = await fetchCertificates();
+    if (refreshed.ok) {
+      setLiveCerts(refreshed.data ?? []);
+      setLoadError(null);
+    } else {
+      setLoadError(refreshed.error ?? "Certificate revoked, but failed to refresh registry.");
+    }
+    setRevoking(false);
   };
 
   return (
     <div className="space-y-5">
       <SaPageHeader
         title="Certificates & Achievements Registry"
-        description="Monitor live backend certificates alongside prototype issuance, revocation with mandatory reason, restoration, and status history."
+        description="Live backend certificate registry backed by /api/v1/certificates/ with audited revocation. Actions refetch directly from PostgreSQL."
         actions={
-          <>
-            <SaButton variant="outline" onClick={() => void syncLive()} disabled={loading}>
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Sync Live Registry
-            </SaButton>
-            {canCreate && (
-              <SaButton onClick={() => setIssueOpen(true)}>
-                <Plus className="size-3.5" /> Issue Demo Certificate
-              </SaButton>
-            )}
-          </>
+          <SaButton variant="outline" onClick={() => void syncLive()} disabled={loading}>
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Sync Live Registry
+          </SaButton>
         }
       />
 
-      <SaNoticeBanner tone={liveCerts.length > 0 ? "success" : "info"} title={liveCerts.length > 0 ? "Live + Demo Registry" : "Prototype Certificate Registry"}>
-        Revoking or restoring a demonstration certificate updates Dashboard counts and Audit Logs locally only — it does NOT revoke actual backend certificates.
-      </SaNoticeBanner>
+      {loadError ? (
+        <SaNoticeBanner tone="warning" title="Live Certificate API Unavailable">
+          {loadError}
+        </SaNoticeBanner>
+      ) : (
+        <SaNoticeBanner tone="info" title="Live Backend Certificate Registry">
+          Listing and revocation write directly to PostgreSQL via <code>/api/v1/certificates/</code>. Note: manual issuance and restoration endpoints do not exist on the backend yet, and revoking currently marks the underlying course enrollment as cancelled.
+        </SaNoticeBanner>
+      )}
 
       {syncStatus && (
         <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-700">
@@ -201,7 +200,7 @@ export function CertificatesPage() {
                     <td><SaStatusBadge status={c.status} /></td>
                     <td><SaSourceBadge source={c.source} /></td>
                     <td className="text-right">
-                      <SaButton size="sm" variant="outline" onClick={() => { if (c.source === "live_api") { setSelectedLive(c); setSelectedId(null); } else { setSelectedLive(null); setSelectedId(c.id); } setRevokeReason(""); setRevokeError(null); }}>
+                      <SaButton size="sm" variant="outline" onClick={() => { setSelectedId(c.id); setRevokeReason(""); setRevokeError(null); }}>
                         <Eye className="size-3.5" /> View
                       </SaButton>
                     </td>
@@ -214,47 +213,7 @@ export function CertificatesPage() {
         </div>
       )}
 
-      <SaModal open={issueOpen} title="Issue Demonstration Certificate" description="Must reference a valid student and course in the prototype store." onClose={() => setIssueOpen(false)} footer={<><SaButton variant="outline" onClick={() => setIssueOpen(false)}>Cancel</SaButton><SaButton onClick={(e) => handleIssue(e as unknown as FormEvent)}>Issue Certificate</SaButton></>}>
-        <form onSubmit={handleIssue} className="space-y-3 text-xs">
-          {issueError && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-700">{issueError}</p>}
-          <div>
-            <label htmlFor="sa-cert-student" className="mb-1 block font-semibold text-slate-700">Student *</label>
-            <select id="sa-cert-student" className="sa-select" value={studentId} onChange={(e) => { setStudentId(e.target.value); setEnrollmentId(""); setIssueError(null); }}>
-              {students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.email})</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="sa-cert-enrollment" className="mb-1 block font-semibold text-slate-700">Linked Completed Enrollment (optional)</label>
-            <select
-              id="sa-cert-enrollment"
-              className="sa-select"
-              value={enrollmentId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setEnrollmentId(nextId);
-                const match = completedEnrollmentsForStudent.find((enr) => enr.id === nextId);
-                if (match) setCourseId(match.courseId);
-                setIssueError(null);
-              }}
-            >
-              <option value="">Manual issuance (no linked enrollment)</option>
-              {completedEnrollmentsForStudent.map((enr) => (
-                <option key={enr.id} value={enr.id}>
-                  {enr.courseTitle} — {enr.source === "individual_marketplace" ? "Individual Marketplace" : "Organization Assigned"} ({enr.id})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="sa-cert-course" className="mb-1 block font-semibold text-slate-700">Course *</label>
-            <select id="sa-cert-course" className="sa-select" disabled={Boolean(enrollmentId)} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-              {store.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </select>
-          </div>
-        </form>
-      </SaModal>
-
-      <SaDrawer open={Boolean(selected)} title={selected?.certificateCode ?? ""} subtitle="Certificate Verification & Status History" onClose={() => { setSelectedId(null); setSelectedLive(null); }} footer={<SaButton variant="outline" onClick={() => { setSelectedId(null); setSelectedLive(null); }}>Close</SaButton>}>
+      <SaDrawer open={Boolean(selected)} title={selected?.certificateCode ?? ""} subtitle="Certificate Verification & Status History" onClose={() => setSelectedId(null)} footer={<SaButton variant="outline" onClick={() => setSelectedId(null)}>Close</SaButton>}>
         {selected && (
           <div className="space-y-4 text-xs">
             <div className="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50 p-5 text-center">
@@ -286,18 +245,20 @@ export function CertificatesPage() {
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Issued Date</dt><dd className="font-medium text-slate-900">{selected.issuedAt}</dd></div>
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Hash</dt><dd className="font-mono text-slate-700">{selected.verificationHash}</dd></div>
             </dl>
-            {canEdit && selected.source !== "live_api" && (
+            {canEdit && (
               selected.status === "issued" ? (
                 <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/70 p-3">
-                  <label className="block font-bold text-red-900">Revoke Demo Certificate (Reason Required)</label>
-                  <input className="sa-input" value={revokeReason} onChange={(e) => { setRevokeReason(e.target.value); setRevokeError(null); }} placeholder="State reason for revocation..." />
-                  {revokeError && <p className="font-medium text-red-700">{revokeError}</p>}
-                  <SaButton size="sm" variant="danger" onClick={handleRevoke}>Revoke Demo Certificate</SaButton>
+                  <label htmlFor="sa-cert-revoke-reason" className="block font-bold text-red-900">Revoke Certificate (Reason Required)</label>
+                  <input id="sa-cert-revoke-reason" className="sa-input" value={revokeReason} onChange={(e) => { setRevokeReason(e.target.value); setRevokeError(null); }} placeholder="State reason for revocation..." />
+                  {revokeError && <p role="alert" className="font-medium text-red-700">{revokeError}</p>}
+                  <SaButton size="sm" variant="danger" disabled={revoking} onClick={() => void handleRevoke()}>
+                    {revoking ? "Revoking..." : "Revoke Certificate"}
+                  </SaButton>
                 </div>
               ) : (
-                <SaButton size="sm" onClick={() => saActions.setCertificateStatus(selected.id, "issued", "Restored after verification review.", actor)}>
-                  Restore Demo Certificate
-                </SaButton>
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                  Certificate restoration is not yet supported by the live backend API.
+                </p>
               )
             )}
             {(selected.history ?? []).length > 0 && (
