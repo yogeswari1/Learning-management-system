@@ -8,6 +8,7 @@ from .models import (
     CourseAnnouncement,
     CourseAssessment,
     CourseAssignment,
+    CourseBundle,
     CourseEnrollment,
     CourseLecture,
     CourseQuestion,
@@ -316,6 +317,72 @@ class AdminEnrollmentSerializer(serializers.ModelSerializer):
     def get_cancellation_reason(self, obj: CourseEnrollment) -> str | None:
         return None
 
+
+class CourseBundleSerializer(serializers.ModelSerializer):
+    course_ids = serializers.PrimaryKeyRelatedField(
+        source="courses",
+        many=True,
+        queryset=Course.objects.all(),
+        required=False,
+    )
+    courses = serializers.SerializerMethodField()
+    courses_count = serializers.SerializerMethodField()
+    total_individual_price = serializers.SerializerMethodField()
+    discount_percentage = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseBundle
+        fields = [
+            "id",
+            "title",
+            "description",
+            "thumbnail_url",
+            "bundle_price",
+            "status",
+            "course_ids",
+            "courses",
+            "courses_count",
+            "total_individual_price",
+            "discount_percentage",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "courses",
+            "courses_count",
+            "total_individual_price",
+            "discount_percentage",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_courses(self, obj: CourseBundle) -> list[dict]:
+        return [
+            {
+                "id": str(course.id),
+                "title": course.title,
+                "price": float(course.price),
+                "thumbnail_url": course.thumbnail_url,
+                "status": course.status,
+            }
+            for course in obj.courses.all()
+        ]
+
+    def get_courses_count(self, obj: CourseBundle) -> int:
+        return obj.courses.count()
+
+    def get_total_individual_price(self, obj: CourseBundle) -> float:
+        return float(sum((course.price for course in obj.courses.all()), 0))
+
+    def get_discount_percentage(self, obj: CourseBundle) -> int:
+        total = float(sum((course.price for course in obj.courses.all()), 0))
+        if total <= 0:
+            return 0
+        bundle_price = float(obj.bundle_price)
+        if bundle_price >= total:
+            return 0
+        return round(((total - bundle_price) / total) * 100)
 class PublicCourseCatalogSerializer(serializers.ModelSerializer):
     """
     Safe course information for the public Explore Courses catalogue.
