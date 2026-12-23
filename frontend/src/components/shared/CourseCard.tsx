@@ -35,7 +35,7 @@ export interface UnifiedCourseCardData
   reviews_count?: number | null;
   price?: number | null;
   currency?: string;
-  level?: CourseLevel | string;
+  level?: CourseLevel;
   duration_label?: string;
   duration_minutes?: number | null;
   is_trending?: boolean;

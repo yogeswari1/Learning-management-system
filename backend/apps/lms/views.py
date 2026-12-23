@@ -40,6 +40,7 @@ from .serializers import (
     CourseReviewSerializer,
     CourseSectionSerializer,
     CourseSerializer,
+    PublicCourseCatalogSerializer,
 )
 
 
@@ -780,11 +781,29 @@ class AdminCourseReviewActionView(APIView):
 
 
 class PublicPublishedInstructorCoursesView(APIView):
-    """Public read-only list of Published instructor courses for Explore & Cart."""
+    """Public read-only catalogue of published instructor courses."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
-        qs = Course.objects.filter(status=Course.Status.PUBLISHED).select_related("instructor")
-        return Response({"count": qs.count(), "results": CourseSerializer(qs, many=True).data})
+        qs = (
+            Course.objects
+            .filter(status=Course.Status.PUBLISHED)
+            .select_related("instructor")
+            .prefetch_related("reviews", "enrollments")
+        )
+
+        serializer = PublicCourseCatalogSerializer(
+            qs,
+            many=True,
+            context={"request": request},
+        )
+
+        return Response(
+            {
+                "count": qs.count(),
+                "results": serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )

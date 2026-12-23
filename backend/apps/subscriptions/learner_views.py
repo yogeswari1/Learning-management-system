@@ -1,0 +1,159 @@
+
+from django.db.models import Q
+
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import IsLearner
+from apps.enrollments.models import Enrollment as LegacyEnrollment
+from apps.lms.models import CourseEnrollment
+
+
+class LearnerMyLearningView(APIView):
+    """
+    Returns the logged-in learner's real LMS and legacy enrollments.
+
+    Duplicate courses are merged using the shared course UUID.
+    Cancelled enrollments are excluded.
+    """
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        user = request.user
+
+        active_statuses = ["active", "completed"]
+
+        lms_enrollments = (
+            CourseEnrollment.objects
+            .filter(
+                Q(learner=user)
+                | Q(learner__isnull=True, learner_email__iexact=user.email),
+                status__in=active_statuses,
+            )
+            .select_related("course", "course__instructor")
+            .order_by("-created_at")
+        )
+
+        legacy_enrollments = (
+            LegacyEnrollment.objects
+            .filter(
+                learner=user,
+                status__in=active_statuses,
+            )
+            .select_related("course", "course__category", "course__instructor")
+            .order_by("-created_at")
+        )
+
+        records = {}
+
+        # LMS records are preferred when both systems contain the same course.
+        for enrollment in lms_enrollments:
+            course = enrollment.course
+            course_id = str(course.id)
+
+            instructor = course.instructor
+            instructor_name = (
+                getattr(instructor, "full_name", "")
+                if instructor else ""
+            )
+
+            records[course_id] = {
+                "id": str(enrollment.id),
+                "course_id": course_id,
+                "course_title": course.title,
+                "course_category": course.category or "General",
+                "course_status": course.status,
+                "description": course.description,
+                "subtitle": course.subtitle,
+                "thumbnail_url": course.thumbnail_url or None,
+                "instructor_name": instructor_name,
+                "price": str(course.price),
+                "currency": course.currency,
+                "level": course.level,
+                "duration_label": course.duration_label,
+                "progress_percent": enrollment.progress_pct,
+                "status": enrollment.status,
+                "enrolled_at": enrollment.created_at,
+                "updated_at": enrollment.updated_at,
+                "source": "lms",
+                "is_subscription_eligible": (
+                    course.is_subscription_eligible
+                ),
+            }
+
+        # Add legacy enrollments or merge them with matching LMS records.
+        for enrollment in legacy_enrollments:
+            course = enrollment.course
+            course_id = str(course.id)
+
+            thumbnail_url = None
+            if course.thumbnail:
+                try:
+                    thumbnail_url = request.build_absolute_uri(
+                        course.thumbnail.url
+                    )
+                except (ValueError, AttributeError):
+                    thumbnail_url = None
+
+            legacy_progress = enrollment.progress_percent
+            existing = records.get(course_id)
+
+            if existing:
+                # Preserve the highest persisted progress from either system.
+                existing["progress_percent"] = max(
+                    existing["progress_percent"],
+                    legacy_progress,
+                )
+
+                if (
+                    enrollment.status == "completed"
+                    or existing["status"] == "completed"
+                ):
+                    existing["status"] = "completed"
+
+                continue
+
+            instructor = course.instructor
+            instructor_name = (
+                getattr(instructor, "full_name", "")
+                if instructor else ""
+            )
+
+            records[course_id] = {
+                "id": str(enrollment.id),
+                "course_id": course_id,
+                "course_title": course.title,
+                "course_category": course.category.name,
+                "course_status": course.status,
+                "description": course.description,
+                "subtitle": "",
+                "thumbnail_url": thumbnail_url,
+                "instructor_name": instructor_name,
+                "price": str(course.price),
+                "currency": course.currency,
+                "level": "Intermediate",
+                "duration_label": (
+                    f"{course.duration_minutes} minutes"
+                    if course.duration_minutes
+                    else "Self-paced"
+                ),
+                "progress_percent": legacy_progress,
+                "status": enrollment.status,
+                "enrolled_at": enrollment.created_at,
+                "updated_at": enrollment.updated_at,
+                "source": "legacy",
+                "is_subscription_eligible": False,
+            }
+
+        results = sorted(
+            records.values(),
+            key=lambda item: item["enrolled_at"],
+            reverse=True,
+        )
+
+        return Response({
+            "count": len(results),
+            "results": results,
+        })
