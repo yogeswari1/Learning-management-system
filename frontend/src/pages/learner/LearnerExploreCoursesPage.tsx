@@ -454,7 +454,7 @@ function LearnerExploreCoursesInner({
       const checkoutCourseId = mappedBackendId ?? course.id;
 
       navigate(
-        `/learn/checkout/${encodeURIComponent(checkoutCourseId)}`
+        `/learn/checkout/${encodeURIComponent(checkoutCourseId)}?type=lms`
       );
       return;
     }

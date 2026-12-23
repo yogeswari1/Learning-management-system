@@ -526,12 +526,110 @@ export async function fetchCourseById(
       throw await readCourseApiError(response, fallback);
     }
 
-    const payload =
-      (await response.json()) as Record<string, unknown>;
+    const contentType =
+      response.headers.get("content-type") ?? "";
 
-    return normalizeCourse(payload);
+    if (!contentType.includes("application/json")) {
+      throw new ApiError(
+        response.status,
+        `Unexpected non-JSON response from ${path}.`
+      );
+    }
+
+    return normalizeCourse(
+      (await response.json()) as Record<string, unknown>
+    );
   } finally {
     cleanup();
+  }
+}
+
+export type CheckoutCourseSource = "legacy" | "lms";
+
+// Public detail endpoint for a single published LMS course.
+export async function fetchPublicLmsCourseById(
+  courseId: string,
+  externalSignal?: AbortSignal
+): Promise<CourseRecord> {
+  const base = (
+    import.meta.env.VITE_API_BASE_URL ?? ""
+  ).replace(/\/+$/, "");
+
+  const path =
+    `${PUBLIC_LMS_COURSES_ENDPOINT}${encodeURIComponent(courseId)}/`;
+  const url = `${base}${path}`;
+
+  const { signal, cleanup } =
+    withTimeoutSignal(externalSignal);
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      signal,
+    });
+
+    if (!response.ok) {
+      const fallback =
+        response.status === 404
+          ? "No published LMS course matches the given ID."
+          : `Failed to load LMS course details (HTTP ${response.status}).`;
+
+      throw await readCourseApiError(response, fallback);
+    }
+
+    const contentType =
+      response.headers.get("content-type") ?? "";
+
+    if (!contentType.includes("application/json")) {
+      throw new ApiError(
+        response.status,
+        `Unexpected non-JSON response from ${path}. Verify VITE_API_BASE_URL is configured.`
+      );
+    }
+
+    return normalizeCourse(
+      (await response.json()) as Record<string, unknown>
+    );
+  } finally {
+    cleanup();
+  }
+}
+
+// Resolves a course for checkout from either the LMS or legacy catalog.
+// Never falls back to demo data or swallows non-404 errors.
+export async function fetchCourseForCheckout(
+  courseId: string,
+  explicitSource: CheckoutCourseSource | null = null,
+  externalSignal?: AbortSignal
+): Promise<{ course: CourseRecord; source: CheckoutCourseSource }> {
+  if (explicitSource === "lms") {
+    const course = await fetchPublicLmsCourseById(
+      courseId,
+      externalSignal
+    );
+    return { course, source: "lms" };
+  }
+
+  if (explicitSource === "legacy") {
+    const course = await fetchCourseById(courseId, externalSignal);
+    return { course, source: "legacy" };
+  }
+
+  try {
+    const course = await fetchPublicLmsCourseById(
+      courseId,
+      externalSignal
+    );
+    return { course, source: "lms" };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      const course = await fetchCourseById(courseId, externalSignal);
+      return { course, source: "legacy" };
+    }
+    throw error;
   }
 }
 

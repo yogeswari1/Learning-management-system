@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
   fetchMyPayments,
+  getPaymentCourseId,
   type PaymentRecord,
 } from "@/lib/payments-api";
 
@@ -232,7 +233,15 @@ export function LearnerCourseDetailsPage() {
   const isPaidCourse = Number(course.price ?? 0) > 0;
 
   const coursePayments = paymentRecords
-    .filter((payment) => payment.course === backendCourseId)
+    .filter((payment) => {
+      if (getPaymentCourseId(payment) !== backendCourseId) {
+        return false;
+      }
+      if (payment.course_type && courseContent && payment.course_type !== "lms") {
+        return false;
+      }
+      return true;
+    })
     .sort(
       (a, b) =>
         new Date(b.created_at).getTime() -
@@ -328,8 +337,9 @@ export function LearnerCourseDetailsPage() {
         return;
       }
 
+      const checkoutQuery = courseContent ? "?type=lms" : "";
       navigate(
-        `/learn/checkout/${encodeURIComponent(backendCourseId)}`
+        `/learn/checkout/${encodeURIComponent(backendCourseId)}${checkoutQuery}`
       );
       return;
     }
