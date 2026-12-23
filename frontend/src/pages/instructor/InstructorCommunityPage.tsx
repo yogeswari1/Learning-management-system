@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Bell,
   Calendar,
-  ChevronDown,
   HelpCircle,
   Mail,
   Megaphone,
@@ -161,11 +160,9 @@ export function InstructorCommunityPage() {
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
       if (clubRef.current && !clubRef.current.contains(e.target as Node)) {
-        setClubOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setClubOpen(false);
+    const onKeyDown = (_e: KeyboardEvent) => {
     };
     document.addEventListener("mousedown", onClickOutside);
     document.addEventListener("keydown", onKeyDown);

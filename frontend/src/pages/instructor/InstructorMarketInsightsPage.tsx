@@ -104,8 +104,8 @@ export function InstructorMarketInsightsPage() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [showRevenueInfo, setShowRevenueInfo] = useState(false);
-  const [insights, setInsights] = useState<MarketInsightsResponse | null>(null);
-  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [_insights, setInsights] = useState<MarketInsightsResponse | null>(null);
+  const [_insightsLoading, setInsightsLoading] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {

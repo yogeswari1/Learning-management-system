@@ -32,7 +32,7 @@ describe("InstructorCommunityPage", () => {
     expect(container.textContent).not.toMatch(/udemy/i);
 
     await user.click(
-      screen.getByRole("button", { name: "Announcements", exact: true })
+      screen.getByRole("button", { name: "Announcements" })
     );
     expect(
       screen.getByRole("button", { name: "Community News" })
