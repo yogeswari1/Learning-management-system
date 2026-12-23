@@ -137,7 +137,7 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
 let sessionExpiredHandler: ((message: string) => void) | null = null;
 let refreshInFlight: Promise<string> | null = null;
@@ -150,6 +150,32 @@ export function setSessionExpiredHandler(
 
 export function getApiBaseDisplay(): string {
   return API_BASE_URL || "/api (Vite dev proxy)";
+}
+
+/**
+ * Fetches public API endpoints without requiring a logged-in user.
+ * Do not use this for protected learner or admin operations.
+ */
+export async function publicFetch(
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+
+  headers.set("Accept", "application/json");
+
+  if (
+    init.body &&
+    !(typeof FormData !== "undefined" && init.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  return fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+  });
 }
 
 export async function parseErrorMessage(

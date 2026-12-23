@@ -1,5 +1,9 @@
-
-import { ApiError, authenticatedFetch, parseErrorMessage } from "@/lib/api";
+import {
+  ApiError,
+  authenticatedFetch,
+  publicFetch,
+  parseErrorMessage,
+} from "@/lib/api";
 
 const BASE = "/api/v1/subscriptions";
 
@@ -7,6 +11,12 @@ export type BillingInterval = "monthly" | "yearly";
 export type SubscriptionStatus = "active" | "cancelled" | "expired";
 export type SubscriptionPaymentStatus = "pending" | "approved" | "rejected";
 export type SubscriptionPaymentMethod = "upi" | "bank_transfer";
+
+export interface TeamPlanPricing {
+  price_per_seat: string | number | null;
+  currency: string;
+  is_active: boolean;
+}
 
 export interface SubscriptionPlan {
   id: string;
@@ -100,6 +110,49 @@ async function requestJson<T>(
 
 function normalizeList<T>(data: T[] | ListResponse<T>): T[] {
   return Array.isArray(data) ? data : data.results ?? [];
+}
+
+/**
+ * Fetches the global Team Plan annual per-seat price.
+ * Public endpoint; does not require authentication.
+ */
+export async function fetchPublicTeamPlanPricing(): Promise<TeamPlanPricing> {
+  const response = await publicFetch(
+    "/api/v1/organizations/team-pricing/"
+  );
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to load Team Plan pricing."
+    );
+
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as TeamPlanPricing;
+}
+
+/**
+ * Fetches subscription plans for the public pricing page.
+ * Does not require learner authentication.
+ */
+export async function fetchPublicSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  const response = await publicFetch(`${BASE}/plans/`);
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to load subscription plans. Please try again later."
+    );
+    throw new ApiError(response.status, message);
+  }
+
+  const data = (await response.json()) as {
+    plans: SubscriptionPlan[];
+  };
+
+  return Array.isArray(data.plans) ? data.plans : [];
 }
 
 export async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {

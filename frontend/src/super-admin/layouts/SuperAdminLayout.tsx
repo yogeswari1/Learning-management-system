@@ -47,6 +47,7 @@ const PRIMARY_NAV: readonly SaNavItem[] = [
   { label: "Courses", to: "/super-admin/courses", icon: BookOpen },
   { label: "Academic", to: "/super-admin/academic", icon: GraduationCap },
   { label: "Subscriptions", to: "/super-admin/subscriptions", icon: CreditCard },
+  { label: "Team Pricing", to: "/super-admin/team-pricing", icon: CreditCard},
   { label: "Analytics", to: "/super-admin/analytics", icon: BarChart3 },
 ];
 

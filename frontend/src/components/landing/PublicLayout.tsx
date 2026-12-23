@@ -79,6 +79,13 @@ export function PublicLayout() {
             >
               Explore Courses
             </Link>
+            <Link
+                to="/pricing"
+                onClick={() => setMobileMenuOpen(false)}
+                className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
+              >
+                Pricing
+              </Link>
             <a
               href="/welcome#categories"
               className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
