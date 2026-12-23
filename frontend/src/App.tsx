@@ -11,8 +11,16 @@ import { InstructorCoursesPage } from "@/pages/instructor/InstructorCoursesPage"
 import { InstructorCourseWizardPage } from "@/pages/instructor/InstructorCourseWizardPage";
 import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculumPage";
 import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
+import { InstructorCommunityPage } from "@/pages/instructor/InstructorCommunityPage";
+import { InstructorHelpSupportPage } from "@/pages/instructor/InstructorHelpSupportPage";
 import { InstructorMarketInsightsPage } from "@/pages/instructor/InstructorMarketInsightsPage";
+import { InstructorTeachingCenterArticlePage } from "@/pages/instructor/InstructorTeachingCenterArticlePage";
+import { InstructorTeachingCenterPage } from "@/pages/instructor/InstructorTeachingCenterPage";
 import { InstructorTestVideoPage } from "@/pages/instructor/InstructorTestVideoPage";
+import { InstructorEquipmentAdvicePage } from "@/pages/instructor/InstructorEquipmentAdvicePage";
+import { InstructorProductionLearnPage } from "@/pages/instructor/InstructorProductionLearnPage";
+import { InstructorProductionCreatePage } from "@/pages/instructor/InstructorProductionCreatePage";
+import { InstructorProductionToolsPage } from "@/pages/instructor/InstructorProductionToolsPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -197,6 +205,38 @@ export function AppRoutes() {
         <Route
           path="/instructor/tools/test-video"
           element={<InstructorTestVideoPage />}
+        />
+        <Route
+          path="/instructor/tools/equipment-advice"
+          element={<InstructorEquipmentAdvicePage />}
+        />
+        <Route
+          path="/instructor/production-hub/learn"
+          element={<InstructorProductionLearnPage />}
+        />
+        <Route
+          path="/instructor/production-hub/create"
+          element={<InstructorProductionCreatePage />}
+        />
+        <Route
+          path="/instructor/production-hub/tools"
+          element={<InstructorProductionToolsPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center"
+          element={<InstructorTeachingCenterPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center/:slug"
+          element={<InstructorTeachingCenterArticlePage />}
+        />
+        <Route
+          path="/instructor/resources/community"
+          element={<InstructorCommunityPage />}
+        />
+        <Route
+          path="/instructor/resources/help"
+          element={<InstructorHelpSupportPage />}
         />
         <Route element={<InstructorLayout />}>
           <Route path="/instructor" element={<InstructorDashboardPage />} />

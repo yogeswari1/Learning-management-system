@@ -344,6 +344,12 @@ class Command(BaseCommand):
                         f"Conflicting existing announcement '{ann.title}' in '{course.title}'."
                     )
 
+            from apps.instructors.demo_bundles import seed_demo_course_bundles
+            from apps.instructors.demo_performance import seed_demo_performance_analytics
+
+            counts["bundles"] = seed_demo_course_bundles(profile)
+            counts["performance_analytics"] = seed_demo_performance_analytics(profile)
+
             if dry_run:
                 transaction.set_rollback(True)
                 self.stdout.write(

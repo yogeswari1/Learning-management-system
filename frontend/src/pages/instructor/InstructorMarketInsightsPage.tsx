@@ -6,6 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/useAuth";
 import { useDemoPlatformStore } from "@/data/demoPlatformStore";
+import {
+  fetchInstructorMarketInsights,
+  type MarketInsightsResponse,
+} from "@/lib/instructors-api";
 
 const LANGUAGES = [
   "English",
@@ -95,12 +99,37 @@ export function InstructorMarketInsightsPage() {
   );
 
   const [query, setQuery] = useState("");
-  const [selectedTopic, setSelectedTopic] = useState("Python");
+  const [selectedTopic, setSelectedTopic] = useState("");
   const [selectedLanguage, setSelectedLanguage] = useState<Language>("English");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [showRevenueInfo, setShowRevenueInfo] = useState(false);
+  const [insights, setInsights] = useState<MarketInsightsResponse | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const topic = selectedTopic.trim();
+    if (!topic) {
+      setInsights(null);
+      return;
+    }
+    let active = true;
+    setInsightsLoading(true);
+    fetchInstructorMarketInsights(topic)
+      .then((res) => {
+        if (active) setInsights(res);
+      })
+      .catch(() => {
+        if (active) setInsights(null);
+      })
+      .finally(() => {
+        if (active) setInsightsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedTopic]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -188,10 +217,6 @@ export function InstructorMarketInsightsPage() {
   }) => {
     setDropdownOpen(false);
     setQuery("");
-    if (item.courseId) {
-      void openLearnerCourse(item.courseId);
-      return;
-    }
     setSelectedTopic(item.title);
   };
 
@@ -244,7 +269,15 @@ export function InstructorMarketInsightsPage() {
               <button
                 type="button"
                 aria-label="Search topic"
-                onClick={() => setDropdownOpen((o) => !o)}
+                onClick={() => {
+                  if (query.trim()) {
+                    setSelectedTopic(query.trim());
+                    setQuery("");
+                    setDropdownOpen(false);
+                  } else {
+                    setDropdownOpen((o) => !o);
+                  }
+                }}
                 className="ml-2 text-[#64748B] hover:text-[#171717]"
               >
                 <Search className="size-4" />
@@ -288,7 +321,17 @@ export function InstructorMarketInsightsPage() {
             )}
     </div>
     </div>
+      </section>
 
+        {!selectedTopic ? (
+          <div className="mx-auto max-w-xl rounded-xl border border-dashed border-[#CBD5E1] bg-white/80 p-8 text-center">
+            <p className="text-sm font-medium text-[#475569]">
+              Enter a course topic above (for example, <strong>Python</strong>, <strong>Yoga</strong>, <strong>Music</strong>, or <strong>React</strong>) and click Search to view promising topics, demand analytics, and top-earning courses.
+            </p>
+          </div>
+        ) : (
+        <>
+        <section className="space-y-8 text-center">
         {/* Promising topics */}
         <div className="mx-auto max-w-2xl space-y-4">
           <h2 className="text-lg font-medium text-[#171717]">
@@ -648,6 +691,8 @@ export function InstructorMarketInsightsPage() {
           </div>
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

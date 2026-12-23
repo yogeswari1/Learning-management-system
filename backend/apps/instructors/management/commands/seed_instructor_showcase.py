@@ -261,4 +261,12 @@ class Command(BaseCommand):
             if ann_created:
                 counts["announcements"] += 1
 
+        from apps.instructors.demo_bundles import seed_demo_course_bundles
+        from apps.instructors.demo_performance import seed_demo_performance_analytics
+
+        counts["bundles"] = seed_demo_course_bundles(instructor_user.instructor_profile)
+        counts["performance_analytics"] = seed_demo_performance_analytics(
+            instructor_user.instructor_profile
+        )
+
         self.stdout.write(f"Seed complete. Created counts: {counts}")

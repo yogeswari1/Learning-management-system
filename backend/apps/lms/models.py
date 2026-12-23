@@ -279,3 +279,55 @@ class Category(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class CourseBundle(UUIDTimeStampedModel):
+    """Instructor-curated bundle of existing courses."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+
+    instructor = models.ForeignKey(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="course_bundles",
+    )
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    thumbnail_url = models.URLField(max_length=500, blank=True)
+    courses = models.ManyToManyField(Course, related_name="bundles", blank=True)
+    bundle_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        db_index=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class InstructorPerformanceAnalytics(UUIDTimeStampedModel):
+    """Persisted Engagement, Content Quality, and Traffic & Conversion analytics."""
+
+    instructor = models.OneToOneField(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="performance_analytics",
+    )
+    engagement_data = models.JSONField(default=dict, blank=True)
+    content_quality_data = models.JSONField(default=dict, blank=True)
+    traffic_conversion_data = models.JSONField(default=dict, blank=True)
+    is_demo = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"PerformanceAnalytics({self.instructor_id})"
+        return self.name

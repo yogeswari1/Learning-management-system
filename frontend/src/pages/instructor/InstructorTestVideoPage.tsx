@@ -205,7 +205,7 @@ export function InstructorTestVideoPage() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setPanel("advice")}
+            onClick={() => navigate("/instructor/tools/equipment-advice")}
             className="h-11 border-[#6D28D9] text-sm font-semibold text-[#6D28D9] hover:bg-[#F5F3FF] hover:text-[#5B21B6]"
           >
             I need equipment advice

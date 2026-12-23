@@ -32,9 +32,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
 import { InstructorKpiGrid } from "@/pages/instructor/InstructorInsights";
 import {
+  DEFAULT_COURSE_THUMBNAIL,
+  getCourseThumbnailUrl,
+} from "@/lib/course-thumbnails";
+import {
   fetchInstructorCourses,
   fetchInstructorDashboard,
   submitInstructorCourseForReview,
+  toggleInstructorCoursePublish,
   type InstructorCourseRecord,
   type InstructorCourseStatus,
 } from "@/lib/instructors-api";
@@ -152,6 +157,30 @@ export function InstructorCoursesPage() {
     }
   }
 
+  async function handleTogglePublish(course: InstructorCourseRecord) {
+    const action = course.status === "published" ? "unpublish" : "publish";
+    setSubmittingId(course.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await toggleInstructorCoursePublish(course.id, action);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === updated.id ? updated : c))
+      );
+      setFeedback(
+        action === "publish"
+          ? `"${updated.title}" is now Published and live in the Learner Portal.`
+          : `"${updated.title}" has been unpublished and moved to Draft.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : `Could not ${action} course.`
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
   function toggleCourseSelection(courseId: string) {
     setSelectedIds((current) =>
       current.includes(courseId)
@@ -208,8 +237,6 @@ export function InstructorCoursesPage() {
           <span>{feedback}</span>
         </div>
       )}
-
-      <InstructorKpiGrid items={courseKpis} loading={loading} />
 
       <Card className="border-[#E8E4F3] shadow-sm">
         <CardContent className="space-y-3 p-4">
@@ -337,11 +364,16 @@ export function InstructorCoursesPage() {
             return (
               <Card key={course.id} className="overflow-hidden border-[#E8E4F3] py-0 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-md">
                 <div className="relative aspect-[16/8] overflow-hidden bg-[#F1F5F9]">
-                  {course.thumbnail_url ? (
-                    <img src={course.thumbnail_url} alt={course.title} className="size-full object-cover transition-transform duration-300 hover:scale-[1.03]" />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-[#94A3B8]"><BookOpen className="size-8" /></div>
-                  )}
+                  <img
+                    src={getCourseThumbnailUrl(course.title, course.thumbnail_url, course.category)}
+                    alt={course.title}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                        e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                      }
+                    }}
+                    className="size-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                  />
                   <div className="absolute left-3 top-3"><CourseStatusBadge status={course.status} /></div>
                 </div>
                 <CardContent className="space-y-3 p-4">
@@ -377,6 +409,15 @@ export function InstructorCoursesPage() {
                         <Link className="rounded px-2.5 py-2 text-xs text-[#334155] hover:bg-[#F5F3FF]" to={`/instructor/courses/${course.id}/curriculum`}>
                           <Layers className="mr-2 inline size-3.5" /> Manage curriculum
                         </Link>
+                        <button
+                          type="button"
+                          disabled={submittingId === course.id}
+                          onClick={() => handleTogglePublish(course)}
+                          className="rounded px-2.5 py-2 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="mr-2 inline size-3.5" />
+                          {course.status === "published" ? "Unpublish" : "Publish"}
+                        </button>
                         {canSubmit && (
                           <button type="button" disabled={submittingId === course.id} onClick={() => handleSubmitForReview(course.id)} className="rounded px-2.5 py-2 text-left text-xs text-[#6D28D9] hover:bg-[#F5F3FF] disabled:opacity-50">
                             <Send className="mr-2 inline size-3.5" />{submittingId === course.id ? "Submitting..." : "Submit for review"}
@@ -421,7 +462,16 @@ export function InstructorCoursesPage() {
                       <td className="px-3 py-3">
                         <div className="flex min-w-64 items-center gap-3">
                           <div className="size-12 shrink-0 overflow-hidden rounded-md bg-[#F1F5F9]">
-                            {course.thumbnail_url ? <img src={course.thumbnail_url} alt="" className="size-full object-cover" /> : <BookOpen className="m-3 size-6 text-[#94A3B8]" />}
+                            <img
+                              src={getCourseThumbnailUrl(course.title, course.thumbnail_url, course.category)}
+                              alt={course.title}
+                              onError={(e) => {
+                                if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                                  e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                                }
+                              }}
+                              className="size-full object-cover"
+                            />
                           </div>
                           <span className="max-w-64 font-semibold text-[#334155]">{course.title}</span>
                         </div>
@@ -475,6 +525,8 @@ export function InstructorCoursesPage() {
       )}
 
       {/* Course Preview Dialog */}
+      <InstructorKpiGrid items={courseKpis} loading={loading} />
+
       {previewCourse && (
         <div
           role="dialog"
