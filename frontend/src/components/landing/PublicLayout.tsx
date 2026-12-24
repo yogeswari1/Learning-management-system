@@ -138,11 +138,13 @@ export function PublicLayout() {
           </button>
         </div>
 
-        {/* Secondary Domain-Based Category Navigation Row */}
-        <DomainCategoryBar
-          exploreBasePath="/explore"
-          onNavigate={() => setMobileMenuOpen(false)}
-        />
+        {/* Secondary Domain-Based Category Navigation Row (hidden on Landing Page) */}
+        {location.pathname !== "/" && (
+          <DomainCategoryBar
+            exploreBasePath="/explore"
+            onNavigate={() => setMobileMenuOpen(false)}
+          />
+        )}
 
         {mobileMenuOpen && (
           <div className="border-t border-[#E2E8F0] bg-white px-4 py-4 lg:hidden">
