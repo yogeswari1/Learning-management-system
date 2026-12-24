@@ -1,4 +1,4 @@
-import { Briefcase, GraduationCap, Loader2, ShieldCheck } from "lucide-react";
+import { GraduationCap, Loader2, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { DemoCredentialsConfig } from "@/config/demo-credentials";
@@ -23,10 +23,9 @@ export function DemoCredentialsPanel({
   loadingRole = null,
   onLoginAsSuperAdmin,
   onLoginAsLearner,
-  onLoginAsEmployee,
   onMissingConfig,
 }: DemoCredentialsPanelProps) {
-  const { superAdmin, learner, employee } = config;
+  const { superAdmin, learner } = config;
 
   const handleLearnerClick = () => {
     if (!learner || !onLoginAsLearner) {
@@ -34,14 +33,6 @@ export function DemoCredentialsPanel({
       return;
     }
     onLoginAsLearner(learner.email, learner.password);
-  };
-
-  const handleEmployeeClick = () => {
-    if (!employee || !(onLoginAsEmployee || onLoginAsLearner)) {
-      onMissingConfig?.("employee");
-      return;
-    }
-    (onLoginAsEmployee ?? onLoginAsLearner)!(employee.email, employee.password);
   };
 
   const handleSuperAdminClick = () => {
@@ -66,7 +57,7 @@ export function DemoCredentialsPanel({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <Button
           type="button"
           size="default"
@@ -83,26 +74,6 @@ export function DemoCredentialsPanel({
             <>
               <GraduationCap className="size-4" />
               <span>Demo Learner</span>
-            </>
-          )}
-        </Button>
-
-        <Button
-          type="button"
-          size="default"
-          disabled={isSubmitting}
-          onClick={handleEmployeeClick}
-          className="h-10 w-full bg-[#0F172A] text-white hover:bg-[#1E293B]"
-        >
-          {loadingRole === "employee" ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              <span>Signing in...</span>
-            </>
-          ) : (
-            <>
-              <Briefcase className="size-4" />
-              <span>Demo Employee</span>
             </>
           )}
         </Button>
