@@ -80,7 +80,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<
-    "super_admin" | "learner" | null
+    "super_admin" | "learner" | "employee" | null
   >(null);
 
   const locationState = location.state as LocationState | null;
@@ -204,12 +204,14 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     }
   };
 
-  const handleMissingDemoConfig = (role: "super_admin" | "learner") => {
+  const handleMissingDemoConfig = (role: "super_admin" | "learner" | "employee") => {
     clearSessionNotice();
     setSubmitError(
       role === "learner"
         ? "Demo Learner account is not configured in this environment."
-        : "Demo Super Admin account is not configured in this environment."
+        : role === "employee"
+          ? "Demo Employee account is not configured in this environment."
+          : "Demo Super Admin account is not configured in this environment."
     );
   };
 
