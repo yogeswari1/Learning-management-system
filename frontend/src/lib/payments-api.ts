@@ -10,14 +10,19 @@ export type PaymentStatus =
   | "refunded";
 
 export type PaymentMethod = "upi" | "bank_transfer";
+export type PaymentCourseType = "legacy" | "lms";
 
 export interface PaymentRecord {
   id: string;
   learner: string;
   learner_email: string;
-  course: string;
+  course: string | null;
+  lms_course?: string | null;
+  course_id?: string | null;
+  course_type?: PaymentCourseType;
   course_title: string;
   enrollment: string | null;
+  lms_enrollment?: string | null;
   amount: number | string;
   currency: string;
   payment_method: PaymentMethod;
@@ -29,6 +34,10 @@ export interface PaymentRecord {
   reviewed_at: string | null;
   rejection_reason: string | null;
   created_at: string;
+}
+
+export function getPaymentCourseId(payment: PaymentRecord): string | null {
+  return payment.course_id ?? payment.lms_course ?? payment.course ?? null;
 }
 
 interface PaymentListResponse {
@@ -84,6 +93,7 @@ function normalizeList(data: PaymentRecord[] | PaymentListResponse) {
 
 export async function submitManualPayment(input: {
   courseId: string;
+  courseType?: PaymentCourseType;
   utrNumber: string;
   paymentMethod: PaymentMethod;
   proofImage: File;
@@ -91,6 +101,9 @@ export async function submitManualPayment(input: {
   const formData = new FormData();
 
   formData.append("course_id", input.courseId);
+  if (input.courseType) {
+    formData.append("course_type", input.courseType);
+  }
   formData.append("utr_number", input.utrNumber.trim());
   formData.append("payment_method", input.paymentMethod);
   formData.append("proof_image", input.proofImage);

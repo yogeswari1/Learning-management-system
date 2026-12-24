@@ -32,6 +32,7 @@ import { InstructorProductionToolsPage } from "@/pages/instructor/InstructorProd
 import { InstructorProductionTutorialsPage } from "@/pages/instructor/InstructorProductionTutorialsPage";
 import { InstructorProductionTutorialDetailPage } from "@/pages/instructor/InstructorProductionTutorialDetailPage";
 import { InstructorProductionReportsPage } from "@/pages/instructor/InstructorProductionReportsPage";
+import { PricingPage } from "@/pages/public/PricingPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -105,6 +106,7 @@ import { OrdersPaymentsPage } from "@/pages/orders/OrdersPaymentsPage";
 import { ExploreCoursesPage } from "@/pages/public/ExploreCoursesPage";
 import { LearnerCheckoutPage } from "@/pages/learner/LearnerCheckoutPage";
 import { LearnerSubscriptionsPage } from "@/pages/learner/LearnerSubscriptionsPage";
+import { TeamRegistrationPage } from "@/pages/public/TeamRegistrationPage";
 import {
   AboutPage,
   ContactPage,
@@ -134,6 +136,7 @@ import {
   SupportPage as SaSupportPage,
   SystemSettingsPage as SaSystemSettingsPage,
   UsersPage as SaUsersPage,
+  TeamPlanPricingPage as SaTeamPlanPricingPage,
 } from "@/super-admin";
 
 function HomeRouteShell() {
@@ -175,6 +178,7 @@ export function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route path="/welcome" element={<LandingPage />} />
         <Route path="/explore" element={<ExploreCoursesPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
         <Route path="/learn/register" element={<LearnerRegisterPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
@@ -184,6 +188,9 @@ export function AppRoutes() {
 
       {/* Protected Learner Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="learner" />}>
+      <Route element={<PublicLayout />}>
+          <Route path="/team/register" element={<TeamRegistrationPage />}/>
+      </Route>
         <Route element={<LearnerLayout />}>
           <Route path="/learn" element={<LearnerDashboardPage />} />
           <Route path="/learn/explore" element={<LearnerExploreCoursesPage />} />
@@ -423,6 +430,7 @@ export function AppRoutes() {
           <Route path="courses" element={<SaCoursesPage />} />
           <Route path="academic" element={<SaAcademicManagementPage />} />
           <Route path="subscriptions" element={<SaSubscriptionsPage />} />
+          <Route path="team-pricing" element={<SaTeamPlanPricingPage />} />
           <Route path="analytics" element={<SaAnalyticsReportsPage />} />
           <Route path="support" element={<SaSupportPage />} />
           <Route path="announcements" element={<SaAnnouncementsPage />} />

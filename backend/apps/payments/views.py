@@ -1,20 +1,79 @@
 
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsLearner, IsSuperAdmin
-from apps.courses.models import Course
+from apps.courses.models import Course as LegacyCourse
 from apps.enrollments.models import Enrollment
+from apps.lms.models import Course as LMSCourse, CourseEnrollment
 from apps.payments.models import Payment
 from apps.payments.serializers import PaymentSerializer
+
+ALLOWED_PROOF_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+ALLOWED_PROOF_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+}
+MAX_PROOF_SIZE_BYTES = 5 * 1024 * 1024
+VALID_COURSE_TYPES = {"legacy", "lms"}
+
+
+def _parse_uuid(raw_id, field_name: str = "course_id") -> UUID:
+    try:
+        return UUID(str(raw_id).strip())
+    except (ValueError, TypeError, AttributeError):
+        raise ValidationError({field_name: "Enter a valid course UUID."})
+
+
+def _resolve_published_course(course_uuid: UUID, course_type: str):
+    """Resolve a published course from either the legacy or LMS catalog.
+
+    When course_type is explicitly supplied, query only that catalog.
+    When omitted (backward compatibility for older callers), check legacy first,
+    then LMS.
+    """
+    if course_type == "legacy":
+        course = get_object_or_404(
+            LegacyCourse,
+            id=course_uuid,
+            status=LegacyCourse.Status.PUBLISHED,
+        )
+        return course, "legacy"
+
+    if course_type == "lms":
+        course = get_object_or_404(
+            LMSCourse,
+            id=course_uuid,
+            status=LMSCourse.Status.PUBLISHED,
+        )
+        return course, "lms"
+
+    legacy_course = LegacyCourse.objects.filter(
+        id=course_uuid,
+        status=LegacyCourse.Status.PUBLISHED,
+    ).first()
+    if legacy_course is not None:
+        return legacy_course, "legacy"
+
+    lms_course = get_object_or_404(
+        LMSCourse,
+        id=course_uuid,
+        status=LMSCourse.Status.PUBLISHED,
+    )
+    return lms_course, "lms"
 
 
 class SubmitManualPaymentView(APIView):
@@ -23,15 +82,28 @@ class SubmitManualPaymentView(APIView):
 
     def post(self, request):
         course_id = request.data.get("course_id")
+        course_type = str(request.data.get("course_type", "")).strip().lower()
         utr_number = str(request.data.get("utr_number", "")).strip()
-        payment_method = request.data.get("payment_method")
+        payment_method = str(request.data.get("payment_method", "")).strip()
         proof_image = request.FILES.get("proof_image")
 
         if not course_id:
             raise ValidationError({"course_id": "Course ID is required."})
 
+        course_uuid = _parse_uuid(course_id, "course_id")
+
+        if course_type and course_type not in VALID_COURSE_TYPES:
+            raise ValidationError({
+                "course_type": "Course type must be 'legacy' or 'lms'."
+            })
+
         if not utr_number:
             raise ValidationError({"utr_number": "UTR number is required."})
+
+        if len(utr_number) > 100:
+            raise ValidationError({
+                "utr_number": "UTR number cannot exceed 100 characters."
+            })
 
         if payment_method not in Payment.Method.values:
             raise ValidationError({
@@ -43,15 +115,25 @@ class SubmitManualPaymentView(APIView):
                 "proof_image": "Payment screenshot is required."
             })
 
-        if proof_image.size > 5 * 1024 * 1024:
+        if not proof_image.name.lower().endswith(ALLOWED_PROOF_EXTENSIONS):
+            raise ValidationError({
+                "proof_image": "Upload a JPG, JPEG, PNG, or WEBP image."
+            })
+
+        content_type = str(getattr(proof_image, "content_type", "") or "").lower()
+        if content_type and content_type not in ALLOWED_PROOF_CONTENT_TYPES:
+            raise ValidationError({
+                "proof_image": "Upload a valid JPG, PNG, or WEBP image."
+            })
+
+        if proof_image.size > MAX_PROOF_SIZE_BYTES:
             raise ValidationError({
                 "proof_image": "Maximum screenshot size is 5 MB."
             })
 
-        course = get_object_or_404(
-            Course,
-            id=course_id,
-            status=Course.Status.PUBLISHED,
+        course, resolved_type = _resolve_published_course(
+            course_uuid,
+            course_type,
         )
 
         if course.price <= 0:
@@ -59,14 +141,57 @@ class SubmitManualPaymentView(APIView):
                 "This is a free course. Use direct enrollment."
             )
 
-        if Enrollment.objects.filter(
-            learner=request.user,
-            course=course,
-            status__in=[
-                Enrollment.Status.ACTIVE,
-                Enrollment.Status.COMPLETED,
-            ],
-        ).exists():
+        submitted_amount = request.data.get("amount")
+        if submitted_amount not in (None, ""):
+            try:
+                if Decimal(str(submitted_amount).strip()) != course.price:
+                    raise ValidationError({
+                        "amount": "Submitted amount does not match the course price."
+                    })
+            except (InvalidOperation, ValueError):
+                raise ValidationError({"amount": "Invalid payment amount."})
+
+        submitted_currency = request.data.get("currency")
+        if submitted_currency not in (None, ""):
+            if str(submitted_currency).strip().upper() != course.currency.upper():
+                raise ValidationError({
+                    "currency": "Submitted currency does not match the course currency."
+                })
+
+        if resolved_type == "lms":
+            already_enrolled = (
+                CourseEnrollment.objects.filter(
+                    course=course,
+                    status__in=[
+                        CourseEnrollment.Status.ACTIVE,
+                        CourseEnrollment.Status.COMPLETED,
+                    ],
+                )
+                .filter(
+                    Q(learner=request.user)
+                    | Q(learner_email__iexact=request.user.email)
+                )
+                .exists()
+                or Enrollment.objects.filter(
+                    learner=request.user,
+                    course_id=course.id,
+                    status__in=[
+                        Enrollment.Status.ACTIVE,
+                        Enrollment.Status.COMPLETED,
+                    ],
+                ).exists()
+            )
+        else:
+            already_enrolled = Enrollment.objects.filter(
+                learner=request.user,
+                course=course,
+                status__in=[
+                    Enrollment.Status.ACTIVE,
+                    Enrollment.Status.COMPLETED,
+                ],
+            ).exists()
+
+        if already_enrolled:
             raise ValidationError(
                 "You are already enrolled in this course."
             )
@@ -79,25 +204,37 @@ class SubmitManualPaymentView(APIView):
                     {"utr_number": "This transaction reference was already submitted."}
                 )
 
+            pending_filter = (
+                {"lms_course": course}
+                if resolved_type == "lms"
+                else {"course": course}
+            )
             if Payment.objects.filter(
                 learner=request.user,
-                course=course,
                 status=Payment.Status.PENDING,
+                **pending_filter,
             ).exists():
                 raise ValidationError(
                     "You already have a payment awaiting verification."
                 )
 
-            payment = Payment.objects.create(
-                learner=request.user,
-                course=course,
-                amount=course.price,
-                currency=course.currency,
-                payment_method=payment_method,
-                utr_number=utr_number,
-                proof_image=proof_image,
-                status=Payment.Status.PENDING,
-            )
+            payment_kwargs = {
+                "learner": request.user,
+                "amount": course.price,
+                "currency": course.currency,
+                "payment_method": payment_method,
+                "utr_number": utr_number,
+                "proof_image": proof_image,
+                "status": Payment.Status.PENDING,
+            }
+            if resolved_type == "lms":
+                payment_kwargs["course"] = None
+                payment_kwargs["lms_course"] = course
+            else:
+                payment_kwargs["course"] = course
+                payment_kwargs["lms_course"] = None
+
+            payment = Payment.objects.create(**payment_kwargs)
 
         return Response(
             {
@@ -118,7 +255,13 @@ class MyPaymentsView(generics.ListAPIView):
     def get_queryset(self):
         return Payment.objects.filter(
             learner=self.request.user
-        ).select_related("course", "enrollment", "reviewed_by")
+        ).select_related(
+            "course",
+            "lms_course",
+            "enrollment",
+            "lms_enrollment",
+            "reviewed_by",
+        )
 
 
 class PendingPaymentsView(generics.ListAPIView):
@@ -128,7 +271,11 @@ class PendingPaymentsView(generics.ListAPIView):
     def get_queryset(self):
         return Payment.objects.filter(
             status=Payment.Status.PENDING
-        ).select_related("learner", "course")
+        ).select_related(
+            "learner",
+            "course",
+            "lms_course",
+        )
 
 
 class ApprovePaymentView(APIView):
@@ -137,7 +284,11 @@ class ApprovePaymentView(APIView):
     def post(self, request, payment_id):
         with transaction.atomic():
             payment = get_object_or_404(
-                Payment.objects.select_for_update(),
+                Payment.objects.select_for_update().select_related(
+                    "learner",
+                    "course",
+                    "lms_course",
+                ),
                 id=payment_id,
             )
 
@@ -146,40 +297,90 @@ class ApprovePaymentView(APIView):
                     "Only pending payments can be approved."
                 )
 
-            enrollment = Enrollment.objects.filter(
-                learner=payment.learner,
-                course=payment.course,
-                status__in=[
-                    Enrollment.Status.ACTIVE,
-                    Enrollment.Status.COMPLETED,
-                ],
-            ).first()
+            # Lock learner row to prevent duplicate concurrent approvals.
+            payment.learner.__class__.objects.select_for_update().get(
+                pk=payment.learner_id
+            )
 
-            if enrollment is None:
-                cancelled_enrollment = Enrollment.objects.filter(
+            now = timezone.now()
+
+            if payment.lms_course_id is not None:
+                lms_enrollment = (
+                    CourseEnrollment.objects.select_for_update()
+                    .filter(course=payment.lms_course)
+                    .filter(
+                        Q(learner=payment.learner)
+                        | Q(learner_email__iexact=payment.learner.email)
+                    )
+                    .first()
+                )
+
+                if lms_enrollment is None:
+                    lms_enrollment = CourseEnrollment.objects.create(
+                        course=payment.lms_course,
+                        learner=payment.learner,
+                        learner_name=(
+                            payment.learner.full_name or payment.learner.email
+                        ),
+                        learner_email=payment.learner.email,
+                        amount_paid=payment.amount,
+                        status=CourseEnrollment.Status.ACTIVE,
+                    )
+                else:
+                    update_fields = []
+                    if lms_enrollment.learner_id is None:
+                        lms_enrollment.learner = payment.learner
+                        update_fields.append("learner")
+                    if not lms_enrollment.learner_name:
+                        lms_enrollment.learner_name = (
+                            payment.learner.full_name or payment.learner.email
+                        )
+                        update_fields.append("learner_name")
+                    if lms_enrollment.status == CourseEnrollment.Status.CANCELLED:
+                        lms_enrollment.status = CourseEnrollment.Status.ACTIVE
+                        lms_enrollment.amount_paid = payment.amount
+                        update_fields.extend(["status", "amount_paid"])
+                    if update_fields:
+                        update_fields.append("updated_at")
+                        lms_enrollment.save(update_fields=update_fields)
+
+                payment.lms_enrollment = lms_enrollment
+            else:
+                enrollment = Enrollment.objects.filter(
                     learner=payment.learner,
                     course=payment.course,
-                    status=Enrollment.Status.CANCELLED,
+                    status__in=[
+                        Enrollment.Status.ACTIVE,
+                        Enrollment.Status.COMPLETED,
+                    ],
                 ).first()
 
-                if cancelled_enrollment:
-                    enrollment = cancelled_enrollment
-                    enrollment.status = Enrollment.Status.ACTIVE
-                    enrollment.cancelled_at = None
-                    enrollment.cancellation_reason = ""
-                    enrollment.save()
-                else:
-                    enrollment = Enrollment.objects.create(
+                if enrollment is None:
+                    cancelled_enrollment = Enrollment.objects.filter(
                         learner=payment.learner,
                         course=payment.course,
-                        status=Enrollment.Status.ACTIVE,
-                    )
+                        status=Enrollment.Status.CANCELLED,
+                    ).first()
+
+                    if cancelled_enrollment:
+                        enrollment = cancelled_enrollment
+                        enrollment.status = Enrollment.Status.ACTIVE
+                        enrollment.cancelled_at = None
+                        enrollment.cancellation_reason = ""
+                        enrollment.save()
+                    else:
+                        enrollment = Enrollment.objects.create(
+                            learner=payment.learner,
+                            course=payment.course,
+                            status=Enrollment.Status.ACTIVE,
+                        )
+
+                payment.enrollment = enrollment
 
             payment.status = Payment.Status.APPROVED
-            payment.enrollment = enrollment
             payment.reviewed_by = request.user
-            payment.reviewed_at = timezone.now()
-            payment.verified_at = timezone.now()
+            payment.reviewed_at = now
+            payment.verified_at = now
             payment.save()
 
         return Response({
@@ -204,7 +405,11 @@ class RejectPaymentView(APIView):
 
         with transaction.atomic():
             payment = get_object_or_404(
-                Payment.objects.select_for_update(),
+                Payment.objects.select_for_update().select_related(
+                    "learner",
+                    "course",
+                    "lms_course",
+                ),
                 id=payment_id,
             )
 

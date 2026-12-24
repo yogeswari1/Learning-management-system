@@ -85,16 +85,22 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
   const locationState = location.state as LocationState | null;
   const fromPath = locationState?.from?.pathname;
+  const learnerRedirectTo =
+    fromPath &&
+    (fromPath.startsWith("/learn") || fromPath === "/team/register")
+      ? fromPath
+      : "/learn";
+
   const redirectTo =
     portalRole === "learner"
-      ? fromPath && fromPath.startsWith("/learn")
-        ? fromPath
-        : "/learn"
+      ? learnerRedirectTo
       : portalRole === "instructor"
         ? fromPath && fromPath.startsWith("/instructor")
           ? fromPath
           : "/instructor"
-        : fromPath && !fromPath.startsWith("/learn") && !fromPath.startsWith("/instructor")
+        : fromPath &&
+            !fromPath.startsWith("/learn") &&
+            !fromPath.startsWith("/instructor")
           ? fromPath
           : "/";
 
@@ -141,9 +147,13 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
     setIsSubmitting(true);
     try {
-      if(loginRole==="learner"){  await loginLearner(email.trim(), password);
-  navigate("/learn", { replace: true });} else{  await login(email.trim(), password);
-  navigate("/", { replace: true });}
+      if (loginRole === "learner") {
+        await loginLearner(email.trim(), password);
+        navigate(learnerRedirectTo, { replace: true });
+      } else {
+          await login(email.trim(), password);
+          navigate("/", { replace: true });
+    }
 
     } catch (err) {
       if (err instanceof ApiError) {
@@ -175,7 +185,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     try {
       if (role === "learner") {
         await loginLearner(demoEmail.trim(), demoPassword);
-        navigate("/learn", { replace: true });
+        navigate(learnerRedirectTo, { replace: true });
       } else {
         await login(demoEmail.trim(), demoPassword);
         navigate("/", { replace: true });
