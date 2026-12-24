@@ -4,6 +4,7 @@ interface PageHeaderProps {
   eyebrow?: string;
   title: string;
   description: string;
+  badge?: string;
   actions?: ReactNode;
 }
 
@@ -12,6 +13,7 @@ export function PageHeader({
   eyebrow,
   title,
   description,
+  badge,
   actions,
 }: PageHeaderProps) {
   return (
@@ -22,9 +24,16 @@ export function PageHeader({
             {eyebrow}
           </p>
         )}
-        <h1 className="text-xl font-bold tracking-tight text-[#171717] sm:text-[22px]">
-          {title}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-bold tracking-tight text-[#171717] sm:text-[22px]">
+            {title}
+          </h1>
+          {badge && (
+            <span className="rounded-full bg-[#F5F3FF] px-2.5 py-0.5 text-xs font-semibold text-[#6D28D9]">
+              {badge}
+            </span>
+          )}
+        </div>
         <p className="max-w-2xl text-[13px] text-[#64748B]">{description}</p>
       </div>
 
