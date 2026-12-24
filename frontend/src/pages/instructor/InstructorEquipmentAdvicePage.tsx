@@ -145,10 +145,10 @@ const EQUIPMENT_CATALOG: EquipmentItem[] = [
 
 const HUB_NAV_ITEMS = [
   { id: "learn", label: "Learn", icon: BookOpen, to: "/instructor/production-hub/learn" },
-  { id: "tutorials", label: "Tutorials", icon: Clapperboard, to: "/instructor/teaching-center" },
+  { id: "tutorials", label: "Tutorials", icon: Clapperboard, to: "/instructor/production-hub/tutorials" },
   { id: "create", label: "Create", icon: PenTool, to: "/instructor/production-hub/create" },
   { id: "tools", label: "Tools", icon: Briefcase, to: "/instructor/production-hub/tools" },
-  { id: "reports", label: "Reports", icon: Lightbulb, to: "/instructor/performance/overview" },
+  { id: "reports", label: "Reports", icon: Lightbulb, to: "/instructor/production-hub/reports" },
 ] as const;
 
 export function InstructorEquipmentAdvicePage() {

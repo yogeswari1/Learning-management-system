@@ -8,8 +8,14 @@ import { useAuth } from "@/context/useAuth";
 import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import {
   fetchInstructorMarketInsights,
+  fetchPublicInstructorCourses,
+  type InstructorCourseRecord,
   type MarketInsightsResponse,
 } from "@/lib/instructors-api";
+import {
+  DEFAULT_COURSE_THUMBNAIL,
+  getCourseThumbnailUrl,
+} from "@/lib/course-thumbnails";
 
 const LANGUAGES = [
   "English",
@@ -93,10 +99,31 @@ export function InstructorMarketInsightsPage() {
   const navigate = useNavigate();
   const { switchPortal } = useAuth();
   const { courses: demoStoreCourses } = useDemoPlatformStore();
-  const courses = useMemo(
-    () => demoStoreCourses.filter((c) => c.status === "published"),
-    [demoStoreCourses]
-  );
+  const [publicCourses, setPublicCourses] = useState<InstructorCourseRecord[]>([]);
+
+  useEffect(() => {
+    fetchPublicInstructorCourses().then(setPublicCourses).catch(() => {});
+  }, []);
+
+  const courses = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: Array<{ id: string; title: string; category: string }> = [];
+    for (const c of publicCourses) {
+      const key = c.title.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push({ id: c.id, title: c.title, category: c.category || "Course" });
+      }
+    }
+    for (const c of demoStoreCourses.filter((dc) => dc.status === "published")) {
+      const key = c.title.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push({ id: c.id, title: c.title, category: c.category || "Course" });
+      }
+    }
+    return combined;
+  }, [demoStoreCourses, publicCourses]);
 
   const [query, setQuery] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("");
@@ -104,8 +131,8 @@ export function InstructorMarketInsightsPage() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [showRevenueInfo, setShowRevenueInfo] = useState(false);
-  const [_insights, setInsights] = useState<MarketInsightsResponse | null>(null);
-  const [_insightsLoading, setInsightsLoading] = useState(false);
+  const [insights, setInsights] = useState<MarketInsightsResponse | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -331,6 +358,91 @@ export function InstructorMarketInsightsPage() {
           </div>
         ) : (
         <>
+        <section className="space-y-6 text-left">
+          <div className="rounded-xl border border-[#E8E4F3] bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3">
+              <h2 className="text-lg font-bold text-[#171717]">
+                Topic Analysis: <span className="text-[#6D28D9]">{selectedTopic}</span>
+              </h2>
+              <Badge variant="secondary">Live Database Analytics</Badge>
+            </div>
+            {insightsLoading ? (
+              <p className="py-6 text-sm text-[#64748B]">Loading analytics for {selectedTopic}...</p>
+            ) : !insights || insights.matching_courses_count === 0 ? (
+              <p className="py-6 text-sm text-[#64748B]">
+                No matching courses found for &ldquo;{selectedTopic}&rdquo;.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-[#F1F5F9] bg-[#FAF9FC] p-3">
+                    <p className="text-xs text-[#64748B]">Matching Courses</p>
+                    <p className="mt-1 text-xl font-bold text-[#171717]">{insights.matching_courses_count}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#F1F5F9] bg-[#FAF9FC] p-3">
+                    <p className="text-xs text-[#64748B]">Total Enrollments</p>
+                    <p className="mt-1 text-xl font-bold text-[#171717]">{insights.total_enrollments}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#F1F5F9] bg-[#FAF9FC] p-3">
+                    <p className="text-xs text-[#64748B]">Calculated Revenue</p>
+                    <p className="mt-1 text-xl font-bold text-[#6D28D9]">${insights.total_revenue.toFixed(2)}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#F1F5F9] bg-[#FAF9FC] p-3">
+                    <p className="text-xs text-[#64748B]">Average Rating</p>
+                    <p className="mt-1 text-xl font-bold text-[#171717]">{insights.average_rating ?? "N/A"}</p>
+                  </div>
+                </div>
+
+                {insights.monthly_revenue_trend.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-[#171717]">Monthly Revenue Trend ({selectedTopic})</h3>
+                    <div className="space-y-2">
+                      {insights.monthly_revenue_trend.map((row) => {
+                        const maxRev = Math.max(1, ...insights.monthly_revenue_trend.map((r) => r.revenue));
+                        return (
+                          <div key={row.month} className="space-y-1 text-xs">
+                            <div className="flex justify-between">
+                              <span className="font-medium text-[#334155]">{row.month}</span>
+                              <span className="text-[#64748B]">${row.revenue.toFixed(2)} · {row.enrollments} enrollments</span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                              <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${Math.round((row.revenue / maxRev) * 100)}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-[#171717]">Top Earning Courses ({selectedTopic})</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {insights.top_earning_courses.map((c) => (
+                      <div key={c.id} className="flex items-center gap-3 rounded-lg border border-[#E2E8F0] p-3">
+                        <img
+                          src={getCourseThumbnailUrl(c.title, c.thumbnail_url, c.category)}
+                          alt={c.title}
+                          onError={(e) => {
+                            if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                              e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                            }
+                          }}
+                          className="h-14 w-20 shrink-0 rounded object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-[#171717]">{c.title}</p>
+                          <p className="text-[11px] text-[#64748B]">{c.instructor_name} · {c.enrollments_count} students</p>
+                          <p className="text-xs font-semibold text-[#6D28D9]">${c.calculated_revenue.toFixed(2)} revenue (${c.price.toFixed(2)})</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
         <section className="space-y-8 text-center">
         {/* Promising topics */}
         <div className="mx-auto max-w-2xl space-y-4">

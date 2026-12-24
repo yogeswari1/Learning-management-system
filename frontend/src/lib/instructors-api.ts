@@ -1340,3 +1340,86 @@ export async function fetchInstructorMarketInsights(
   );
 }
 
+export interface InstructorMessageItem {
+  id: string;
+  sender: "learner" | "instructor";
+  author: string;
+  body: string;
+  sent_at: string;
+}
+
+export interface InstructorMessageThreadRecord {
+  id: string;
+  learner_name: string;
+  learner_email: string;
+  course_title: string;
+  unread: boolean;
+  online: boolean;
+  is_demo: boolean;
+  messages: InstructorMessageItem[];
+  updated_at: string;
+}
+
+export async function fetchInstructorMessages(): Promise<
+  InstructorMessageThreadRecord[]
+> {
+  const data = await requestJson<{ results?: InstructorMessageThreadRecord[] }>(
+    "/api/v1/instructor/messages/",
+    { method: "GET" },
+    "Failed to load instructor messages"
+  );
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+export async function replyInstructorMessage(
+  threadId: string,
+  payload: { body?: string; mark_read?: boolean }
+): Promise<InstructorMessageThreadRecord> {
+  return requestJson<InstructorMessageThreadRecord>(
+    `/api/v1/instructor/messages/${threadId}/reply/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to send message"
+  );
+}
+
+export interface InstructorNotificationRecord {
+  id: string;
+  title: string;
+  message: string;
+  notification_type: string;
+  target_url: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export async function fetchInstructorNotifications(): Promise<{
+  unread_count: number;
+  results: InstructorNotificationRecord[];
+}> {
+  return requestJson<{
+    unread_count: number;
+    results: InstructorNotificationRecord[];
+  }>(
+    "/api/v1/instructor/notifications/",
+    { method: "GET" },
+    "Failed to load notifications"
+  );
+}
+
+export async function markInstructorNotificationsRead(payload: {
+  notification_id?: string;
+  mark_all?: boolean;
+}): Promise<{ unread_count: number }> {
+  return requestJson<{ unread_count: number }>(
+    "/api/v1/instructor/notifications/mark-read/",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to update notifications"
+  );
+}
+

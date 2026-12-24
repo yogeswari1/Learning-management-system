@@ -16,6 +16,10 @@ from .views import (
     InstructorLectureCreateView,
     InstructorLectureDeleteView,
     InstructorMarketInsightsView,
+    InstructorMessageReplyView,
+    InstructorMessageThreadListView,
+    InstructorNotificationListView,
+    InstructorNotificationMarkReadView,
     InstructorPerformanceAnalyticsView,
     InstructorQuestionListReplyView,
     InstructorSectionDeleteView,
@@ -93,5 +97,25 @@ urlpatterns = [
         "market-insights/",
         InstructorMarketInsightsView.as_view(),
         name="market-insights",
+    ),
+    path(
+        "messages/",
+        InstructorMessageThreadListView.as_view(),
+        name="messages-list",
+    ),
+    path(
+        "messages/<uuid:thread_id>/reply/",
+        InstructorMessageReplyView.as_view(),
+        name="messages-reply",
+    ),
+    path(
+        "notifications/",
+        InstructorNotificationListView.as_view(),
+        name="notifications-list",
+    ),
+    path(
+        "notifications/mark-read/",
+        InstructorNotificationMarkReadView.as_view(),
+        name="notifications-mark-read",
     ),
 ]

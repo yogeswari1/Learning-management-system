@@ -345,10 +345,16 @@ class Command(BaseCommand):
                     )
 
             from apps.instructors.demo_bundles import seed_demo_course_bundles
+            from apps.instructors.demo_courses_catalog import seed_demo_courses_by_status
+            from apps.instructors.demo_messages import seed_demo_message_threads
+            from apps.instructors.demo_notifications import seed_demo_notifications
             from apps.instructors.demo_performance import seed_demo_performance_analytics
 
+            counts["status_courses"] = seed_demo_courses_by_status(instructor_user)
             counts["bundles"] = seed_demo_course_bundles(profile)
             counts["performance_analytics"] = seed_demo_performance_analytics(profile)
+            counts["message_threads"] = seed_demo_message_threads(profile)
+            counts["notifications"] = seed_demo_notifications(profile)
 
             if dry_run:
                 transaction.set_rollback(True)

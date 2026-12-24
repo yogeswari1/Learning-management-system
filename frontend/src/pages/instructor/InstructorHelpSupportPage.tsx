@@ -49,7 +49,7 @@ const FAQ_ITEMS: HelpItem[] = [
       "Configure your payout method in Payout Settings.",
     ],
     actionLabel: "Open Payout Settings",
-    actionTo: "/instructor/payouts",
+    actionTo: "/instructor/resources/help/instructor-payments",
   },
   {
     id: "teaching-faq",
@@ -61,7 +61,7 @@ const FAQ_ITEMS: HelpItem[] = [
       "Respond to learner Q&A and grade assignments in Communication.",
     ],
     actionLabel: "Open Teaching Center",
-    actionTo: "/instructor/resources/teaching-center",
+    actionTo: "/instructor/resources/help/trust-safety",
   },
   {
     id: "revenue-share",
@@ -97,7 +97,7 @@ const FAQ_ITEMS: HelpItem[] = [
       "Research high-intent keywords in Market Insights.",
     ],
     actionLabel: "Open Market Insights",
-    actionTo: "/instructor/tools/market-insights",
+    actionTo: "/instructor/resources/help/selling-promotion",
   },
 ];
 
@@ -116,7 +116,7 @@ const HELP_TOPICS: Array<
       "Use Announcements and Q&A to keep learners engaged.",
     ],
     actionLabel: "Open Courses",
-    actionTo: "/instructor/courses",
+    actionTo: "/instructor/resources/help/course-management",
   },
   {
     id: "selling-promotion",
@@ -130,7 +130,7 @@ const HELP_TOPICS: Array<
       "Publish course announcements for enrolled learners.",
     ],
     actionLabel: "Open Market Insights",
-    actionTo: "/instructor/tools/market-insights",
+    actionTo: "/instructor/resources/help/selling-promotion",
   },
   {
     id: "instructor-payments",
@@ -144,7 +144,7 @@ const HELP_TOPICS: Array<
       "Track verified enrollment revenue in Performance → Revenue.",
     ],
     actionLabel: "Open Payout Settings",
-    actionTo: "/instructor/payouts",
+    actionTo: "/instructor/resources/help/instructor-payments",
   },
   {
     id: "course-building",
@@ -158,7 +158,7 @@ const HELP_TOPICS: Array<
       "Test your recording setup with Test Video.",
     ],
     actionLabel: "Create New Course",
-    actionTo: "/instructor/courses/new",
+    actionTo: "/instructor/resources/help/course-building",
   },
   {
     id: "trust-safety",
@@ -172,7 +172,7 @@ const HELP_TOPICS: Array<
       "Follow HRX LMS community guidelines in all discussions.",
     ],
     actionLabel: "Open Teaching Center",
-    actionTo: "/instructor/resources/teaching-center",
+    actionTo: "/instructor/resources/help/trust-safety",
   },
   {
     id: "account-profile",
@@ -186,7 +186,7 @@ const HELP_TOPICS: Array<
       "Switch seamlessly between Learner and Instructor portals.",
     ],
     actionLabel: "Open Instructor Profile",
-    actionTo: "/instructor/profile",
+    actionTo: "/instructor/resources/help/account-profile",
   },
 ];
 
@@ -423,7 +423,7 @@ export function InstructorHelpSupportPage() {
                 <button
                   key={topic.id}
                   type="button"
-                  onClick={() => setSelectedItem(topic)}
+                  onClick={() => navigate(topic.actionTo)}
                   className="flex flex-col items-start rounded-sm border border-[#E2E8F0] bg-white p-5 text-left transition-colors hover:border-[#6D28D9]"
                 >
                   <div className="flex size-8 items-center justify-center rounded-full bg-[#171717] text-white">

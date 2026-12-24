@@ -27,6 +27,8 @@ from .models import (
     CourseQuestion,
     CourseReview,
     CourseSection,
+    InstructorMessageThread,
+    InstructorNotification,
     InstructorPerformanceAnalytics,
 )
 from .serializers import (
@@ -255,6 +257,53 @@ class InstructorMarketInsightsView(APIView):
 
         top_courses.sort(key=lambda c: (c["calculated_revenue"], c["enrollments_count"]), reverse=True)
 
+        # Also include published Learner Marketplace courses (apps.courses.models.Course)
+        try:
+            from apps.courses.models import Course as CatalogCourse
+            from apps.enrollments.models import Enrollment as CatalogEnrollment
+
+            catalog_qs = CatalogCourse.objects.filter(
+                Q(title__icontains=topic)
+                | Q(description__icontains=topic)
+                | Q(category__name__icontains=topic)
+            ).select_related("category", "created_by")[:20]
+
+            existing_titles = {c["title"].strip().lower() for c in top_courses}
+            for cat_course in catalog_qs:
+                if cat_course.title.strip().lower() in existing_titles:
+                    continue
+                if getattr(cat_course, "status", "published") not in {"published", "active"}:
+                    continue
+                enroll_cnt = CatalogEnrollment.objects.filter(course=cat_course).count()
+                price = float(getattr(cat_course, "price", 0) or 0)
+                rev = round(price * enroll_cnt, 2)
+                total_enrollments += enroll_cnt
+                total_revenue += rev
+                top_courses.append(
+                    {
+                        "id": str(cat_course.id),
+                        "title": cat_course.title,
+                        "instructor_name": (
+                            cat_course.created_by.full_name
+                            if getattr(cat_course, "created_by", None)
+                            else "HRX Instructor"
+                        ),
+                        "category": (
+                            cat_course.category.name
+                            if getattr(cat_course, "category", None)
+                            else "General"
+                        ),
+                        "price": price,
+                        "thumbnail_url": getattr(cat_course, "thumbnail_url", "") or "",
+                        "enrollments_count": enroll_cnt,
+                        "calculated_revenue": rev,
+                        "average_rating": None,
+                    }
+                )
+            top_courses.sort(key=lambda c: (c["calculated_revenue"], c["enrollments_count"]), reverse=True)
+        except Exception:
+            pass
+
         course_ids = [c.id for c in courses_list]
         monthly_rows = (
             CourseEnrollment.objects.filter(course_id__in=course_ids)
@@ -287,6 +336,135 @@ class InstructorMarketInsightsView(APIView):
                 "monthly_revenue_trend": monthly_trend,
             }
         )
+
+
+class InstructorMessageThreadListView(APIView):
+    """List and filter direct message threads for the authenticated instructor."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        threads = InstructorMessageThread.objects.filter(instructor=profile).order_by("-updated_at")
+        status_filter = (request.query_params.get("status") or "").strip().lower()
+        if status_filter == "unread":
+            threads = threads.filter(unread=True)
+        elif status_filter == "read":
+            threads = threads.filter(unread=False)
+        search = (request.query_params.get("search") or "").strip().lower()
+        results = []
+        for t in threads:
+            if search and search not in t.learner_name.lower() and search not in t.course_title.lower():
+                continue
+            results.append(
+                {
+                    "id": str(t.id),
+                    "learner_name": t.learner_name,
+                    "learner_email": t.learner_email,
+                    "course_title": t.course_title,
+                    "unread": t.unread,
+                    "online": t.online,
+                    "is_demo": t.is_demo,
+                    "messages": t.messages or [],
+                    "updated_at": t.updated_at.isoformat(),
+                }
+            )
+        return Response({"results": results})
+
+
+class InstructorMessageReplyView(APIView):
+    """Send a reply or mark a message thread as read."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def post(self, request: Request, thread_id: str) -> Response:
+        profile = request.user.instructor_profile
+        thread = get_object_or_404(InstructorMessageThread, id=thread_id, instructor=profile)
+        body = (request.data.get("body") or "").strip()
+        mark_read = bool(request.data.get("mark_read", False))
+        if not body and not mark_read:
+            return Response({"detail": "Message body is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        messages = list(thread.messages or [])
+        if body:
+            messages.append(
+                {
+                    "id": f"msg-{timezone.now().timestamp()}",
+                    "sender": "instructor",
+                    "author": request.user.full_name or "Instructor",
+                    "body": body,
+                    "sent_at": timezone.now().isoformat(),
+                }
+            )
+            thread.messages = messages
+            thread.unread = False
+            thread.save(update_fields=["messages", "unread", "updated_at"])
+        elif mark_read and thread.unread:
+            thread.unread = False
+            thread.save(update_fields=["unread", "updated_at"])
+
+        return Response(
+            {
+                "id": str(thread.id),
+                "learner_name": thread.learner_name,
+                "learner_email": thread.learner_email,
+                "course_title": thread.course_title,
+                "unread": thread.unread,
+                "online": thread.online,
+                "is_demo": thread.is_demo,
+                "messages": thread.messages or [],
+                "updated_at": thread.updated_at.isoformat(),
+            }
+        )
+
+
+class InstructorNotificationListView(APIView):
+    """List notifications and unread count for the authenticated instructor."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        qs = InstructorNotification.objects.filter(instructor=profile).order_by("-created_at")[:30]
+        results = [
+            {
+                "id": str(n.id),
+                "title": n.title,
+                "message": n.message,
+                "notification_type": n.notification_type,
+                "target_url": n.target_url or "/instructor",
+                "is_read": n.is_read,
+                "created_at": n.created_at.isoformat(),
+            }
+            for n in qs
+        ]
+        unread_count = InstructorNotification.objects.filter(
+            instructor=profile, is_read=False
+        ).count()
+        return Response({"unread_count": unread_count, "results": results})
+
+
+class InstructorNotificationMarkReadView(APIView):
+    """Mark one or all instructor notifications as read."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def post(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        mark_all = bool(request.data.get("mark_all", False))
+        notification_id = request.data.get("notification_id")
+        if mark_all:
+            InstructorNotification.objects.filter(
+                instructor=profile, is_read=False
+            ).update(is_read=True)
+        elif notification_id:
+            InstructorNotification.objects.filter(
+                instructor=profile, id=notification_id
+            ).update(is_read=True)
+        unread_count = InstructorNotification.objects.filter(
+            instructor=profile, is_read=False
+        ).count()
+        return Response({"unread_count": unread_count})
 
     def patch(self, request: Request, course_id: str) -> Response:
         course = _get_owned_course(request.user, course_id)
@@ -675,6 +853,53 @@ class InstructorMarketInsightsView(APIView):
 
         top_courses.sort(key=lambda c: (c["calculated_revenue"], c["enrollments_count"]), reverse=True)
 
+        # Also include published Learner Marketplace courses (apps.courses.models.Course)
+        try:
+            from apps.courses.models import Course as CatalogCourse
+            from apps.enrollments.models import Enrollment as CatalogEnrollment
+
+            catalog_qs = CatalogCourse.objects.filter(
+                Q(title__icontains=topic)
+                | Q(description__icontains=topic)
+                | Q(category__name__icontains=topic)
+            ).select_related("category", "created_by")[:20]
+
+            existing_titles = {c["title"].strip().lower() for c in top_courses}
+            for cat_course in catalog_qs:
+                if cat_course.title.strip().lower() in existing_titles:
+                    continue
+                if getattr(cat_course, "status", "published") not in {"published", "active"}:
+                    continue
+                enroll_cnt = CatalogEnrollment.objects.filter(course=cat_course).count()
+                price = float(getattr(cat_course, "price", 0) or 0)
+                rev = round(price * enroll_cnt, 2)
+                total_enrollments += enroll_cnt
+                total_revenue += rev
+                top_courses.append(
+                    {
+                        "id": str(cat_course.id),
+                        "title": cat_course.title,
+                        "instructor_name": (
+                            cat_course.created_by.full_name
+                            if getattr(cat_course, "created_by", None)
+                            else "HRX Instructor"
+                        ),
+                        "category": (
+                            cat_course.category.name
+                            if getattr(cat_course, "category", None)
+                            else "General"
+                        ),
+                        "price": price,
+                        "thumbnail_url": getattr(cat_course, "thumbnail_url", "") or "",
+                        "enrollments_count": enroll_cnt,
+                        "calculated_revenue": rev,
+                        "average_rating": None,
+                    }
+                )
+            top_courses.sort(key=lambda c: (c["calculated_revenue"], c["enrollments_count"]), reverse=True)
+        except Exception:
+            pass
+
         course_ids = [c.id for c in courses_list]
         monthly_rows = (
             CourseEnrollment.objects.filter(course_id__in=course_ids)
@@ -707,6 +932,135 @@ class InstructorMarketInsightsView(APIView):
                 "monthly_revenue_trend": monthly_trend,
             }
         )
+
+
+class InstructorMessageThreadListView(APIView):
+    """List and filter direct message threads for the authenticated instructor."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        threads = InstructorMessageThread.objects.filter(instructor=profile).order_by("-updated_at")
+        status_filter = (request.query_params.get("status") or "").strip().lower()
+        if status_filter == "unread":
+            threads = threads.filter(unread=True)
+        elif status_filter == "read":
+            threads = threads.filter(unread=False)
+        search = (request.query_params.get("search") or "").strip().lower()
+        results = []
+        for t in threads:
+            if search and search not in t.learner_name.lower() and search not in t.course_title.lower():
+                continue
+            results.append(
+                {
+                    "id": str(t.id),
+                    "learner_name": t.learner_name,
+                    "learner_email": t.learner_email,
+                    "course_title": t.course_title,
+                    "unread": t.unread,
+                    "online": t.online,
+                    "is_demo": t.is_demo,
+                    "messages": t.messages or [],
+                    "updated_at": t.updated_at.isoformat(),
+                }
+            )
+        return Response({"results": results})
+
+
+class InstructorMessageReplyView(APIView):
+    """Send a reply or mark a message thread as read."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def post(self, request: Request, thread_id: str) -> Response:
+        profile = request.user.instructor_profile
+        thread = get_object_or_404(InstructorMessageThread, id=thread_id, instructor=profile)
+        body = (request.data.get("body") or "").strip()
+        mark_read = bool(request.data.get("mark_read", False))
+        if not body and not mark_read:
+            return Response({"detail": "Message body is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        messages = list(thread.messages or [])
+        if body:
+            messages.append(
+                {
+                    "id": f"msg-{timezone.now().timestamp()}",
+                    "sender": "instructor",
+                    "author": request.user.full_name or "Instructor",
+                    "body": body,
+                    "sent_at": timezone.now().isoformat(),
+                }
+            )
+            thread.messages = messages
+            thread.unread = False
+            thread.save(update_fields=["messages", "unread", "updated_at"])
+        elif mark_read and thread.unread:
+            thread.unread = False
+            thread.save(update_fields=["unread", "updated_at"])
+
+        return Response(
+            {
+                "id": str(thread.id),
+                "learner_name": thread.learner_name,
+                "learner_email": thread.learner_email,
+                "course_title": thread.course_title,
+                "unread": thread.unread,
+                "online": thread.online,
+                "is_demo": thread.is_demo,
+                "messages": thread.messages or [],
+                "updated_at": thread.updated_at.isoformat(),
+            }
+        )
+
+
+class InstructorNotificationListView(APIView):
+    """List notifications and unread count for the authenticated instructor."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        qs = InstructorNotification.objects.filter(instructor=profile).order_by("-created_at")[:30]
+        results = [
+            {
+                "id": str(n.id),
+                "title": n.title,
+                "message": n.message,
+                "notification_type": n.notification_type,
+                "target_url": n.target_url or "/instructor",
+                "is_read": n.is_read,
+                "created_at": n.created_at.isoformat(),
+            }
+            for n in qs
+        ]
+        unread_count = InstructorNotification.objects.filter(
+            instructor=profile, is_read=False
+        ).count()
+        return Response({"unread_count": unread_count, "results": results})
+
+
+class InstructorNotificationMarkReadView(APIView):
+    """Mark one or all instructor notifications as read."""
+
+    permission_classes = [IsApprovedInstructor]
+
+    def post(self, request: Request) -> Response:
+        profile = request.user.instructor_profile
+        mark_all = bool(request.data.get("mark_all", False))
+        notification_id = request.data.get("notification_id")
+        if mark_all:
+            InstructorNotification.objects.filter(
+                instructor=profile, is_read=False
+            ).update(is_read=True)
+        elif notification_id:
+            InstructorNotification.objects.filter(
+                instructor=profile, id=notification_id
+            ).update(is_read=True)
+        unread_count = InstructorNotification.objects.filter(
+            instructor=profile, is_read=False
+        ).count()
+        return Response({"unread_count": unread_count})
 
 
 class AdminCourseReviewListView(APIView):

@@ -413,8 +413,11 @@ export function InstructorCommunityPage() {
                   key={item.label}
                   type="button"
                   onClick={() => {
-                    setActiveSubItem(item.label);
-                    setActiveCategory(item.category);
+                    const slug = item.label
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/(^-|-$)/g, "");
+                    navigate(`/instructor/resources/community/topic/${slug}`);
                   }}
                   className={`text-xs transition-colors ${
                     activeSubItem === item.label

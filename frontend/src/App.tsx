@@ -12,15 +12,26 @@ import { InstructorCourseWizardPage } from "@/pages/instructor/InstructorCourseW
 import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculumPage";
 import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
 import { InstructorCommunityPage } from "@/pages/instructor/InstructorCommunityPage";
+import { InstructorCommunityTopicPage } from "@/pages/instructor/InstructorCommunityTopicPage";
 import { InstructorHelpSupportPage } from "@/pages/instructor/InstructorHelpSupportPage";
+import { HelpCourseManagementPage } from "@/pages/instructor/help/HelpCourseManagementPage";
+import { HelpSellingPromotionPage } from "@/pages/instructor/help/HelpSellingPromotionPage";
+import { HelpInstructorPaymentsPage } from "@/pages/instructor/help/HelpInstructorPaymentsPage";
+import { HelpCourseBuildingPage } from "@/pages/instructor/help/HelpCourseBuildingPage";
+import { HelpTrustSafetyPage } from "@/pages/instructor/help/HelpTrustSafetyPage";
+import { HelpAccountProfilePage } from "@/pages/instructor/help/HelpAccountProfilePage";
 import { InstructorMarketInsightsPage } from "@/pages/instructor/InstructorMarketInsightsPage";
 import { InstructorTeachingCenterArticlePage } from "@/pages/instructor/InstructorTeachingCenterArticlePage";
 import { InstructorTeachingCenterPage } from "@/pages/instructor/InstructorTeachingCenterPage";
+import { InstructorTeachingCenterTopicPage } from "@/pages/instructor/InstructorTeachingCenterTopicPage";
 import { InstructorTestVideoPage } from "@/pages/instructor/InstructorTestVideoPage";
 import { InstructorEquipmentAdvicePage } from "@/pages/instructor/InstructorEquipmentAdvicePage";
 import { InstructorProductionLearnPage } from "@/pages/instructor/InstructorProductionLearnPage";
 import { InstructorProductionCreatePage } from "@/pages/instructor/InstructorProductionCreatePage";
 import { InstructorProductionToolsPage } from "@/pages/instructor/InstructorProductionToolsPage";
+import { InstructorProductionTutorialsPage } from "@/pages/instructor/InstructorProductionTutorialsPage";
+import { InstructorProductionTutorialDetailPage } from "@/pages/instructor/InstructorProductionTutorialDetailPage";
+import { InstructorProductionReportsPage } from "@/pages/instructor/InstructorProductionReportsPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -225,8 +236,24 @@ export function AppRoutes() {
           element={<InstructorProductionToolsPage />}
         />
         <Route
+          path="/instructor/production-hub/tutorials"
+          element={<InstructorProductionTutorialsPage />}
+        />
+        <Route
+          path="/instructor/production-hub/tutorials/:slug"
+          element={<InstructorProductionTutorialDetailPage />}
+        />
+        <Route
+          path="/instructor/production-hub/reports"
+          element={<InstructorProductionReportsPage />}
+        />
+        <Route
           path="/instructor/resources/teaching-center"
           element={<InstructorTeachingCenterPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center/topic/:slug"
+          element={<InstructorTeachingCenterTopicPage />}
         />
         <Route
           path="/instructor/resources/teaching-center/:slug"
@@ -237,8 +264,36 @@ export function AppRoutes() {
           element={<InstructorCommunityPage />}
         />
         <Route
+          path="/instructor/resources/community/topic/:slug"
+          element={<InstructorCommunityTopicPage />}
+        />
+        <Route
           path="/instructor/resources/help"
           element={<InstructorHelpSupportPage />}
+        />
+        <Route
+          path="/instructor/resources/help/course-management"
+          element={<HelpCourseManagementPage />}
+        />
+        <Route
+          path="/instructor/resources/help/selling-promotion"
+          element={<HelpSellingPromotionPage />}
+        />
+        <Route
+          path="/instructor/resources/help/instructor-payments"
+          element={<HelpInstructorPaymentsPage />}
+        />
+        <Route
+          path="/instructor/resources/help/course-building"
+          element={<HelpCourseBuildingPage />}
+        />
+        <Route
+          path="/instructor/resources/help/trust-safety"
+          element={<HelpTrustSafetyPage />}
+        />
+        <Route
+          path="/instructor/resources/help/account-profile"
+          element={<HelpAccountProfilePage />}
         />
         <Route element={<InstructorLayout />}>
           <Route path="/instructor" element={<InstructorDashboardPage />} />

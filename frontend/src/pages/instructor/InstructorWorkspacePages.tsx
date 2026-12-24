@@ -4,9 +4,12 @@ import {
   deleteInstructorBundle,
   fetchInstructorBundles,
   fetchInstructorCourses,
+  fetchInstructorMessages,
+  replyInstructorMessage,
   updateInstructorBundle,
   type InstructorCourseBundleRecord,
   type InstructorCourseRecord,
+  type InstructorMessageThreadRecord,
 } from "@/lib/instructors-api";
 import {
   DEFAULT_COURSE_THUMBNAIL,
@@ -424,17 +427,39 @@ export function InstructorCourseBundlesPage() {
             <section aria-label="Course bundles" className="grid gap-4 md:grid-cols-2">
               {filteredBundles.map((bundle) => (
                 <Card key={bundle.id} className="overflow-hidden border-[#E8E4F3] py-0 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-md">
-                  <div className="relative h-36 w-full overflow-hidden bg-[#F1F5F9]">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#0F172A]">
                     <img
-                      src={getCourseThumbnailUrl(bundle.title, bundle.thumbnailUrl)}
+                      src={getCourseThumbnailUrl(
+                        bundle.courses[0]?.title || bundle.title,
+                        bundle.thumbnailUrl
+                      )}
                       alt={bundle.title}
                       onError={(e) => {
                         if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
                           e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
                         }
                       }}
-                      className="size-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                      className="size-full object-cover opacity-55 transition-transform duration-300 hover:scale-[1.03]"
                     />
+                    <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-[#0F172A]/95 via-[#0F172A]/60 to-[#0F172A]/35 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                          {bundle.courses.length} {bundle.courses.length === 1 ? "Course" : "Courses"}
+                        </span>
+                        <Badge variant={bundle.status === "published" ? "success" : "secondary"}>
+                          {bundle.status}
+                        </Badge>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h4 className="line-clamp-2 text-sm font-extrabold leading-snug text-white">
+                          {bundle.title}
+                        </h4>
+                        <div className="h-0.5 w-8 rounded-full bg-amber-400" />
+                        <p className="text-[9px] font-semibold uppercase tracking-widest text-white/65">
+                          HRX LMS · COURSE BUNDLE
+                        </p>
+                      </div>
+                    </div>
                   </div>
                   <CardContent className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -597,21 +622,58 @@ export function InstructorCourseBundlesPage() {
 
 export function InstructorMessagesPage() {
   const { instructorDemo } = useDemoPlatformStore();
+  const demoMode = isInstructorDemoMode();
+  const [apiThreads, setApiThreads] = useState<InstructorMessageThreadRecord[]>([]);
+  const [loadingThreads, setLoadingThreads] = useState(!demoMode);
   const [selectedId, setSelectedId] = useState(
-    instructorDemo.conversations[0]?.id ?? ""
+    demoMode ? (instructorDemo.conversations[0]?.id ?? "") : ""
   );
   const [draft, setDraft] = useState("");
   const [messageSearch, setMessageSearch] = useState("");
   const [conversationFilter, setConversationFilter] = useState<"all" | "unread" | "pending" | "replied">("all");
-  const demoMode = isInstructorDemoMode();
-  const selected = instructorDemo.conversations.find(
+
+  useEffect(() => {
+    if (demoMode) return;
+    let active = true;
+    setLoadingThreads(true);
+    fetchInstructorMessages()
+      .then((rows) => {
+        if (!active) return;
+        setApiThreads(rows);
+        if (rows.length > 0) setSelectedId((prev) => prev || rows[0].id);
+      })
+      .finally(() => {
+        if (active) setLoadingThreads(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [demoMode]);
+
+  const conversations = demoMode
+    ? instructorDemo.conversations
+    : apiThreads.map((t) => ({
+        id: t.id,
+        studentName: t.learner_name,
+        courseTitle: t.course_title,
+        unreadCount: t.unread ? 1 : 0,
+        messages: t.messages.map((m) => ({
+          id: m.id,
+          sender: m.sender === "instructor" ? ("instructor" as const) : ("student" as const),
+          author: m.author,
+          body: m.body,
+          sentAt: m.sent_at,
+        })),
+      }));
+
+  const selected = conversations.find(
     (conversation) => conversation.id === selectedId
   );
-  const unreadCount = instructorDemo.conversations.reduce(
+  const unreadCount = conversations.reduce(
     (total, conversation) => total + conversation.unreadCount,
     0
   );
-  const filteredConversations = instructorDemo.conversations.filter((conversation) => {
+  const filteredConversations = conversations.filter((conversation) => {
     const query = messageSearch.trim().toLowerCase();
     const lastSender = conversation.messages.at(-1)?.sender;
     const matchesStatus =
@@ -629,8 +691,8 @@ export function InstructorMessagesPage() {
     );
   });
   const messageKpis = [
-    { label: "Total Conversations", value: instructorDemo.conversations.length, icon: Users, detail: "Learner conversations in demo data" },
-    { label: "Unread Messages", value: unreadCount, icon: Mail, detail: "Unread counts from sample records" },
+    { label: "Total Conversations", value: conversations.length, icon: Users, detail: loadingThreads ? "Loading..." : "Learner conversations" },
+    { label: "Unread Messages", value: unreadCount, icon: Mail, detail: "Unread conversation threads" },
     { label: "Replied", value: instructorDemo.conversations.filter((conversation) => conversation.messages.some((message) => message.sender === "instructor")).length, icon: CheckCircle2, detail: "Conversations with an instructor reply" },
     { label: "Pending Replies", value: instructorDemo.conversations.filter((conversation) => conversation.messages.at(-1)?.sender === "student").length, icon: MessageSquare, detail: "Latest message is from a learner" },
   ];
@@ -682,12 +744,8 @@ export function InstructorMessagesPage() {
         description="Keep course conversations and learner follow-ups in one place."
       />
       <InstructorSecondaryNavigation section="communication" />
-      {!demoMode ? (
-        <DemoOnlyMessage feature="Instructor messages" />
-      ) : (
-        <>
-          <DemoDataNotice />
-          <InstructorKpiGrid items={messageKpis} />
+      {demoMode && <DemoDataNotice />}
+      <InstructorKpiGrid items={messageKpis} />
           <InstructorPanel
             title="Conversation inbox"
             description="Find a learner conversation and open its message history."
@@ -789,8 +847,6 @@ export function InstructorMessagesPage() {
                 )}
             </section>
           </Card>
-        </>
-      )}
     </div>
   );
 }
