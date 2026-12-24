@@ -1,3 +1,5 @@
+import { PaymentSettingsPage } from "@/super-admin/pages/PaymentSettingsPage";
+import { TeamPaymentsPage } from "@/super-admin/pages/TeamPaymentsPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import {
@@ -107,6 +109,7 @@ import { ExploreCoursesPage } from "@/pages/public/ExploreCoursesPage";
 import { LearnerCheckoutPage } from "@/pages/learner/LearnerCheckoutPage";
 import { LearnerSubscriptionsPage } from "@/pages/learner/LearnerSubscriptionsPage";
 import { TeamRegistrationPage } from "@/pages/public/TeamRegistrationPage";
+import { LearnerTeamPlanPage } from "@/pages/learner/LearnerTeamPlanPage";
 import {
   AboutPage,
   ContactPage,
@@ -190,6 +193,7 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute allowedRole="learner" />}>
       <Route element={<PublicLayout />}>
           <Route path="/team/register" element={<TeamRegistrationPage />}/>
+          <Route path="/learn/team-plan" element={<LearnerTeamPlanPage />} />
       </Route>
         <Route element={<LearnerLayout />}>
           <Route path="/learn" element={<LearnerDashboardPage />} />
@@ -430,6 +434,8 @@ export function AppRoutes() {
           <Route path="courses" element={<SaCoursesPage />} />
           <Route path="academic" element={<SaAcademicManagementPage />} />
           <Route path="subscriptions" element={<SaSubscriptionsPage />} />
+          <Route path="team-payments" element={<TeamPaymentsPage />} />
+          <Route path="payment-settings" element={<PaymentSettingsPage />} />
           <Route path="team-pricing" element={<SaTeamPlanPricingPage />} />
           <Route path="analytics" element={<SaAnalyticsReportsPage />} />
           <Route path="support" element={<SaSupportPage />} />

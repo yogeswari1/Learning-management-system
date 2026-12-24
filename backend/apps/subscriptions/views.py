@@ -361,3 +361,52 @@ class LearnerSubscriptionCourseContentView(APIView):
             "access_source": access_source,
             "sections": sections_data,
         })
+
+class AdminSubscriptionPaymentSettingsView(APIView):
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get_settings(self):
+        return (
+            SubscriptionPaymentSettings.objects
+            .order_by("-created_at")
+            .first()
+        )
+
+    def get(self, request):
+        from .serializers import AdminSubscriptionPaymentSettingsSerializer
+
+        settings_obj = self.get_settings()
+
+        if settings_obj is None:
+            return Response({
+                "upi_id": "",
+                "account_holder_name": "",
+                "bank_name": "",
+                "account_number": "",
+                "ifsc_code": "",
+                "branch_name": "",
+                "instructions": "",
+                "is_active": True,
+            })
+
+        return Response(
+            AdminSubscriptionPaymentSettingsSerializer(settings_obj).data
+        )
+
+    def put(self, request):
+        from .serializers import AdminSubscriptionPaymentSettingsSerializer
+
+        settings_obj = self.get_settings()
+
+        serializer = AdminSubscriptionPaymentSettingsSerializer(
+            settings_obj,
+            data=request.data,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response({
+            "detail": "Payment settings saved successfully.",
+            "settings": serializer.data,
+        })

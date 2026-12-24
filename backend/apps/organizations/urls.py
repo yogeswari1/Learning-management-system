@@ -53,3 +53,47 @@ urlpatterns = [
         name="set-team-price",
     ),
 ]
+
+
+# Team Plan manual payment workflow
+from .views import (
+    TeamPaymentInstructionsView,
+    SubmitTeamSubscriptionPaymentView,
+    MyTeamSubscriptionPaymentsView,
+    PendingTeamSubscriptionPaymentsView,
+    ApproveTeamSubscriptionPaymentView,
+    RejectTeamSubscriptionPaymentView,
+)
+
+urlpatterns += [
+    path(
+        "team-payment-instructions/",
+        TeamPaymentInstructionsView.as_view(),
+        name="team-payment-instructions",
+    ),
+    path(
+        "team-subscriptions/<uuid:pk>/submit-payment/",
+        SubmitTeamSubscriptionPaymentView.as_view(),
+        name="submit-team-subscription-payment",
+    ),
+    path(
+        "my-team-payments/",
+        MyTeamSubscriptionPaymentsView.as_view(),
+        name="my-team-subscription-payments",
+    ),
+    path(
+        "admin/team-payments/pending/",
+        PendingTeamSubscriptionPaymentsView.as_view(),
+        name="pending-team-subscription-payments",
+    ),
+    path(
+        "admin/team-payments/<uuid:pk>/approve/",
+        ApproveTeamSubscriptionPaymentView.as_view(),
+        name="approve-team-subscription-payment",
+    ),
+    path(
+        "admin/team-payments/<uuid:pk>/reject/",
+        RejectTeamSubscriptionPaymentView.as_view(),
+        name="reject-team-subscription-payment",
+    ),
+]

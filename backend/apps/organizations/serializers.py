@@ -292,3 +292,93 @@ class UpdateTeamPlanPricingSerializer(serializers.ModelSerializer):
             )
 
         return value
+class TeamSubscriptionPaymentSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(
+        source="team_subscription.organization.name",
+        read_only=True,
+    )
+
+    submitted_by_email = serializers.EmailField(
+        source="submitted_by.email",
+        read_only=True,
+    )
+
+    class Meta:
+        from .models import TeamSubscriptionPayment
+
+        model = TeamSubscriptionPayment
+        fields = [
+            "id",
+            "team_subscription",
+            "organization_name",
+            "submitted_by_email",
+            "amount",
+            "currency",
+            "payment_method",
+            "utr_number",
+            "proof_image",
+            "status",
+            "reviewed_at",
+            "rejection_reason",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class SubmitTeamSubscriptionPaymentSerializer(
+    serializers.Serializer
+):
+    payment_method = serializers.ChoiceField(
+        choices=["upi", "bank_transfer"],
+    )
+
+    utr_number = serializers.CharField(
+        max_length=100,
+        trim_whitespace=True,
+    )
+
+    proof_image = serializers.FileField()
+
+    def validate_utr_number(self, value):
+        from .models import TeamSubscriptionPayment
+
+        if TeamSubscriptionPayment.objects.filter(
+            utr_number__iexact=value
+        ).exists():
+            raise serializers.ValidationError(
+                "This UTR number has already been submitted."
+            )
+
+        return value
+
+    def validate_proof_image(self, value):
+        allowed_extensions = (
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".pdf",
+        )
+
+        if not value.name.lower().endswith(
+            allowed_extensions
+        ):
+            raise serializers.ValidationError(
+                "Upload JPG, JPEG, PNG, WEBP or PDF only."
+            )
+
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Payment proof must not exceed 5 MB."
+            )
+
+        return value
+
+
+class RejectTeamSubscriptionPaymentSerializer(
+    serializers.Serializer
+):
+    reason = serializers.CharField(
+        max_length=1000,
+        trim_whitespace=True,
+    )
