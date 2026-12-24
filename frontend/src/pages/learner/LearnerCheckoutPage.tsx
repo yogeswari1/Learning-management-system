@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -11,9 +11,14 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { fetchCourseById, type CourseRecord } from "@/lib/courses-api";
+import {
+  fetchCourseForCheckout,
+  type CheckoutCourseSource,
+  type CourseRecord,
+} from "@/lib/courses-api";
 import {
   fetchMyPayments,
+  getPaymentCourseId,
   submitManualPayment,
   type PaymentMethod,
   type PaymentRecord,
@@ -46,9 +51,24 @@ function formatAmount(amount: number | string, currency: string) {
 
 export function LearnerCheckoutPage() {
   const { courseId } = useParams<{ courseId: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
+  const rawCourseType = (
+    searchParams.get("type") ??
+    searchParams.get("source") ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  const explicitCourseSource: CheckoutCourseSource | null =
+    rawCourseType === "lms" || rawCourseType === "legacy"
+      ? rawCourseType
+      : null;
+
   const [course, setCourse] = useState<CourseRecord | null>(null);
+  const [courseSource, setCourseSource] =
+    useState<CheckoutCourseSource | null>(explicitCourseSource);
   const [loadingCourse, setLoadingCourse] = useState(true);
   const [pageError, setPageError] = useState("");
 
@@ -99,13 +119,16 @@ export function LearnerCheckoutPage() {
         setLoadingCourse(true);
         setPageError("");
         setCourse(null);
+        setCourseSource(explicitCourseSource);
 
-        const result = await fetchCourseById(
+        const result = await fetchCourseForCheckout(
           id,
+          explicitCourseSource,
           controller.signal
         );
 
-        setCourse(result);
+        setCourse(result.course);
+        setCourseSource(result.source);
       } catch (error) {
         if (!controller.signal.aborted) {
           setPageError(
@@ -124,7 +147,7 @@ export function LearnerCheckoutPage() {
     void loadCourse();
 
     return () => controller.abort();
-  }, [courseId]);
+  }, [courseId, explicitCourseSource]);
 
   // Check whether this learner already has a payment for this course.
   useEffect(() => {
@@ -136,6 +159,10 @@ export function LearnerCheckoutPage() {
         return;
       }
 
+      if (loadingCourse || !courseSource) {
+        return;
+      }
+
       try {
         setLoadingPayment(true);
         setPaymentCheckError("");
@@ -143,7 +170,15 @@ export function LearnerCheckoutPage() {
         const payments = await fetchMyPayments();
 
         const matchingPayments = payments
-          .filter((payment) => payment.course === courseId)
+          .filter((payment) => {
+            if (getPaymentCourseId(payment) !== courseId) {
+              return false;
+            }
+            if (payment.course_type && payment.course_type !== courseSource) {
+              return false;
+            }
+            return true;
+          })
           .sort(
             (a, b) =>
               new Date(b.created_at).getTime() -
@@ -171,7 +206,7 @@ export function LearnerCheckoutPage() {
     return () => {
       active = false;
     };
-  }, [courseId]);
+  }, [courseId, courseSource, loadingCourse]);
 
   const copyText = async (value: string) => {
     try {
@@ -270,6 +305,7 @@ export function LearnerCheckoutPage() {
 
       const payment = await submitManualPayment({
         courseId,
+        courseType: courseSource ?? undefined,
         utrNumber: utrNumber.trim(),
         paymentMethod,
         proofImage,

@@ -286,3 +286,100 @@ class Category(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class CourseBundle(UUIDTimeStampedModel):
+    """Instructor-curated bundle of existing courses."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+
+    instructor = models.ForeignKey(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="course_bundles",
+    )
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    thumbnail_url = models.URLField(max_length=500, blank=True)
+    courses = models.ManyToManyField(Course, related_name="bundles", blank=True)
+    bundle_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        db_index=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class InstructorPerformanceAnalytics(UUIDTimeStampedModel):
+    """Persisted Engagement, Content Quality, and Traffic & Conversion analytics."""
+
+    instructor = models.OneToOneField(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="performance_analytics",
+    )
+    engagement_data = models.JSONField(default=dict, blank=True)
+    content_quality_data = models.JSONField(default=dict, blank=True)
+    traffic_conversion_data = models.JSONField(default=dict, blank=True)
+    is_demo = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"PerformanceAnalytics({self.instructor_id})"
+
+
+class InstructorMessageThread(UUIDTimeStampedModel):
+    """Persisted direct message conversation between an instructor and a learner."""
+
+    instructor = models.ForeignKey(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="message_threads",
+    )
+    learner_name = models.CharField(max_length=160)
+    learner_email = models.EmailField(max_length=254)
+    course_title = models.CharField(max_length=255)
+    unread = models.BooleanField(default=True, db_index=True)
+    online = models.BooleanField(default=False)
+    is_demo = models.BooleanField(default=False)
+    messages = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.learner_name} - {self.course_title}"
+
+
+class InstructorNotification(UUIDTimeStampedModel):
+    """Persisted notifications for an instructor."""
+
+    instructor = models.ForeignKey(
+        "instructors.InstructorProfile",
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    title = models.CharField(max_length=160)
+    message = models.TextField()
+    notification_type = models.CharField(max_length=50, default="general")
+    target_url = models.CharField(max_length=255, blank=True, default="/instructor")
+    is_read = models.BooleanField(default=False, db_index=True)
+    is_demo = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+        return self.name

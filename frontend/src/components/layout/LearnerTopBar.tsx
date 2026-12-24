@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRightLeft,
@@ -43,23 +44,23 @@ function getInitials(
   email: string | undefined
 ): string {
   const name = fullName?.trim();
+
   if (name) {
     const parts = name.split(/\s+/).filter(Boolean);
+
     if (parts.length >= 2) {
       return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
     }
+
     return name.slice(0, 2).toUpperCase();
   }
+
   return (email?.slice(0, 2) || "LR").toUpperCase();
 }
 
-/**
- * Two-level sticky horizontal navigation for the HRX LMS Learner Portal:
- * Row 1: Logo | Explore Mega Menu | Prominent Search Bar | My Learning | Wishlist | More | Notifications | Profile
- * Row 2: Horizontal Category Navigation strip built from actual available course categories.
- */
 export function LearnerTopBar() {
   const { user, logout, switchPortal } = useAuth();
+
   const {
     wishlistIds,
     cartIds,
@@ -79,6 +80,7 @@ export function LearnerTopBar() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [avatarImageFailed, setAvatarImageFailed] = useState(false);
 
   const moreRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -86,11 +88,11 @@ export function LearnerTopBar() {
 
   const displayName = user?.full_name?.trim() || "HRX Learner";
   const initials = getInitials(user?.full_name, user?.email);
-const [avatarImageFailed, setAvatarImageFailed] = useState(false);
 
-useEffect(() => {
-  setAvatarImageFailed(false);
-}, [user?.profile_picture]);
+  useEffect(() => {
+    setAvatarImageFailed(false);
+  }, [user?.profile_picture]);
+
   const isMoreActive = LEARNER_MORE_NAV_ITEMS.some((item) =>
     item.path === "/learn"
       ? location.pathname === "/learn"
@@ -104,12 +106,15 @@ useEffect(() => {
 
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
+
       if (moreRef.current && !moreRef.current.contains(target)) {
         setMoreOpen(false);
       }
+
       if (notifRef.current && !notifRef.current.contains(target)) {
         setNotifOpen(false);
       }
+
       if (profileRef.current && !profileRef.current.contains(target)) {
         setProfileOpen(false);
       }
@@ -126,6 +131,7 @@ useEffect(() => {
 
     document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
+
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
@@ -134,12 +140,15 @@ useEffect(() => {
 
   const handleGlobalSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     const trimmed = globalSearch.trim();
     setMobileMenuOpen(false);
+
     if (!trimmed) {
       navigate("/learn/explore");
       return;
     }
+
     navigate(`/learn/explore?search=${encodeURIComponent(trimmed)}`);
   };
 
@@ -147,9 +156,15 @@ useEffect(() => {
     setIsSigningOut(true);
     setProfileOpen(false);
     setMobileMenuOpen(false);
+
     try {
       const logoutTask = logout();
-      navigate("/login", { replace: true, state: { signingOut: true } });
+
+      navigate("/login", {
+        replace: true,
+        state: { signingOut: true },
+      });
+
       await logoutTask;
     } finally {
       setIsSigningOut(false);
@@ -160,11 +175,14 @@ useEffect(() => {
     setMoreOpen(false);
     setProfileOpen(false);
     setMobileMenuOpen(false);
+
     if (!user?.is_instructor) {
       navigate("/learn/teach");
       return;
     }
+
     setIsSwitchingPortal(true);
+
     try {
       await switchPortal("instructor");
       navigate("/instructor");
@@ -177,7 +195,7 @@ useEffect(() => {
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white">
-      {/* Primary Horizontal Navigation Row */}
+      {/* Primary Navigation */}
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:gap-4 lg:px-8">
         <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
           <Link
@@ -197,12 +215,13 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Prominent Centered Learner Search Bar */}
+        {/* Desktop Search */}
         <form
           onSubmit={handleGlobalSearch}
           className="relative hidden max-w-xl flex-1 md:block"
         >
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748B]" />
+
           <Input
             type="search"
             aria-label="Global learner course search"
@@ -213,12 +232,13 @@ useEffect(() => {
           />
         </form>
 
-        {/* Right: Primary Links + Teach on HRX + More + Wishlist & Cart + Notifications + Profile */}
+        {/* Right Navigation */}
         <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
           <nav
             aria-label="Learner Navigation"
             className="hidden items-center gap-1 lg:flex"
           >
+            {/* Existing Learner Links */}
             {LEARNER_PRIMARY_NAV_ITEMS.filter(
               (item) => item.id !== "learner-wishlist"
             ).map((item) => (
@@ -238,6 +258,22 @@ useEffect(() => {
               </NavLink>
             ))}
 
+            {/* Pricing Link */}
+            <NavLink
+              to="/pricing"
+              className={({ isActive }) =>
+                cn(
+                  "inline-flex items-center rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                  isActive
+                    ? "bg-[#F5F3FF] font-semibold text-[#6D28D9]"
+                    : "text-[#171717] hover:bg-[#F5F3FF]/70 hover:text-[#6D28D9]"
+                )
+              }
+            >
+              Pricing
+            </NavLink>
+
+            {/* Teach on HRX */}
             <button
               type="button"
               onClick={() => void handleTeachNavigation()}
@@ -254,6 +290,7 @@ useEffect(() => {
               </span>
             </button>
 
+            {/* More Menu */}
             <div className="relative" ref={moreRef}>
               <button
                 type="button"
@@ -284,6 +321,7 @@ useEffect(() => {
                 >
                   {LEARNER_MORE_NAV_ITEMS.map((item) => {
                     const Icon = item.icon;
+
                     return (
                       <NavLink
                         key={item.id}
@@ -308,7 +346,7 @@ useEffect(() => {
               )}
             </div>
 
-            {/* Icon-Only Wishlist Navigation */}
+            {/* Wishlist */}
             <Link
               to="/learn/wishlist"
               title="Wishlist"
@@ -325,6 +363,7 @@ useEffect(() => {
               )}
             >
               <Heart className="size-4" aria-hidden="true" />
+
               {wishlistIds.length > 0 && (
                 <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
                   {wishlistIds.length}
@@ -332,7 +371,7 @@ useEffect(() => {
               )}
             </Link>
 
-            {/* Icon-Only Shopping Cart Navigation */}
+            {/* Shopping Cart */}
             <Link
               to="/learn/cart"
               title="Shopping Cart"
@@ -349,6 +388,7 @@ useEffect(() => {
               )}
             >
               <ShoppingCart className="size-4" aria-hidden="true" />
+
               {cartIds.length > 0 && (
                 <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
                   {cartIds.length}
@@ -357,7 +397,7 @@ useEffect(() => {
             </Link>
           </nav>
 
-          {/* Compact Icon-Only Wishlist & Cart for Mobile/Tablet below lg */}
+          {/* Mobile Wishlist and Cart */}
           <div className="flex items-center gap-1 lg:hidden">
             <Link
               to="/learn/wishlist"
@@ -370,12 +410,14 @@ useEffect(() => {
               className="relative flex size-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
             >
               <Heart className="size-4" aria-hidden="true" />
+
               {wishlistIds.length > 0 && (
                 <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
                   {wishlistIds.length}
                 </span>
               )}
             </Link>
+
             <Link
               to="/learn/cart"
               title="Shopping Cart"
@@ -387,6 +429,7 @@ useEffect(() => {
               className="relative flex size-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#6D28D9]"
             >
               <ShoppingCart className="size-4" aria-hidden="true" />
+
               {cartIds.length > 0 && (
                 <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
                   {cartIds.length}
@@ -395,7 +438,7 @@ useEffect(() => {
             </Link>
           </div>
 
-          {/* Notification Bell */}
+          {/* Notifications */}
           <div className="relative" ref={notifRef}>
             <button
               type="button"
@@ -409,6 +452,7 @@ useEffect(() => {
               className="relative flex size-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#171717]"
             >
               <Bell className="size-4" />
+
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white">
                   {unreadNotificationsCount}
@@ -426,6 +470,7 @@ useEffect(() => {
                   <span className="text-xs font-bold text-[#171717]">
                     Notifications ({unreadNotificationsCount} unread)
                   </span>
+
                   {unreadNotificationsCount > 0 && (
                     <button
                       type="button"
@@ -436,6 +481,7 @@ useEffect(() => {
                     </button>
                   )}
                 </div>
+
                 <ul className="max-h-64 divide-y divide-[#E2E8F0] overflow-y-auto">
                   {notifications.slice(0, 4).map((notif) => (
                     <li key={notif.id}>
@@ -451,10 +497,12 @@ useEffect(() => {
                           <span className="font-semibold text-[#171717]">
                             {notif.title}
                           </span>
+
                           {!notif.read && (
                             <span className="size-2 shrink-0 rounded-full bg-[#6D28D9]" />
                           )}
                         </div>
+
                         <p className="mt-0.5 line-clamp-2 text-[11px] text-[#64748B]">
                           {notif.message}
                         </p>
@@ -462,6 +510,7 @@ useEffect(() => {
                     </li>
                   ))}
                 </ul>
+
                 <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-center">
                   <Link
                     to="/learn/notifications"
@@ -475,7 +524,7 @@ useEffect(() => {
             )}
           </div>
 
-          {/* Learner Profile Menu */}
+          {/* Learner Profile */}
           <div className="relative" ref={profileRef}>
             <button
               type="button"
@@ -488,28 +537,31 @@ useEffect(() => {
               aria-expanded={profileOpen}
               className="flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white py-1 pr-2.5 pl-1 transition-colors hover:bg-[#F8FAFC]"
             >
-            {user?.profile_picture && !avatarImageFailed ? (
-  <img
-    src={user.profile_picture}
-    alt="Profile"
-    onError={() => setAvatarImageFailed(true)}
-    className="size-7 shrink-0 rounded-full object-cover"
-  />
-) : (
-  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
-    {initials}
-  </span>
-)}
+              {user?.profile_picture && !avatarImageFailed ? (
+                <img
+                  src={user.profile_picture}
+                  alt="Profile"
+                  onError={() => setAvatarImageFailed(true)}
+                  className="size-7 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
+                  {initials}
+                </span>
+              )}
+
               <span className="hidden leading-tight text-left 2xl:block">
                 <span className="block max-w-[110px] truncate text-xs font-semibold text-[#171717]">
                   {displayName}
                 </span>
+
                 {user?.email && (
                   <span className="block max-w-[125px] truncate text-[10px] text-[#64748B]">
                     {user.email}
                   </span>
                 )}
               </span>
+
               <ChevronDown className="size-3.5 text-[#64748B]" />
             </button>
 
@@ -524,10 +576,12 @@ useEffect(() => {
                     <span className="truncate text-xs font-bold text-[#171717]">
                       {displayName}
                     </span>
+
                     <Badge variant="brand" className="text-[10px]">
                       Learner
                     </Badge>
                   </div>
+
                   <p className="truncate text-[11px] text-[#64748B]">
                     {user?.email ?? "—"}
                   </p>
@@ -541,6 +595,7 @@ useEffect(() => {
                   <TrendingUp className="size-3.5 text-[#6D28D9]" />
                   <span>Progress</span>
                 </Link>
+
                 <Link
                   to="/learn/activity"
                   onClick={() => setProfileOpen(false)}
@@ -549,6 +604,7 @@ useEffect(() => {
                   <CalendarCheck2 className="size-3.5 text-[#6D28D9]" />
                   <span>Attendance</span>
                 </Link>
+
                 <Link
                   to="/learn/orders"
                   onClick={() => setProfileOpen(false)}
@@ -557,7 +613,9 @@ useEffect(() => {
                   <CreditCard className="size-3.5 text-[#6D28D9]" />
                   <span>Purchase History</span>
                 </Link>
+
                 <div className="my-1 border-t border-[#E2E8F0]" />
+
                 <Link
                   to="/learn/profile"
                   onClick={() => setProfileOpen(false)}
@@ -566,6 +624,7 @@ useEffect(() => {
                   <User className="size-3.5 text-[#6D28D9]" />
                   <span>Profile</span>
                 </Link>
+
                 <Link
                   to="/learn/settings"
                   onClick={() => setProfileOpen(false)}
@@ -574,7 +633,9 @@ useEffect(() => {
                   <Settings className="size-3.5 text-[#6D28D9]" />
                   <span>Settings</span>
                 </Link>
+
                 <div className="my-1 border-t border-[#E2E8F0]" />
+
                 {user?.is_instructor ? (
                   <button
                     type="button"
@@ -598,6 +659,7 @@ useEffect(() => {
             )}
           </div>
 
+          {/* Sign Out */}
           <Button
             type="button"
             size="sm"
@@ -610,7 +672,7 @@ useEffect(() => {
             <span>{isSigningOut ? "Signing out..." : "Sign Out"}</span>
           </Button>
 
-          {/* Mobile & Tablet Top Dropdown Trigger */}
+          {/* Mobile Menu Trigger */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -631,13 +693,13 @@ useEffect(() => {
         </div>
       </div>
 
-      {/* Secondary Domain-Based Category Navigation Row */}
+      {/* Category Navigation */}
       <DomainCategoryBar
         exploreBasePath="/learn/explore"
         onNavigate={() => setMobileMenuOpen(false)}
       />
 
-      {/* Top-Anchored Mobile & Tablet Navigation Dropdown (No Vertical Sidebar) */}
+      {/* Mobile Navigation */}
       {mobileMenuOpen && (
         <div
           role="dialog"
@@ -645,8 +707,12 @@ useEffect(() => {
           aria-label="Learner Top Navigation Menu"
           className="border-t border-[#E2E8F0] bg-white px-4 py-4 shadow-lg lg:hidden"
         >
-          <form onSubmit={handleGlobalSearch} className="relative mb-3 md:hidden">
+          <form
+            onSubmit={handleGlobalSearch}
+            className="relative mb-3 md:hidden"
+          >
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#64748B]" />
+
             <Input
               type="search"
               aria-label="Mobile learner course search"
@@ -661,9 +727,28 @@ useEffect(() => {
             aria-label="Mobile Learner Navigation"
             className="grid grid-cols-2 gap-1.5 sm:grid-cols-3"
           >
+            {/* Pricing */}
+            <NavLink
+              to="/pricing"
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors",
+                  isActive
+                    ? "bg-[#F5F3FF] font-semibold text-[#6D28D9]"
+                    : "font-medium text-[#171717] hover:bg-[#F8FAFC]"
+                )
+              }
+            >
+              <CreditCard className="size-3.5 shrink-0 text-[#64748B]" />
+              <span>Pricing</span>
+            </NavLink>
+
+            {/* Existing Navigation */}
             {[...LEARNER_PRIMARY_NAV_ITEMS, ...LEARNER_MORE_NAV_ITEMS].map(
               (item) => {
                 const Icon = item.icon;
+
                 return (
                   <NavLink
                     key={item.id}
@@ -685,6 +770,8 @@ useEffect(() => {
                 );
               }
             )}
+
+            {/* Teach on HRX */}
             <button
               type="button"
               onClick={() => void handleTeachNavigation()}
@@ -695,6 +782,8 @@ useEffect(() => {
                 {user?.is_instructor ? "Switch to Instructor" : "Teach on HRX"}
               </span>
             </button>
+
+            {/* Cart */}
             <NavLink
               to="/learn/cart"
               onClick={() => setMobileMenuOpen(false)}
@@ -712,11 +801,12 @@ useEffect(() => {
             </NavLink>
           </nav>
 
-          {/* Compact Mobile Domain Pills */}
+          {/* Mobile Domain Pills */}
           <div className="mt-3 border-t border-[#E2E8F0] pt-3">
             <p className="mb-2 text-[11px] font-semibold text-[#64748B]">
               Browse Domains
             </p>
+
             <div className="flex flex-wrap gap-1.5">
               {DOMAIN_CATEGORIES.map((domain) => (
                 <Link
@@ -731,10 +821,12 @@ useEffect(() => {
             </div>
           </div>
 
+          {/* Mobile Sign Out */}
           <div className="mt-3 flex items-center justify-between border-t border-[#E2E8F0] pt-3 sm:hidden">
             <span className="truncate text-xs text-[#64748B]">
               {user?.email ?? displayName}
             </span>
+
             <Button
               type="button"
               size="xs"

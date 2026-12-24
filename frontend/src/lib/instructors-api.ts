@@ -1102,3 +1102,324 @@ export async function fetchPublicInstructorCourses(): Promise<
   }
 }
 
+export interface InstructorCourseBundleCourseSummary {
+  id: string;
+  title: string;
+  price: number;
+  thumbnail_url: string;
+  status: string;
+}
+
+export interface InstructorCourseBundleRecord {
+  id: string;
+  title: string;
+  description: string;
+  thumbnail_url: string;
+  bundle_price: number;
+  status: "draft" | "published";
+  course_ids: string[];
+  courses: InstructorCourseBundleCourseSummary[];
+  courses_count: number;
+  total_individual_price: number;
+  discount_percentage: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstructorCourseBundlePayload {
+  title: string;
+  description: string;
+  thumbnail_url?: string;
+  bundle_price: number;
+  status?: "draft" | "published";
+  course_ids: string[];
+}
+
+export async function fetchInstructorBundles(params?: {
+  search?: string;
+  status?: string;
+}): Promise<InstructorCourseBundleRecord[]> {
+  const qs = new URLSearchParams();
+  if (params?.search) qs.set("search", params.search);
+  if (params?.status && params.status !== "all") qs.set("status", params.status);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  const data = await requestJson<{ results?: InstructorCourseBundleRecord[] }>(
+    `/api/v1/instructor/bundles/${query}`,
+    { method: "GET" },
+    "Failed to load course bundles"
+  );
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+export async function createInstructorBundle(
+  payload: InstructorCourseBundlePayload
+): Promise<InstructorCourseBundleRecord> {
+  return requestJson<InstructorCourseBundleRecord>(
+    "/api/v1/instructor/bundles/",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to create course bundle"
+  );
+}
+
+export async function updateInstructorBundle(
+  bundleId: string,
+  payload: Partial<InstructorCourseBundlePayload>
+): Promise<InstructorCourseBundleRecord> {
+  return requestJson<InstructorCourseBundleRecord>(
+    `/api/v1/instructor/bundles/${bundleId}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    "Failed to update course bundle"
+  );
+}
+
+export async function deleteInstructorBundle(bundleId: string): Promise<void> {
+  await requestJson<void>(
+    `/api/v1/instructor/bundles/${bundleId}/`,
+    { method: "DELETE" },
+    "Failed to delete course bundle"
+  );
+}
+
+export interface InstructorPerformanceAnalyticsResponse {
+  is_demo: boolean;
+  updated_at: string | null;
+  engagement_data: {
+    summary?: {
+      total_learners: number;
+      active_learners: number;
+      completion_rate: number;
+      avg_learning_hours: number;
+      lecture_engagement_rate: number;
+      assignment_submission_rate: number;
+      quiz_participation_rate: number;
+      retention_rate: number;
+    };
+    weekly_trends?: Array<{
+      label: string;
+      active_learners: number;
+      engagement_rate: number;
+      hours: number;
+    }>;
+    monthly_trends?: Array<{
+      label: string;
+      active_learners: number;
+      engagement_rate: number;
+      hours: number;
+    }>;
+    course_comparison?: Array<{
+      course_title: string;
+      active_learners: number;
+      completion_rate: number;
+      avg_learning_hours: number;
+      assignment_submission_rate: number;
+      quiz_participation_rate: number;
+    }>;
+  };
+  content_quality_data: {
+    summary?: {
+      overall_score: number;
+      avg_rating: number;
+      video_quality: number;
+      audio_quality: number;
+      course_structure: number;
+      assessment_quality: number;
+      lecture_completion_rate: number;
+    };
+    rating_distribution?: Array<{
+      stars: number;
+      count: number;
+      percentage: number;
+    }>;
+    course_comparison?: Array<{
+      course_title: string;
+      overall_score: number;
+      rating: number;
+      video_quality: number;
+      audio_quality: number;
+      course_structure: number;
+      assessment_quality: number;
+      lecture_completion_rate: number;
+    }>;
+    recommendations?: Array<{
+      title: string;
+      impact: string;
+      detail: string;
+    }>;
+  };
+  traffic_conversion_data: {
+    summary?: {
+      total_visitors: number;
+      unique_visitors: number;
+      page_views: number;
+      impressions: number;
+      ctr: number;
+      enrollments: number;
+      conversion_rate: number;
+    };
+    traffic_sources?: Array<{
+      source: string;
+      percentage: number;
+      visitors: number;
+    }>;
+    daily_trends?: Array<{ label: string; visitors: number; enrollments: number }>;
+    weekly_trends?: Array<{ label: string; visitors: number; enrollments: number }>;
+    monthly_trends?: Array<{ label: string; visitors: number; enrollments: number }>;
+    top_courses?: Array<{
+      course_title: string;
+      visitors: number;
+      page_views: number;
+      enrollments: number;
+      conversion_rate: number;
+      ctr: number;
+    }>;
+  };
+}
+
+export async function fetchInstructorPerformanceAnalytics(): Promise<InstructorPerformanceAnalyticsResponse> {
+  return requestJson<InstructorPerformanceAnalyticsResponse>(
+    "/api/v1/instructor/performance-analytics/",
+    { method: "GET" },
+    "Failed to load performance analytics"
+  );
+}
+
+export async function toggleInstructorCoursePublish(
+  courseId: string,
+  action: "publish" | "unpublish"
+): Promise<InstructorCourseRecord> {
+  return requestJson<InstructorCourseRecord>(
+    `/api/v1/instructor/courses/${courseId}/publish/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    },
+    `Failed to ${action} course`
+  );
+}
+
+export interface MarketInsightsCourseItem {
+  id: string;
+  title: string;
+  instructor_name: string;
+  category: string;
+  price: number;
+  thumbnail_url: string;
+  enrollments_count: number;
+  calculated_revenue: number;
+  average_rating: number | null;
+}
+
+export interface MarketInsightsResponse {
+  topic: string;
+  matching_courses_count: number;
+  total_enrollments: number;
+  total_revenue: number;
+  average_rating: number | null;
+  top_earning_courses: MarketInsightsCourseItem[];
+  monthly_revenue_trend: Array<{
+    month: string;
+    enrollments: number;
+    revenue: number;
+  }>;
+}
+
+export async function fetchInstructorMarketInsights(
+  topic: string
+): Promise<MarketInsightsResponse> {
+  const qs = new URLSearchParams({ topic });
+  return requestJson<MarketInsightsResponse>(
+    `/api/v1/instructor/market-insights/?${qs.toString()}`,
+    { method: "GET" },
+    "Failed to load market insights"
+  );
+}
+
+export interface InstructorMessageItem {
+  id: string;
+  sender: "learner" | "instructor";
+  author: string;
+  body: string;
+  sent_at: string;
+}
+
+export interface InstructorMessageThreadRecord {
+  id: string;
+  learner_name: string;
+  learner_email: string;
+  course_title: string;
+  unread: boolean;
+  online: boolean;
+  is_demo: boolean;
+  messages: InstructorMessageItem[];
+  updated_at: string;
+}
+
+export async function fetchInstructorMessages(): Promise<
+  InstructorMessageThreadRecord[]
+> {
+  const data = await requestJson<{ results?: InstructorMessageThreadRecord[] }>(
+    "/api/v1/instructor/messages/",
+    { method: "GET" },
+    "Failed to load instructor messages"
+  );
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+export async function replyInstructorMessage(
+  threadId: string,
+  payload: { body?: string; mark_read?: boolean }
+): Promise<InstructorMessageThreadRecord> {
+  return requestJson<InstructorMessageThreadRecord>(
+    `/api/v1/instructor/messages/${threadId}/reply/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to send message"
+  );
+}
+
+export interface InstructorNotificationRecord {
+  id: string;
+  title: string;
+  message: string;
+  notification_type: string;
+  target_url: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export async function fetchInstructorNotifications(): Promise<{
+  unread_count: number;
+  results: InstructorNotificationRecord[];
+}> {
+  return requestJson<{
+    unread_count: number;
+    results: InstructorNotificationRecord[];
+  }>(
+    "/api/v1/instructor/notifications/",
+    { method: "GET" },
+    "Failed to load notifications"
+  );
+}
+
+export async function markInstructorNotificationsRead(payload: {
+  notification_id?: string;
+  mark_all?: boolean;
+}): Promise<{ unread_count: number }> {
+  return requestJson<{ unread_count: number }>(
+    "/api/v1/instructor/notifications/mark-read/",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to update notifications"
+  );
+}
+

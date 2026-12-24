@@ -32,9 +32,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InstructorSecondaryNavigation } from "@/pages/instructor/InstructorSecondaryNavigation";
 import { InstructorKpiGrid } from "@/pages/instructor/InstructorInsights";
 import {
+  DEFAULT_COURSE_THUMBNAIL,
+  getCourseThumbnailUrl,
+} from "@/lib/course-thumbnails";
+import {
   fetchInstructorCourses,
   fetchInstructorDashboard,
   submitInstructorCourseForReview,
+  toggleInstructorCoursePublish,
   type InstructorCourseRecord,
   type InstructorCourseStatus,
 } from "@/lib/instructors-api";
@@ -118,7 +123,7 @@ export function InstructorCoursesPage() {
       return left.title.localeCompare(right.title);
     });
   }, [categoryFilter, courses, search, sortBy, statusFilter]);
-  const pageSize = 6;
+  const pageSize = statusFilter === "all" ? Math.max(48, filtered.length) : 12;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageCourses = filtered.slice((page - 1) * pageSize, page * pageSize);
   const categories = [...new Set(courses.map((course) => course.category))].sort();
@@ -146,6 +151,30 @@ export function InstructorCoursesPage() {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not submit course for review."
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  async function handleTogglePublish(course: InstructorCourseRecord) {
+    const action = course.status === "published" ? "unpublish" : "publish";
+    setSubmittingId(course.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await toggleInstructorCoursePublish(course.id, action);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === updated.id ? updated : c))
+      );
+      setFeedback(
+        action === "publish"
+          ? `"${updated.title}" is now Published and live in the Learner Portal.`
+          : `"${updated.title}" has been unpublished and moved to Draft.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : `Could not ${action} course.`
       );
     } finally {
       setSubmittingId(null);
@@ -208,8 +237,6 @@ export function InstructorCoursesPage() {
           <span>{feedback}</span>
         </div>
       )}
-
-      <InstructorKpiGrid items={courseKpis} loading={loading} />
 
       <Card className="border-[#E8E4F3] shadow-sm">
         <CardContent className="space-y-3 p-4">
@@ -303,6 +330,42 @@ export function InstructorCoursesPage() {
         </CardContent>
       </Card>
 
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Course status categories">
+        {STATUS_FILTERS.map((option) => {
+          const count =
+            option.value === "all"
+              ? courses.length
+              : courses.filter((c) => c.status === option.value).length;
+          const active = statusFilter === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setStatusFilter(option.value);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-[#6D28D9] bg-[#6D28D9] text-white"
+                  : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#C4B5FD] hover:text-[#171717]"
+              }`}
+            >
+              <span>{option.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  active ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#64748B]"
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {loading ? (
         <div className="space-y-3">
           <Skeleton className="h-28 w-full" />
@@ -331,18 +394,39 @@ export function InstructorCoursesPage() {
           </CardContent>
         </Card>
       ) : viewMode === "grid" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {pageCourses.map((course) => {
             const canSubmit = course.status === "draft" || course.status === "rejected";
             return (
               <Card key={course.id} className="overflow-hidden border-[#E8E4F3] py-0 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-md">
-                <div className="relative aspect-[16/8] overflow-hidden bg-[#F1F5F9]">
-                  {course.thumbnail_url ? (
-                    <img src={course.thumbnail_url} alt={course.title} className="size-full object-cover transition-transform duration-300 hover:scale-[1.03]" />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-[#94A3B8]"><BookOpen className="size-8" /></div>
-                  )}
-                  <div className="absolute left-3 top-3"><CourseStatusBadge status={course.status} /></div>
+                <div className="relative aspect-[16/8] overflow-hidden bg-[#0F172A]">
+                  <img
+                    src={getCourseThumbnailUrl(course.title, course.thumbnail_url, course.category)}
+                    alt={course.title}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                        e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                      }
+                    }}
+                    className="size-full object-cover opacity-55 transition-transform duration-300 hover:scale-[1.03]"
+                  />
+                  <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-[#0F172A]/95 via-[#0F172A]/60 to-[#0F172A]/35 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                        {course.category || "Course"}
+                      </span>
+                      <CourseStatusBadge status={course.status} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="line-clamp-2 text-sm font-extrabold leading-snug text-white">
+                        {course.title}
+                      </h4>
+                      <div className="h-0.5 w-8 rounded-full bg-amber-400" />
+                      <p className="text-[9px] font-semibold uppercase tracking-widest text-white/65">
+                        HRX LMS · INSTRUCTOR STUDIO
+                      </p>
+                    </div>
+                  </div>
                 </div>
                 <CardContent className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -377,6 +461,15 @@ export function InstructorCoursesPage() {
                         <Link className="rounded px-2.5 py-2 text-xs text-[#334155] hover:bg-[#F5F3FF]" to={`/instructor/courses/${course.id}/curriculum`}>
                           <Layers className="mr-2 inline size-3.5" /> Manage curriculum
                         </Link>
+                        <button
+                          type="button"
+                          disabled={submittingId === course.id}
+                          onClick={() => handleTogglePublish(course)}
+                          className="rounded px-2.5 py-2 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="mr-2 inline size-3.5" />
+                          {course.status === "published" ? "Unpublish" : "Publish"}
+                        </button>
                         {canSubmit && (
                           <button type="button" disabled={submittingId === course.id} onClick={() => handleSubmitForReview(course.id)} className="rounded px-2.5 py-2 text-left text-xs text-[#6D28D9] hover:bg-[#F5F3FF] disabled:opacity-50">
                             <Send className="mr-2 inline size-3.5" />{submittingId === course.id ? "Submitting..." : "Submit for review"}
@@ -421,7 +514,16 @@ export function InstructorCoursesPage() {
                       <td className="px-3 py-3">
                         <div className="flex min-w-64 items-center gap-3">
                           <div className="size-12 shrink-0 overflow-hidden rounded-md bg-[#F1F5F9]">
-                            {course.thumbnail_url ? <img src={course.thumbnail_url} alt="" className="size-full object-cover" /> : <BookOpen className="m-3 size-6 text-[#94A3B8]" />}
+                            <img
+                              src={getCourseThumbnailUrl(course.title, course.thumbnail_url, course.category)}
+                              alt={course.title}
+                              onError={(e) => {
+                                if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                                  e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                                }
+                              }}
+                              className="size-full object-cover"
+                            />
                           </div>
                           <span className="max-w-64 font-semibold text-[#334155]">{course.title}</span>
                         </div>
@@ -475,6 +577,8 @@ export function InstructorCoursesPage() {
       )}
 
       {/* Course Preview Dialog */}
+      <InstructorKpiGrid items={courseKpis} loading={loading} />
+
       {previewCourse && (
         <div
           role="dialog"
