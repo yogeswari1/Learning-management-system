@@ -5,6 +5,12 @@ from django.urls import path
 
 from .views import (
     AdminTeamPlanPricingView,
+    EmployeeLearningDashboardView,
+    EmployeeLearningHubView,
+    EmployeeLearningGoalView,
+    EmployeeCourseFeedbackView,
+    EmployeeCommunityPostView,
+    OrganizationCourseAssignmentView,
     MyOrganizationView,
     OrganizationRegistrationView,
     PendingTeamSubscriptionPricingView,
@@ -51,6 +57,36 @@ urlpatterns = [
         "admin/team-subscriptions/<uuid:pk>/set-price/",
         SetTeamSubscriptionPriceView.as_view(),
         name="set-team-price",
+    ),
+    path(
+        "employee/dashboard/",
+        EmployeeLearningDashboardView.as_view(),
+        name="employee-dashboard",
+    ),
+    path(
+        "employee/hub/",
+        EmployeeLearningHubView.as_view(),
+        name="employee-learning-hub",
+    ),
+    path(
+        "employee/goals/",
+        EmployeeLearningGoalView.as_view(),
+        name="employee-learning-goals",
+    ),
+    path(
+        "employee/feedback/",
+        EmployeeCourseFeedbackView.as_view(),
+        name="employee-course-feedback",
+    ),
+    path(
+        "employee/community/",
+        EmployeeCommunityPostView.as_view(),
+        name="employee-learning-community",
+    ),
+    path(
+        "assignments/",
+        OrganizationCourseAssignmentView.as_view(),
+        name="organization-course-assignments",
     ),
 ]
 

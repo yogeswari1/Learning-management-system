@@ -69,6 +69,15 @@ import { LearnerCoursePlayerPage } from "@/pages/learner/LearnerCoursePlayerPage
 import { LearnerDashboardPage } from "@/pages/learner/LearnerDashboardPage";
 import { LearnerExploreCoursesPage } from "@/pages/learner/LearnerExploreCoursesPage";
 import { LearnerMyLearningPage } from "@/pages/learner/LearnerMyLearningPage";
+import { EmployeeAssignedCoursesPage } from "@/pages/learner/EmployeeAssignedCoursesPage";
+import { EmployeeMandatoryTrainingPage } from "@/pages/learner/EmployeeMandatoryTrainingPage";
+import { EmployeeLearningPathsPage } from "@/pages/learner/EmployeeLearningPathsPage";
+import { EmployeeSkillsAssessmentPage } from "@/pages/learner/EmployeeSkillsAssessmentPage";
+import { EmployeeLearningGoalsPage } from "@/pages/learner/EmployeeLearningGoalsPage";
+import { EmployeeLearningCalendarPage } from "@/pages/learner/EmployeeLearningCalendarPage";
+import { EmployeeLearningCommunityPage } from "@/pages/learner/EmployeeLearningCommunityPage";
+import { EmployeeLearningTranscriptPage } from "@/pages/learner/EmployeeLearningTranscriptPage";
+import { EmployeeCourseFeedbackPage } from "@/pages/learner/EmployeeCourseFeedbackPage";
 import { LearnerNotificationsPage } from "@/pages/learner/LearnerNotificationsPage";
 import { LearnerProfilePage } from "@/pages/learner/LearnerProfilePage";
 import { LearnerProgressPage } from "@/pages/learner/LearnerProgressPage";
@@ -208,6 +217,15 @@ export function AppRoutes() {
             element={<LearnerCoursePlayerPage />}
           />
           <Route path="/learn/my-learning" element={<LearnerMyLearningPage />} />
+          <Route path="/learn/assigned-courses" element={<EmployeeAssignedCoursesPage />} />
+          <Route path="/learn/mandatory-training" element={<EmployeeMandatoryTrainingPage />} />
+          <Route path="/learn/learning-paths" element={<EmployeeLearningPathsPage />} />
+          <Route path="/learn/skills-assessment" element={<EmployeeSkillsAssessmentPage />} />
+          <Route path="/learn/learning-goals" element={<EmployeeLearningGoalsPage />} />
+          <Route path="/learn/learning-calendar" element={<EmployeeLearningCalendarPage />} />
+          <Route path="/learn/learning-community" element={<EmployeeLearningCommunityPage />} />
+          <Route path="/learn/learning-transcript" element={<EmployeeLearningTranscriptPage />} />
+          <Route path="/learn/course-feedback" element={<EmployeeCourseFeedbackPage />} />
           <Route path="/learn/wishlist" element={<LearnerWishlistPage />} />
           <Route path="/learn/assessments" element={<LearnerAssessmentsPage />} />
           <Route path="/learn/assignments" element={<LearnerAssignmentsPage />} />

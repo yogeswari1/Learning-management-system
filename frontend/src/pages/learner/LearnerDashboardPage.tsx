@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   Award,
@@ -37,7 +37,12 @@ import {
   DEMO_WEEKLY_LEARNING_HOURS,
 } from "@/data/learnerDemoData";
 import { formatShortDate } from "@/lib/formatters";
+import { authenticatedFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import {
+  DEFAULT_COURSE_THUMBNAIL,
+  getCourseThumbnailUrl,
+} from "@/lib/course-thumbnails";
 
 function WeeklyHoursBarChart() {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -318,6 +323,45 @@ export function LearnerDashboardPage() {
 
   const learnerEmail = user?.email ?? "demo.learner@hrxlms.com";
   const displayName = user?.full_name?.trim() || user?.email || "Learner";
+  const [employeeData, setEmployeeData] = useState<{
+    is_employee: boolean;
+    organization?: { id: string; name: string; role: string };
+    assigned_courses?: Array<{
+      id: string;
+      title: string;
+      category: string;
+      instructor_name: string;
+      thumbnail_url: string;
+      duration_label: string;
+      progress_pct: number;
+      status: string;
+      due_date: string;
+    }>;
+    mandatory_training?: Array<{
+      id: string;
+      title: string;
+      mandatory: boolean;
+      status: string;
+      due_date: string;
+      progress_pct: number;
+      course_id: string | null;
+    }>;
+    learning_paths?: Array<{
+      id: string;
+      title: string;
+      courses_count: number;
+      progress_pct: number;
+    }>;
+  } | null>(null);
+
+  useEffect(() => {
+    authenticatedFetch("/api/v1/organizations/employee/dashboard/")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.is_employee) setEmployeeData(data);
+      })
+      .catch(() => {});
+  }, []);
   const initials = getInitials(displayName);
 
   const upcomingAssignments = assignments
@@ -577,10 +621,15 @@ export function LearnerDashboardPage() {
             variant="catalog"
             course={course}
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
-            isWishlisted={wishlistSet.has(course.id)}
-            isInCart={cartSet.has(course.id)}
-            onAddToCart={addToCart}
-            onToggleWishlist={toggleWishlist}
+            isEnrolled={enrolledIds.has(course.id)}
+            {...(!employeeData?.is_employee
+              ? {
+                  isWishlisted: wishlistSet.has(course.id),
+                  isInCart: cartSet.has(course.id),
+                  onAddToCart: addToCart,
+                  onToggleWishlist: toggleWishlist,
+                }
+              : {})}
           />
         ))}
       </CourseCarousel>
@@ -600,10 +649,14 @@ export function LearnerDashboardPage() {
             badgeText="Trending"
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
-            isWishlisted={wishlistSet.has(course.id)}
-            isInCart={cartSet.has(course.id)}
-            onAddToCart={addToCart}
-            onToggleWishlist={toggleWishlist}
+            {...(!employeeData?.is_employee
+              ? {
+                  isWishlisted: wishlistSet.has(course.id),
+                  isInCart: cartSet.has(course.id),
+                  onAddToCart: addToCart,
+                  onToggleWishlist: toggleWishlist,
+                }
+              : {})}
           />
         ))}
       </CourseCarousel>
@@ -623,10 +676,14 @@ export function LearnerDashboardPage() {
             rankIndex={idx + 1}
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
-            isWishlisted={wishlistSet.has(course.id)}
-            isInCart={cartSet.has(course.id)}
-            onAddToCart={addToCart}
-            onToggleWishlist={toggleWishlist}
+            {...(!employeeData?.is_employee
+              ? {
+                  isWishlisted: wishlistSet.has(course.id),
+                  isInCart: cartSet.has(course.id),
+                  onAddToCart: addToCart,
+                  onToggleWishlist: toggleWishlist,
+                }
+              : {})}
           />
         ))}
       </CourseCarousel>
@@ -670,6 +727,138 @@ export function LearnerDashboardPage() {
             </CardContent>
           </Card>
 
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
+
           <Card className="border-[#E2E8F0] bg-white">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base font-bold text-[#171717]">
@@ -684,6 +873,138 @@ export function LearnerDashboardPage() {
               <WeeklyHoursBarChart />
             </CardContent>
           </Card>
+
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
         </div>
       </section>
 
@@ -753,6 +1074,138 @@ export function LearnerDashboardPage() {
           </CardContent>
         </Card>
 
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
+
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -806,6 +1259,138 @@ export function LearnerDashboardPage() {
             ))}
           </CardContent>
         </Card>
+
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -861,6 +1446,138 @@ export function LearnerDashboardPage() {
           </CardContent>
         </Card>
 
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
+
         <Card className="border-[#E2E8F0] bg-white">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <div>
@@ -910,6 +1627,138 @@ export function LearnerDashboardPage() {
             ))}
           </CardContent>
         </Card>
+
+      {employeeData?.is_employee && (
+        <section aria-label="Enterprise Employee Learning" className="space-y-5">
+          <Card className="border-[#DDD6FE] bg-[#F5F3FF]/60 shadow-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-[#6D28D9] text-white">
+                    {employeeData.organization?.name ?? "HRX Technologies"}
+                  </Badge>
+                  <Badge variant="secondary">Employee</Badge>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#171717]">
+                  Enterprise Learning Workspace · {employeeData.assigned_courses?.length ?? 0} Assigned Courses ·{" "}
+                  {employeeData.mandatory_training?.length ?? 0} Mandatory Trainings
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/learn/courses" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Browse Catalog
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          {(employeeData.assigned_courses?.length ?? 0) > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-[#171717]">Company Assigned Courses</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {employeeData.assigned_courses?.map((c) => (
+                  <Card key={c.id} className="overflow-hidden border-[#E2E8F0] py-0 shadow-sm">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#6D28D9] via-[#4C1D95] to-[#1E1B4B]">
+                      <img
+                        src={getCourseThumbnailUrl(c.title, undefined, c.category)}
+                        alt={c.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_COURSE_THUMBNAIL) {
+                            e.currentTarget.src = DEFAULT_COURSE_THUMBNAIL;
+                          }
+                        }}
+                        className="size-full object-cover opacity-50"
+                      />
+                      <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#6D28D9]/80 via-[#4C1D95]/75 to-[#1E1B4B]/90 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {c.category}
+                          </span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] shadow-xs">
+                              {c.status}
+                            </span>
+                            <span className="flex size-10 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white">
+                              <PlayCircle className="size-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="line-clamp-2 text-base font-extrabold leading-snug text-white">
+                            {c.title}
+                          </h3>
+                          <div className="h-1 w-10 rounded-full bg-[#38BDF8]" />
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-white/75">
+                            HRX LMS · ENTERPRISE LEARNING
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <CardContent className="space-y-2 p-4">
+                      <p className="text-xs text-[#64748B]">
+                        {c.instructor_name} · {c.duration_label} · Due {c.due_date}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                        <div className="h-full rounded-full bg-[#6D28D9]" style={{ width: `${c.progress_pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-medium text-[#64748B]">{c.progress_pct}% complete</span>
+                        <Link
+                          to={`/learn/courses/${c.id}`}
+                          className={buttonVariants({ size: "xs", className: "bg-[#6D28D9] text-white" })}
+                        >
+                          Learn
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Mandatory Training</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.mandatory_training?.map((mt) => (
+                  <div key={mt.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#171717]">{mt.title}</span>
+                        <Badge variant="destructive" className="text-[10px]">Mandatory</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#64748B]">Due {mt.due_date} · {mt.progress_pct}% complete</p>
+                    </div>
+                    <Badge variant={mt.status === "Completed" ? "success" : "secondary"}>{mt.status}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-[#E2E8F0] shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Learning Paths</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {employeeData.learning_paths?.map((lp) => (
+                  <div key={lp.id} className="space-y-1 rounded-lg border border-[#F1F5F9] p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171717]">{lp.title}</span>
+                      <span className="text-[#64748B]">{lp.courses_count} courses · {lp.progress_pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${lp.progress_pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+      )}
       </div>
     </div>
   );

@@ -308,3 +308,124 @@ class TeamPlanPricing(UUIDTimeStampedModel):
 
     def __str__(self):
         return f"Team Plan - {self.currency} {self.price_per_seat} per seat/year"
+
+
+class EmployeeCourseAssignment(UUIDTimeStampedModel):
+    """Organization-assigned course for an employee with mandatory flag and due date."""
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="course_assignments",
+    )
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="employee_course_assignments",
+    )
+    course = models.ForeignKey(
+        "lms.Course",
+        on_delete=models.CASCADE,
+        related_name="organization_assignments",
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_course_assignments",
+    )
+    is_mandatory = models.BooleanField(default=False, db_index=True)
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    due_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-is_mandatory", "due_date", "-assigned_at"]
+        unique_together = ("organization", "employee", "course")
+
+    def __str__(self):
+        return f"{self.organization.name} -> {self.employee.email}: {self.course.title}"
+
+
+class EmployeeLearningGoal(UUIDTimeStampedModel):
+    """Weekly or monthly learning goal set by an organization employee."""
+
+    class Period(models.TextChoices):
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="learning_goals",
+    )
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="learning_goals",
+    )
+    title = models.CharField(max_length=200)
+    period = models.CharField(
+        max_length=20,
+        choices=Period.choices,
+        default=Period.WEEKLY,
+    )
+    target_hours = models.PositiveIntegerField(default=5)
+    completed_hours = models.PositiveIntegerField(default=0)
+    due_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.employee.email} - {self.title}"
+
+
+class EmployeeCourseFeedback(UUIDTimeStampedModel):
+    """Course rating and feedback submitted by an organization employee."""
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="course_feedback",
+    )
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="employee_course_feedback",
+    )
+    course = models.ForeignKey(
+        "lms.Course",
+        on_delete=models.CASCADE,
+        related_name="employee_feedback",
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comment = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        unique_together = ("organization", "employee", "course")
+
+
+class EmployeeCommunityPost(UUIDTimeStampedModel):
+    """Discussion post in an organization's employee learning community."""
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="community_posts",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="employee_community_posts",
+    )
+    title = models.CharField(max_length=200)
+    course_title = models.CharField(max_length=200, blank=True)
+    body = models.TextField()
+
+    class Meta:
+        ordering = ["-created_at"]

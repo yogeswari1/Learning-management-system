@@ -32,10 +32,18 @@ import {
   fetchLearnerMyLearning,
   type MyLearningRecord,
 } from "@/lib/my-learning-api";
+import { authenticatedFetch } from "@/lib/api";
 import { getBackendCourseId } from "@/data/demoCourseBackendMap";
 import { cn } from "@/lib/utils";
 
 type TabFilter = "all" | EnrollmentProgressStatus;
+
+const EMPLOYEE_CARD_PALETTE = [
+  "bg-gradient-to-br from-[#7F1D1D] via-[#581C87] to-[#1E1B4B] border-[#991B1B]/60 hover:border-[#F87171]/60", // Crimson to deep plum
+  "bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#78350F] border-[#334155] hover:border-[#FBBF24]/50", // Obsidian to warm amber
+  "bg-gradient-to-br from-[#6D28D9] via-[#4338CA] to-[#1E1B4B] border-[#7C3AED]/60 hover:border-[#A78BFA]/70", // Royal violet to indigo
+  "bg-gradient-to-br from-[#1D4ED8] via-[#1E40AF] to-[#0F172A] border-[#2563EB]/60 hover:border-[#60A5FA]/70", // Cobalt to deep navy
+] as const;
 
 interface DemoLearningEntry {
   source: "demo";
@@ -105,6 +113,22 @@ export function LearnerMyLearningPage() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [isEmployee, setIsEmployee] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authenticatedFetch("/api/v1/organizations/employee/dashboard/")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.is_employee) {
+          setIsEmployee(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeCourseParam = searchParams.get("course");
 
@@ -485,41 +509,118 @@ export function LearnerMyLearningPage() {
         />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((item) => (
-            <CourseCard
-              key={`${item.source}-${item.course.id}`}
-              variant="enrolled"
-              course={item.course}
-              to={`/learn/courses/${encodeURIComponent(item.course.id)}/play`}
-              secondaryTo={`/learn/courses/${encodeURIComponent(item.course.id)}`}
-              secondaryLabel="Details"
-              badgeText={
-                item.stats.status === "completed"
-                  ? "Completed"
-                  : item.stats.status === "in_progress"
-                    ? "In Progress"
-                    : "Not Started"
-              }
-              progressPct={item.stats.progressPct}
-              completedLessons={
-                item.source === "demo"
-                  ? item.stats.completedModules
-                  : undefined
-              }
-              totalLessons={
-                item.source === "demo"
-                  ? item.stats.totalModules
-                  : undefined
-              }
-              ctaLabel={
-                item.stats.status === "completed"
-                  ? "Review Course"
-                  : item.stats.status === "not_started"
-                    ? "Start Learning"
-                    : "Continue Learning"
-              }
-            />
-          ))}
+          {visible.map((item, idx) => {
+            const statusLabel =
+              item.stats.status === "completed"
+                ? "Completed"
+                : item.stats.status === "in_progress"
+                  ? "In Progress"
+                  : "Not Started";
+            const ctaLabel =
+              item.stats.status === "completed"
+                ? "Review Course"
+                : item.stats.status === "not_started"
+                  ? "Start Learning"
+                  : "Continue Learning";
+            const playTo = `/learn/courses/${encodeURIComponent(item.course.id)}/play`;
+            const detailsTo = `/learn/courses/${encodeURIComponent(item.course.id)}`;
+
+            if (isEmployee) {
+              const cardTheme =
+                EMPLOYEE_CARD_PALETTE[idx % EMPLOYEE_CARD_PALETTE.length];
+              return (
+                <div
+                  key={`${item.source}-${item.course.id}`}
+                  data-testid="employee-my-learning-card"
+                  className={cn(
+                    "flex flex-col justify-between rounded-2xl border p-5 text-white shadow-sm transition-all hover:shadow-md",
+                    cardTheme
+                  )}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-semibold tracking-wide text-white/80 uppercase">
+                        {item.course.category || "Course"}
+                        {item.course.level ? ` · ${item.course.level}` : ""}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="border-white/30 bg-white/95 text-[#171717]"
+                      >
+                        {statusLabel}
+                      </Badge>
+                    </div>
+
+                    <div>
+                      <h3 className="line-clamp-2 text-base font-bold text-white">
+                        {item.course.title}
+                      </h3>
+                      <p className="mt-1 text-xs font-medium text-white/80">
+                        Instructor: {item.course.instructor_name || "HRX Instructor"}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-white/80">
+                          {item.source === "demo"
+                            ? `${item.stats.completedModules}/${item.stats.totalModules} lessons`
+                            : "Course Progress"}
+                        </span>
+                        <span className="font-bold text-white">
+                          {item.stats.progressPct}%
+                        </span>
+                      </div>
+                      <ProgressBar value={item.stats.progressPct} />
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/15 pt-3.5">
+                    <Link
+                      to={detailsTo}
+                      className="text-xs font-semibold text-white/85 hover:text-white"
+                    >
+                      Details
+                    </Link>
+                    <Link
+                      to={playTo}
+                      className={cn(
+                        buttonVariants({ variant: "secondary", size: "xs" }),
+                        "gap-1.5 bg-white text-[#171717] hover:bg-white/90"
+                      )}
+                    >
+                      <PlayCircle className="size-3.5" />
+                      {ctaLabel}
+                    </Link>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <CourseCard
+                key={`${item.source}-${item.course.id}`}
+                variant="enrolled"
+                course={item.course}
+                to={playTo}
+                secondaryTo={detailsTo}
+                secondaryLabel="Details"
+                badgeText={statusLabel}
+                progressPct={item.stats.progressPct}
+                completedLessons={
+                  item.source === "demo"
+                    ? item.stats.completedModules
+                    : undefined
+                }
+                totalLessons={
+                  item.source === "demo"
+                    ? item.stats.totalModules
+                    : undefined
+                }
+                ctaLabel={ctaLabel}
+              />
+            );
+          })}
         </div>
       )}
     </div>

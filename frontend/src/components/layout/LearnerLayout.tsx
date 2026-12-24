@@ -1,9 +1,11 @@
 import { ChevronRight } from "lucide-react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
+import { EmployeeLayout } from "@/components/layout/EmployeeLayout";
 import { LearnerTopBar } from "@/components/layout/LearnerTopBar";
 import { resolveLearnerBreadcrumbs } from "@/config/learnerNavigation";
 import { LearnerDemoProvider } from "@/context/LearnerDemoContext";
+import { useEmployeeDashboard } from "@/hooks/useEmployeeDashboard";
 
 function LearnerPortalShell() {
   const location = useLocation();
@@ -61,8 +63,14 @@ function LearnerPortalShell() {
   );
 }
 
-/** Dedicated full-width Learner Portal shell using horizontal top navigation only. */
+/** Dedicated full-width Learner Portal shell, routing Employees to EmployeeLayout. */
 export function LearnerLayout() {
+  const { isEmployee } = useEmployeeDashboard();
+
+  if (isEmployee) {
+    return <EmployeeLayout />;
+  }
+
   return (
     <LearnerDemoProvider>
       <LearnerPortalShell />
