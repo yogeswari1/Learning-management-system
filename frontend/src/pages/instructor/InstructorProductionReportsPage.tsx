@@ -23,7 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   fetchInstructorDashboard,
   fetchInstructorPerformanceAnalytics,
-  type InstructorDashboardResponse,
+  type InstructorDashboardPayload,
   type InstructorPerformanceAnalyticsResponse,
 } from "@/lib/instructors-api";
 
@@ -102,7 +102,7 @@ export function InstructorProductionReportsPage() {
       return true;
     }
   });
-  const [dashboard, setDashboard] = useState<InstructorDashboardResponse | null>(null);
+  const [dashboard, setDashboard] = useState<InstructorDashboardPayload | null>(null);
   const [analytics, setAnalytics] = useState<InstructorPerformanceAnalyticsResponse | null>(null);
   const [previewReport, setPreviewReport] = useState<ReportItem | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -168,7 +168,7 @@ export function InstructorProductionReportsPage() {
       doc.setFont("helvetica", "bold");
       doc.text("Instructor Performance Snapshot (Live HRX LMS Data)", 54, y + 20);
 
-      const summary = dashboard?.summary;
+      const summary = dashboard?.kpis;
       const eng = analytics?.engagement_data?.summary;
       doc.setTextColor(30, 41, 59);
       doc.setFontSize(9.5);

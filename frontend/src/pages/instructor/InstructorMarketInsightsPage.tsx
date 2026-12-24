@@ -107,19 +107,51 @@ export function InstructorMarketInsightsPage() {
 
   const courses = useMemo(() => {
     const seen = new Set<string>();
-    const combined: Array<{ id: string; title: string; category: string }> = [];
+    const combined: Array<{
+      id: string;
+      title: string;
+      category: string;
+      description?: string;
+      rating?: number;
+      reviews_count?: number;
+      duration_label?: string;
+      level?: string;
+      is_trending?: boolean;
+      price?: number;
+    }> = [];
     for (const c of publicCourses) {
       const key = c.title.trim().toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
-        combined.push({ id: c.id, title: c.title, category: c.category || "Course" });
+        combined.push({
+          id: c.id,
+          title: c.title,
+          category: c.category || "Course",
+          description: c.description,
+          rating: c.average_rating ?? undefined,
+          reviews_count: c.reviews_count,
+          duration_label: c.duration_label,
+          level: c.level,
+          price: Number(c.price || 0),
+        });
       }
     }
     for (const c of demoStoreCourses.filter((dc) => dc.status === "published")) {
       const key = c.title.trim().toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
-        combined.push({ id: c.id, title: c.title, category: c.category || "Course" });
+        combined.push({
+          id: c.id,
+          title: c.title,
+          category: c.category || "Course",
+          description: c.description,
+          rating: c.rating ?? undefined,
+          reviews_count: c.reviews_count ?? undefined,
+          duration_label: c.duration_label,
+          level: c.level,
+          is_trending: c.is_trending,
+          price: c.price,
+        });
       }
     }
     return combined;

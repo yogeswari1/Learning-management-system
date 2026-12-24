@@ -5,7 +5,6 @@ import {
   fetchInstructorBundles,
   fetchInstructorCourses,
   fetchInstructorMessages,
-  replyInstructorMessage,
   updateInstructorBundle,
   type InstructorCourseBundleRecord,
   type InstructorCourseRecord,
@@ -71,7 +70,7 @@ function DemoDataNotice() {
   );
 }
 
-function DemoOnlyMessage({ feature }: { feature: string }) {
+export function _DemoOnlyMessage({ feature }: { feature: string }) {
   return (
     <Card>
       <CardContent className="p-8 text-center">
@@ -654,7 +653,9 @@ export function InstructorMessagesPage() {
     ? instructorDemo.conversations
     : apiThreads.map((t) => ({
         id: t.id,
+        courseId: t.id,
         studentName: t.learner_name,
+        studentEmail: t.learner_email,
         courseTitle: t.course_title,
         unreadCount: t.unread ? 1 : 0,
         messages: t.messages.map((m) => ({
@@ -662,7 +663,7 @@ export function InstructorMessagesPage() {
           sender: m.sender === "instructor" ? ("instructor" as const) : ("student" as const),
           author: m.author,
           body: m.body,
-          sentAt: m.sent_at,
+          createdAt: m.sent_at,
         })),
       }));
 
