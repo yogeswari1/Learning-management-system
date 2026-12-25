@@ -33,6 +33,7 @@ import {
 } from "@/super-admin/services/superAdminApi";
 import {
   consumeStorageRecoveryNotice,
+  saActions,
   saSelectors,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
@@ -56,6 +57,7 @@ export function SuperAdminDashboardPage() {
     void tryFetchLiveDashboardOverview().then((data) => {
       if (active) setLive(data);
     });
+    void saActions.syncLiveOrganizations();
     return () => {
       active = false;
     };

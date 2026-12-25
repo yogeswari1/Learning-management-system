@@ -3,6 +3,8 @@ import type {
   SaAuditLogEntry,
   SaCertificateRecord,
   SaCourseRecord,
+  SaOrganization,
+  SaOrganizationStatus,
 } from "@/super-admin/types";
 
 export interface LiveDashboardSummary {
@@ -160,6 +162,151 @@ export async function tryFetchLiveCertificates(): Promise<SaCertificateRecord[]>
     });
   } catch {
     return [];
+  }
+}
+
+export async function tryFetchLiveOrganizationsAndRequests(): Promise<SaOrganization[]> {
+  try {
+    const [reqRes, orgRes] = await Promise.all([
+      authenticatedFetch("/api/v1/organizations/admin/demo-requests/", { method: "GET" }),
+      authenticatedFetch("/api/v1/organizations/provision/", { method: "GET" }),
+    ]);
+
+    const items: SaOrganization[] = [];
+    const approvedOrgIds = new Set<string>();
+
+    if (reqRes.ok) {
+      const rawReqs = (await reqRes.json()) as
+        | Array<Record<string, unknown>>
+        | { results?: Array<Record<string, unknown>> };
+      const reqList = Array.isArray(rawReqs) ? rawReqs : (rawReqs.results ?? []);
+
+      for (const row of reqList) {
+        const approvalStatus = String(row.approval_status ?? "pending").toLowerCase();
+        const orgId = row.organization ? String(row.organization) : "";
+        if (approvalStatus === "approved" && orgId) {
+          approvedOrgIds.add(orgId);
+          continue;
+        }
+
+        const companyName = String(row.company_name ?? "Organization").trim();
+        const initials = companyName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() ?? "")
+          .join("") || "OR";
+        const mappedStatus: SaOrganizationStatus =
+          approvalStatus === "rejected" ? "rejected" : "pending";
+        const reqId = String(row.id ?? "");
+
+        items.push({
+          id: `live-onb-${reqId}`,
+          code: `REQ-${reqId.slice(0, 6).toUpperCase()}`,
+          name: companyName,
+          logoInitials: initials,
+          logoColor: "#6D28D9",
+          description: String(row.learning_requirements || row.message || "Business onboarding request"),
+          contactPerson: String(row.full_name ?? "Contact Person"),
+          contactEmail: String(row.work_email ?? ""),
+          contactPhone: String(row.phone ?? ""),
+          address: String(row.industry ?? ""),
+          registrationDate: String(row.created_at ?? "").slice(0, 10),
+          status: mappedStatus,
+          assignedAdmins: row.work_email ? [String(row.work_email)] : [],
+          planId: "plan-enterprise",
+          planName: "HRX Business Onboarding",
+          subscriptionStatus: "trial",
+          renewalDate: "",
+          source: "live_api",
+        });
+      }
+    }
+
+    if (orgRes.ok) {
+      const rawOrgs = (await orgRes.json()) as
+        | Array<Record<string, unknown>>
+        | { results?: Array<Record<string, unknown>> };
+      const orgList = Array.isArray(rawOrgs) ? rawOrgs : (rawOrgs.results ?? []);
+
+      for (const row of orgList) {
+        const id = String(row.id ?? "");
+        const name = String(row.name ?? "Organization").trim();
+        const initials = name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() ?? "")
+          .join("") || "OR";
+        const rawStatus = String(row.status ?? "active").toLowerCase();
+        const mappedStatus: SaOrganizationStatus =
+          rawStatus === "suspended" ? "inactive" : "active";
+
+        items.push({
+          id: `live-org-${id}`,
+          code: `ORG-${id.slice(0, 6).toUpperCase()}`,
+          name,
+          logoInitials: initials,
+          logoColor: "#4F46E5",
+          description: String(row.description ?? ""),
+          contactPerson: String(row.contact_email ?? "Org Admin"),
+          contactEmail: String(row.contact_email ?? ""),
+          contactPhone: "",
+          address: String(row.industry ?? ""),
+          registrationDate: String(row.created_at ?? "").slice(0, 10),
+          status: mappedStatus,
+          assignedAdmins: row.contact_email ? [String(row.contact_email)] : [],
+          planId: "plan-enterprise",
+          planName: String(row.plan_name ?? "HRX Business Enterprise"),
+          subscriptionStatus: "active",
+          renewalDate: "",
+          source: "live_api",
+        });
+      }
+    }
+
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export async function approveLiveOnboardingRequest(
+  requestId: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const cleanId = requestId.replace(/^live-onb-/, "");
+    const res = await authenticatedFetch(
+      `/api/v1/organizations/admin/onboarding-requests/${encodeURIComponent(cleanId)}/approve/`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { detail?: string };
+      return { ok: false, error: data.detail ?? `Approval failed (${res.status}).` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Network error while approving request." };
+  }
+}
+
+export async function rejectLiveOnboardingRequest(
+  requestId: string,
+  reason = ""
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const cleanId = requestId.replace(/^live-onb-/, "");
+    const res = await authenticatedFetch(
+      `/api/v1/organizations/admin/onboarding-requests/${encodeURIComponent(cleanId)}/reject/`,
+      { method: "POST", body: JSON.stringify({ reason }) }
+    );
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { detail?: string };
+      return { ok: false, error: data.detail ?? `Rejection failed (${res.status}).` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Network error while rejecting request." };
   }
 }
 

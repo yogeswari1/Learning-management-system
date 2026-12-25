@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowUpDown,
   Building2,
@@ -60,6 +60,10 @@ export function OrganizationsPage() {
   const canEdit = useSaPermission("organizations", "edit");
   const canApprove = useSaPermission("organizations", "approve");
   const pageSize = store.settings.preferences.rowsPerPage || 6;
+
+  useEffect(() => {
+    void saActions.syncLiveOrganizations();
+  }, []);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | SaOrganizationStatus>("all");

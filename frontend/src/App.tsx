@@ -5,6 +5,8 @@ import {
   SessionLoadingScreen,
 } from "@/components/ProtectedRoute";
 import { PublicLayout } from "@/components/landing/PublicLayout";
+import { BusinessPublicLayout } from "@/components/business/BusinessPublicLayout";
+import { BusinessWorkspaceLayout } from "@/components/business/BusinessWorkspaceLayout";
 import { InstructorLayout } from "@/components/layout/InstructorLayout";
 import { LearnerLayout } from "@/components/layout/LearnerLayout";
 import { InstructorCoursesPage } from "@/pages/instructor/InstructorCoursesPage";
@@ -56,6 +58,7 @@ import { LearnerWishlistPage } from "@/pages/learner/LearnerWishlistPage";
 import { TeachWithHrxPage } from "@/pages/learner/TeachWithHrxPage";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { AuthProvider } from "@/context/AuthContext";
+import { BusinessAuthProvider } from "@/context/BusinessAuthContext";
 import { useAuth } from "@/context/useAuth";
 import { DashboardOverviewPage } from "@/pages/DashboardOverviewPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -67,6 +70,27 @@ import { CategoriesListPage } from "@/pages/categories/CategoriesListPage";
 import { CategoryCreatePage } from "@/pages/categories/CategoryCreatePage";
 import { CategoryEditPage } from "@/pages/categories/CategoryEditPage";
 import { CertificatesPage } from "@/pages/certificates/CertificatesPage";
+import { BusinessAnalyticsPage } from "@/pages/business/BusinessAnalyticsPage";
+import { BusinessAssignmentsPage } from "@/pages/business/BusinessAssignmentsPage";
+import { BusinessCertificatesPage } from "@/pages/business/BusinessCertificatesPage";
+import { BusinessCourseDetailPage } from "@/pages/business/BusinessCourseDetailPage";
+import { BusinessCoursesPage } from "@/pages/business/BusinessCoursesPage";
+import { BusinessDashboardPage } from "@/pages/business/BusinessDashboardPage";
+import { BusinessGetStartedPage } from "@/pages/business/BusinessGetStartedPage";
+import { BusinessInvitationAcceptPage } from "@/pages/business/BusinessInvitationAcceptPage";
+import { BusinessLandingPage } from "@/pages/business/BusinessLandingPage";
+import { BusinessLearningPathsPage } from "@/pages/business/BusinessLearningPathsPage";
+import { BusinessMyLearningPage } from "@/pages/business/BusinessMyLearningPage";
+import { BusinessPeoplePage } from "@/pages/business/BusinessPeoplePage";
+import { BusinessPlansPage } from "@/pages/business/BusinessPlansPage";
+import { BusinessPublicCatalogPage } from "@/pages/business/BusinessPublicCatalogPage";
+import { BusinessPublicCourseDetailPage } from "@/pages/business/BusinessPublicCourseDetailPage";
+import { BusinessQuizzesPage } from "@/pages/business/BusinessQuizzesPage";
+import { BusinessResourcesPage } from "@/pages/business/BusinessResourcesPage";
+import { BusinessSettingsPage } from "@/pages/business/BusinessSettingsPage";
+import { BusinessSignInPage } from "@/pages/business/BusinessSignInPage";
+import { BusinessSubscriptionPage } from "@/pages/business/BusinessSubscriptionPage";
+import { BusinessTopicPage } from "@/pages/business/BusinessTopicPage";
 import { CodingExercisesAdminPage } from "@/pages/coding-exercises/CodingExercisesAdminPage";
 import { CourseCreatePage } from "@/pages/courses/CourseCreatePage";
 import { CourseDetailsPage } from "@/pages/courses/CourseDetailsPage";
@@ -161,6 +185,69 @@ export function AppRoutes() {
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsPage />} />
       </Route>
+
+      {/* Completely Separate HRX Business Website Routes */}
+      <Route element={<BusinessPublicLayout />}>
+        <Route path="/business" element={<BusinessLandingPage />} />
+        <Route
+          path="/business/what-we-do"
+          element={<BusinessTopicPage section="what-we-do" />}
+        />
+        <Route
+          path="/business/what-we-do/:slug"
+          element={<BusinessTopicPage section="what-we-do" />}
+        />
+        <Route
+          path="/business/how-we-do-it"
+          element={<BusinessTopicPage section="how-we-do-it" />}
+        />
+        <Route
+          path="/business/how-we-do-it/:slug"
+          element={<BusinessTopicPage section="how-we-do-it" />}
+        />
+        <Route
+          path="/business/ai-transformations"
+          element={<BusinessTopicPage section="ai-transformations" />}
+        />
+        <Route
+          path="/business/ai-transformations/:slug"
+          element={<BusinessTopicPage section="ai-transformations" />}
+        />
+        <Route path="/business/resources" element={<BusinessResourcesPage />} />
+        <Route path="/business/resources/:slug" element={<BusinessResourcesPage />} />
+        <Route path="/business/plans" element={<BusinessPlansPage />} />
+        <Route path="/business/courses" element={<BusinessPublicCatalogPage />} />
+        <Route
+          path="/business/courses/:courseId"
+          element={<BusinessPublicCourseDetailPage />}
+        />
+        <Route path="/business/sign-in" element={<BusinessSignInPage />} />
+        <Route path="/business/get-started" element={<BusinessGetStartedPage />} />
+        <Route
+          path="/business/invitations/accept"
+          element={<BusinessInvitationAcceptPage />}
+        />
+      </Route>
+
+      {/* Protected HRX Business Organization Dashboard Routes */}
+      <Route path="/business/dashboard" element={<BusinessWorkspaceLayout />}>
+        <Route index element={<BusinessDashboardPage />} />
+        <Route path="my-learning" element={<BusinessMyLearningPage />} />
+        <Route path="assignments" element={<BusinessAssignmentsPage />} />
+        <Route path="quizzes" element={<BusinessQuizzesPage />} />
+        <Route path="certificates" element={<BusinessCertificatesPage />} />
+        <Route path="courses" element={<BusinessCoursesPage />} />
+        <Route path="courses/:courseId" element={<BusinessCourseDetailPage />} />
+        <Route path="learning-paths" element={<BusinessLearningPathsPage />} />
+        <Route path="people" element={<BusinessPeoplePage />} />
+        <Route path="analytics" element={<BusinessAnalyticsPage />} />
+        <Route path="settings" element={<BusinessSettingsPage />} />
+        <Route path="subscription" element={<BusinessSubscriptionPage />} />
+      </Route>
+      <Route
+        path="/business/workspace/*"
+        element={<Navigate to="/business/dashboard" replace />}
+      />
 
       {/* Protected Learner Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="learner" />}>
@@ -347,7 +434,9 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <BusinessAuthProvider>
+          <AppRoutes />
+        </BusinessAuthProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -24,10 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
-import {
- 
-  useDemoCodingExercises,
-} from "@/data/codingExercisesDemoStore";
+import { getBackendCourseId } from "@/data/demoCourseBackendMap";
 import {
   appendDemoAttendance,
   useDemoPlatformStore,
@@ -37,6 +34,7 @@ import {
   fetchLearnerCourseExercises,
   type LearnerCodingExerciseRecord,
 } from "@/lib/coding-exercises-api";
+import { fetchCourseById, type CourseRecord } from "@/lib/courses-api";
 import { cn } from "@/lib/utils";
 
 /** Focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
@@ -45,58 +43,84 @@ export function LearnerCoursePlayerPage() {
   const { enrollments, toggleModuleComplete, enrollCourse } = useLearnerDemo();
   const { courses: demoStoreCourses } = useDemoPlatformStore();
 
-  const course = demoStoreCourses.find((c) => c.id === courseId);
+  const demoCourse = demoStoreCourses.find((c) => c.id === courseId);
+  const [liveCourse, setLiveCourse] = useState<CourseRecord | null>(null);
+  const course = demoCourse ?? liveCourse;
+  const backendCourseId = getBackendCourseId(courseId) ?? courseId;
   const enrollment = enrollments.find((e) => e.courseId === courseId);
 
   const [selectedLessonIndex, setSelectedLessonIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [curriculumExpanded, setCurriculumExpanded] = useState(true);
+  const [sidebarTab, setSidebarTab] = useState<"curriculum" | "coding">("curriculum");
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [apiExercises, setApiExercises] = useState<
-    LearnerCodingExerciseRecord[] | null
-  >(null);
+    LearnerCodingExerciseRecord[]
+  >([]);
+  const [exercisesLoading, setExercisesLoading] = useState(false);
   const [passedExerciseIds, setPassedExerciseIds] = useState<Record<string, boolean>>({});
-  useDemoCodingExercises();
 
   useEffect(() => {
-    if (!courseId || !enrollment) return;
+    if (demoCourse || !courseId) return;
     let active = true;
-    fetchLearnerCourseExercises(courseId)
-      .then((items) => {
-        if (active) setApiExercises(items);
+    fetchCourseById(courseId)
+      .then((res) => {
+        if (active) setLiveCourse(res);
       })
       .catch(() => {
-        if (active) setApiExercises(null);
+        if (active) setLiveCourse(null);
       });
     return () => {
       active = false;
     };
-  }, [courseId, enrollment]);
+  }, [courseId, demoCourse]);
 
- const codingExercises = useMemo(() => {
-  if (!courseId || !enrollment) return [];
-  return apiExercises ?? [];
-}, [apiExercises, courseId, enrollment]);
+  useEffect(() => {
+    if (!backendCourseId) return;
+    let active = true;
+    setExercisesLoading(true);
+    setSelectedExerciseId(null);
+    setSidebarTab("curriculum");
+    fetchLearnerCourseExercises(backendCourseId)
+      .then((items) => {
+        if (active) setApiExercises(items);
+      })
+      .catch(() => {
+        if (active) setApiExercises([]);
+      })
+      .finally(() => {
+        if (active) setExercisesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [backendCourseId]);
+
+  const codingExercises = useMemo(() => {
+    return apiExercises;
+  }, [apiExercises]);
 
   const curriculumItems = useMemo(() => {
-    if (!enrollment) return [];
-    const videoLessons = enrollment.modules.map((mod) => ({
-      id: mod.id,
-      title: mod.title,
-      durationLabel: mod.durationLabel,
-      completed: mod.completed,
-      kind: "video" as const,
-      exercise: null as LearnerCodingExerciseRecord | null,
-    }));
-    const exerciseLessons = codingExercises.map((ex) => ({
-      id: `coding-${ex.id}`,
-      title: ex.lesson_title || ex.title,
-      durationLabel: `Coding · ${ex.language.toUpperCase()}`,
-      completed: Boolean(passedExerciseIds[ex.id]),
-      kind: "coding" as const,
-      exercise: ex,
-    }));
-    return [...videoLessons, ...exerciseLessons];
-  }, [codingExercises, enrollment, passedExerciseIds]);
+    if (enrollment) {
+      return enrollment.modules.map((mod) => ({
+        id: mod.id,
+        title: mod.title,
+        durationLabel: mod.durationLabel,
+        completed: mod.completed,
+      }));
+    }
+    if (liveCourse) {
+      return [
+        {
+          id: `live-intro-${liveCourse.id}`,
+          title: `${liveCourse.title} — Course Overview`,
+          durationLabel: `${Math.max(15, liveCourse.duration_minutes ?? 30)}m`,
+          completed: false,
+        },
+      ];
+    }
+    return [];
+  }, [enrollment, liveCourse]);
 
   if (!course) {
     return (
@@ -116,7 +140,7 @@ export function LearnerCoursePlayerPage() {
     );
   }
 
-  if (!enrollment) {
+  if (!enrollment && !liveCourse) {
     return (
       <EmptyState
         icon={PlayCircle}
@@ -143,14 +167,23 @@ export function LearnerCoursePlayerPage() {
     );
   }
 
-  const stats = computeEnrollmentStats(enrollment);
+  const stats = enrollment
+    ? computeEnrollmentStats(enrollment)
+    : {
+        totalModules: curriculumItems.length,
+        completedModules: 0,
+        progressPct: 0,
+      };
   const safeIndex = Math.min(
     selectedLessonIndex,
     Math.max(0, curriculumItems.length - 1)
   );
   const activeLesson = curriculumItems[safeIndex];
+  const activeCodingExercise =
+    codingExercises.find((ex) => ex.id === selectedExerciseId) ?? null;
 
   const handleToggleLessonComplete = (moduleId: string) => {
+    if (!enrollment) return;
     const target = enrollment.modules.find((m) => m.id === moduleId);
     const becomingComplete = target ? !target.completed : true;
     toggleModuleComplete(course.id, moduleId);
@@ -203,11 +236,11 @@ export function LearnerCoursePlayerPage() {
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
         {/* Video / Lesson Stage or Coding Workspace */}
         <div className="min-w-0 space-y-4 lg:col-span-8">
-          {activeLesson?.kind === "coding" && activeLesson.exercise ? (
+          {activeCodingExercise ? (
             <div className="space-y-4">
               <CodingExerciseWorkspace
-                courseId={course.id}
-                exercise={activeLesson.exercise}
+                courseId={backendCourseId}
+                exercise={activeCodingExercise}
                 onExercisePassed={(exId) =>
                   setPassedExerciseIds((prev) => ({ ...prev, [exId]: true }))
                 }
@@ -217,30 +250,14 @@ export function LearnerCoursePlayerPage() {
                   type="button"
                   variant="outline"
                   size="xs"
-                  disabled={safeIndex === 0}
-                  onClick={() => {
-                    setSelectedLessonIndex((i) => Math.max(0, i - 1));
-                    setIsPlaying(false);
-                  }}
+                  onClick={() => setSelectedExerciseId(null)}
                 >
                   <ArrowLeft className="size-3.5" />
-                  <span>Previous Lesson</span>
+                  <span>Back to Video Lesson</span>
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={safeIndex >= curriculumItems.length - 1}
-                  onClick={() => {
-                    setSelectedLessonIndex((i) =>
-                      Math.min(curriculumItems.length - 1, i + 1)
-                    );
-                    setIsPlaying(false);
-                  }}
-                >
-                  <span>Next Lesson</span>
-                  <ArrowRight className="size-3.5" />
-                </Button>
+                <span className="text-xs text-[#64748B]">
+                  Course Language: <strong className="uppercase text-[#171717]">{activeCodingExercise.language}</strong>
+                </span>
               </div>
             </div>
           ) : (
@@ -362,99 +379,177 @@ export function LearnerCoursePlayerPage() {
           )}
         </div>
 
-        {/* Expandable Curriculum Modules & Lessons List */}
+        {/* Expandable Curriculum Modules & Course Coding Exercises Panel */}
         <div className="min-w-0 lg:col-span-4">
           <Card className="border-[#E2E8F0] bg-white">
             <CardHeader className="border-b border-[#E2E8F0] pb-3">
-              <button
-                type="button"
-                onClick={() => setCurriculumExpanded((prev) => !prev)}
-                className="flex w-full items-center justify-between gap-2 text-left"
-              >
-                <CardTitle className="text-sm font-bold text-[#171717]">
-                  Course Content ({curriculumItems.length} Lessons)
-                </CardTitle>
-                {curriculumExpanded ? (
-                  <ChevronDown className="size-4 text-[#64748B]" />
-                ) : (
-                  <ChevronRight className="size-4 text-[#64748B]" />
-                )}
-              </button>
+              {codingExercises.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab("curriculum")}
+                    className={cn(
+                      "flex-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors",
+                      sidebarTab === "curriculum"
+                        ? "bg-[#6D28D9] text-white"
+                        : "bg-[#F8FAFC] text-[#475569] hover:text-[#171717]"
+                    )}
+                  >
+                    Course Content ({curriculumItems.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab("coding")}
+                    className={cn(
+                      "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors",
+                      sidebarTab === "coding"
+                        ? "bg-[#6D28D9] text-white"
+                        : "bg-[#F5F3FF] text-[#6D28D9] hover:bg-[#EDE9FE]"
+                    )}
+                  >
+                    <Code2 className="size-3.5" />
+                    <span>Coding Exercises ({codingExercises.length})</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setCurriculumExpanded((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <CardTitle className="text-sm font-bold text-[#171717]">
+                    Course Content ({curriculumItems.length} Lessons)
+                  </CardTitle>
+                  {curriculumExpanded ? (
+                    <ChevronDown className="size-4 text-[#64748B]" />
+                  ) : (
+                    <ChevronRight className="size-4 text-[#64748B]" />
+                  )}
+                </button>
+              )}
             </CardHeader>
-            {curriculumExpanded && (
+
+            {sidebarTab === "coding" && codingExercises.length > 0 ? (
               <CardContent className="space-y-2 p-3">
-                {curriculumItems.map((mod, idx) => {
-                  const isActive = idx === safeIndex;
-                  return (
-                    <div
-                      key={mod.id}
-                      className={cn(
-                        "flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors",
-                        isActive
-                          ? "border-[#DDD6FE] bg-[#F5F3FF]"
-                          : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
-                      )}
-                    >
+                {exercisesLoading ? (
+                  <p className="py-4 text-center text-xs text-[#64748B]">
+                    Loading course coding exercises...
+                  </p>
+                ) : (
+                  codingExercises.map((ex, idx) => {
+                    const isSelected = ex.id === selectedExerciseId;
+                    const isPassed = Boolean(passedExerciseIds[ex.id]);
+                    return (
                       <button
+                        key={ex.id}
                         type="button"
                         onClick={() => {
-                          setSelectedLessonIndex(idx);
+                          setSelectedExerciseId(ex.id);
                           setIsPlaying(false);
                         }}
-                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                        className={cn(
+                          "flex w-full items-start justify-between gap-2 rounded-lg border p-2.5 text-left text-xs transition-colors",
+                          isSelected
+                            ? "border-[#6D28D9] bg-[#F5F3FF]"
+                            : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
+                        )}
                       >
-                        <span className="mt-0.5 shrink-0">
-                          {mod.completed ? (
-                            <CheckCircle2 className="size-4 text-[#16A34A]" />
-                          ) : mod.kind === "coding" ? (
-                            <Code2
-                              className={cn(
-                                "size-4",
-                                isActive ? "text-[#6D28D9]" : "text-[#6D28D9]/80"
-                              )}
-                            />
-                          ) : (
-                            <Circle
-                              className={cn(
-                                "size-4",
-                                isActive ? "text-[#6D28D9]" : "text-[#94A3B8]"
-                              )}
-                            />
-                          )}
-                        </span>
-                        <span className="min-w-0">
-                          <span
-                            className={cn(
-                              "block truncate font-semibold",
-                              isActive ? "text-[#6D28D9]" : "text-[#171717]"
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <span className="mt-0.5 shrink-0">
+                            {isPassed ? (
+                              <CheckCircle2 className="size-4 text-[#16A34A]" />
+                            ) : (
+                              <Code2 className="size-4 text-[#6D28D9]" />
                             )}
-                          >
-                            {idx + 1}. {mod.title}
                           </span>
-                          <span className="text-[11px] text-[#64748B]">
-                            {mod.durationLabel}
-                          </span>
-                        </span>
-                      </button>
-
-                      {mod.kind === "video" ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleLessonComplete(mod.id)}
-                          aria-label={`Toggle completion for ${mod.title}`}
-                          className="shrink-0 rounded border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#64748B] hover:border-[#6D28D9] hover:text-[#6D28D9]"
-                        >
-                          {mod.completed ? "Done" : "Mark"}
-                        </button>
-                      ) : (
+                          <div className="min-w-0">
+                            <p
+                              className={cn(
+                                "truncate font-semibold",
+                                isSelected ? "text-[#6D28D9]" : "text-[#171717]"
+                              )}
+                            >
+                              {idx + 1}. {ex.lesson_title || ex.title}
+                            </p>
+                            <p className="text-[11px] text-[#64748B]">
+                              {ex.language.toUpperCase()} · {ex.difficulty} · {ex.max_score} pts
+                            </p>
+                          </div>
+                        </div>
                         <Badge variant="brand" className="shrink-0 text-[10px]">
                           Exercise
                         </Badge>
-                      )}
-                    </div>
-                  );
-                })}
+                      </button>
+                    );
+                  })
+                )}
               </CardContent>
+            ) : (
+              curriculumExpanded && (
+                <CardContent className="space-y-2 p-3">
+                  {curriculumItems.map((mod, idx) => {
+                    const isActive = !activeCodingExercise && idx === safeIndex;
+                    return (
+                      <div
+                        key={mod.id}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors",
+                          isActive
+                            ? "border-[#DDD6FE] bg-[#F5F3FF]"
+                            : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedExerciseId(null);
+                            setSelectedLessonIndex(idx);
+                            setIsPlaying(false);
+                          }}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                        >
+                          <span className="mt-0.5 shrink-0">
+                            {mod.completed ? (
+                              <CheckCircle2 className="size-4 text-[#16A34A]" />
+                            ) : (
+                              <Circle
+                                className={cn(
+                                  "size-4",
+                                  isActive ? "text-[#6D28D9]" : "text-[#94A3B8]"
+                                )}
+                              />
+                            )}
+                          </span>
+                          <span className="min-w-0">
+                            <span
+                              className={cn(
+                                "block truncate font-semibold",
+                                isActive ? "text-[#6D28D9]" : "text-[#171717]"
+                              )}
+                            >
+                              {idx + 1}. {mod.title}
+                            </span>
+                            <span className="text-[11px] text-[#64748B]">
+                              {mod.durationLabel}
+                            </span>
+                          </span>
+                        </button>
+
+                        {enrollment && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleLessonComplete(mod.id)}
+                            aria-label={`Toggle completion for ${mod.title}`}
+                            className="shrink-0 rounded border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#64748B] hover:border-[#6D28D9] hover:text-[#6D28D9]"
+                          >
+                            {mod.completed ? "Done" : "Mark"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              )
             )}
           </Card>
         </div>

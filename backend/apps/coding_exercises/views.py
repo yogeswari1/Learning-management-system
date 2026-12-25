@@ -1,5 +1,7 @@
 
 """API views for Super Admin and Learner Coding Exercises."""
+import uuid
+
 from rest_framework.pagination import PageNumberPagination
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -43,11 +45,26 @@ from .services.judge0 import (
 # =========================================================
 
 def get_active_course_access(user, course_id):
-    """Check whether learner has active access to a course."""
-    return LearnerCourseAccess.objects.filter(
+    """Check whether learner has active access via LearnerCourseAccess or Enrollment."""
+    access = LearnerCourseAccess.objects.filter(
         learner=user,
         course_id=str(course_id),
         status="active",
+    ).first()
+    if access:
+        return access
+
+    try:
+        course_uuid = uuid.UUID(str(course_id))
+    except (ValueError, TypeError):
+        return None
+
+    from apps.enrollments.models import Enrollment
+
+    return Enrollment.objects.filter(
+        learner=user,
+        course_id=course_uuid,
+        status__in=[Enrollment.Status.ACTIVE, Enrollment.Status.COMPLETED],
     ).first()
 
 

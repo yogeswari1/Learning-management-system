@@ -79,6 +79,12 @@ export function PublicLayout() {
             >
               Explore Courses
             </Link>
+            <Link
+              to="/business"
+              className="whitespace-nowrap font-semibold text-[#171717] transition-colors hover:text-[#6D28D9]"
+            >
+              HRX Business
+            </Link>
             <a
               href="/welcome#categories"
               className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
@@ -168,6 +174,13 @@ export function PublicLayout() {
                 className="rounded-md px-3 py-2 hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
               >
                 Explore Courses
+              </Link>
+              <Link
+                to="/business"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-3 py-2 font-semibold text-[#6D28D9] hover:bg-[#F5F3FF]"
+              >
+                HRX Business
               </Link>
               <a
                 href="/welcome#categories"

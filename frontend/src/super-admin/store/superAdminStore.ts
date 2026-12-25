@@ -51,6 +51,11 @@ import type {
   SaUserStatus,
 } from "@/super-admin/types";
 import {
+  approveLiveOnboardingRequest,
+  rejectLiveOnboardingRequest,
+  tryFetchLiveOrganizationsAndRequests,
+} from "@/super-admin/services/superAdminApi";
+import {
   addDaysIso,
   ALLOWED_TICKET_TRANSITIONS,
   computeSubscriptionStatus,
@@ -1002,9 +1007,68 @@ export const saActions = {
     return { ok: true };
   },
 
+  async syncLiveOrganizations() {
+    const liveOrgs = await tryFetchLiveOrganizationsAndRequests();
+    if (liveOrgs.length === 0) return;
+    updateState((prev) => {
+      const nonLive = prev.organizations.filter(
+        (o) => !o.id.startsWith("live-onb-") && !o.id.startsWith("live-org-")
+      );
+      return {
+        ...prev,
+        organizations: [...liveOrgs, ...nonLive],
+      };
+    });
+  },
+
   setOrganizationStatus(id: string, status: SaOrganizationStatus, actor = "Super Admin") {
     const existing = state.organizations.find((o) => o.id === id);
     if (!existing) return;
+
+    if (id.startsWith("live-onb-") && (status === "active" || status === "rejected")) {
+      const action =
+        status === "active"
+          ? approveLiveOnboardingRequest(id)
+          : rejectLiveOnboardingRequest(id);
+      void action.then(async (res) => {
+        if (!res.ok) {
+          pushSaToast({
+            type: "error",
+            title: "Approval update failed",
+            message: res.error ?? existing.name,
+          });
+          return;
+        }
+        updateState((prev) => ({
+          ...prev,
+          organizations: prev.organizations.map((o) =>
+            o.id === id ? { ...o, status } : o
+          ),
+          auditLogs: [
+            appendAudit(prev, {
+              action: `organization.${status}`,
+              module: "Organizations",
+              performedBy: actor,
+              entityType: "Organization",
+              entityId: id,
+              affectedEntity: `${existing.name} (${existing.code})`,
+              organizationName: existing.name,
+              status: status === "rejected" ? "warning" : "success",
+              details: `Business onboarding request status changed from '${existing.status}' to '${status}' in PostgreSQL.`,
+            }),
+            ...prev.auditLogs,
+          ],
+        }));
+        pushSaToast({
+          type: status === "rejected" ? "warning" : "success",
+          title: `Organization ${status}`,
+          message: existing.name,
+        });
+        await saActions.syncLiveOrganizations();
+      });
+      return;
+    }
+
     updateState((prev) => ({
       ...prev,
       organizations: prev.organizations.map((o) => (o.id === id ? { ...o, status } : o)),
