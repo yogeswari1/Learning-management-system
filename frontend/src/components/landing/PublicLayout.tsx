@@ -139,7 +139,7 @@ export function PublicLayout() {
         </div>
 
         {/* Secondary Domain-Based Category Navigation Row (hidden on Landing Page) */}
-        {location.pathname !== "/" && (
+        {location.pathname !== "/" && location.pathname !== "/welcome" && (
           <DomainCategoryBar
             exploreBasePath="/explore"
             onNavigate={() => setMobileMenuOpen(false)}
