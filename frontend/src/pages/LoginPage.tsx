@@ -73,7 +73,14 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loginRole, setLoginRole] = useState<"super_admin" | "learner">("super_admin");
+  const [loginRole, setLoginRole] = useState<"super_admin" | "learner">(() => {
+    const params = new URLSearchParams(location.search);
+    const next = params.get("next") || "";
+    const stateFrom = (location.state as LocationState | null)?.from?.pathname || "";
+    return next.startsWith("/learn") || stateFrom.startsWith("/learn")
+      ? "learner"
+      : "super_admin";
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -84,7 +91,13 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
   >(null);
 
   const locationState = location.state as LocationState | null;
-  const fromPath = locationState?.from?.pathname;
+  const searchParams = new URLSearchParams(location.search);
+  const nextParam = searchParams.get("next");
+  const safeNext =
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+      ? nextParam
+      : null;
+  const fromPath = locationState?.from?.pathname || safeNext || undefined;
   const learnerRedirectTo =
     fromPath &&
     (fromPath.startsWith("/learn") || fromPath === "/team/register")
@@ -411,7 +424,11 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
             <p className="text-center text-xs text-[#64748B]">
               New learner?{" "}
               <Link
-                to="/learn/register"
+                to={
+                  safeNext
+                    ? `/learn/register?next=${encodeURIComponent(safeNext)}`
+                    : "/learn/register"
+                }
                 className="font-semibold text-[#6D28D9] hover:underline"
               >
                 Register as Learner

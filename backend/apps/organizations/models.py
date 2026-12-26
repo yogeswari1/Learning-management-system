@@ -890,6 +890,14 @@ class TeamSubscription(UUIDTimeStampedModel):
 
     started_at = models.DateTimeField(null=True, blank=True)
     current_period_end = models.DateTimeField(null=True, blank=True)
+    is_renewal = models.BooleanField(default=False)
+    renewal_of = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="renewals",
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -1022,6 +1030,7 @@ class TeamPlanPricing(UUIDTimeStampedModel):
 
     def __str__(self):
         return f"Team Plan - {self.currency} {self.price_per_seat} per seat/year"
+
 
 
 class EmployeeCourseAssignment(UUIDTimeStampedModel):
@@ -1176,3 +1185,172 @@ class EmployeeLearningSession(UUIDTimeStampedModel):
 
     def __str__(self):
         return f"{self.employee.email} - {self.course.title} ({self.active_seconds}s)"
+
+
+
+class TeamInvitation(UUIDTimeStampedModel):
+    """Single-use, expiring invitation for a learner to join an organization."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        CANCELLED = "cancelled", "Cancelled"
+        EXPIRED = "expired", "Expired"
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="team_invitations",
+    )
+
+    email = models.EmailField(max_length=255, db_index=True)
+
+    role = models.CharField(
+        max_length=20,
+        choices=OrganizationMembership.Role.choices,
+        default=OrganizationMembership.Role.MEMBER,
+    )
+
+    # Only the SHA-256 hash of the cryptographically generated token is stored.
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+    )
+
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sent_team_invitations",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+
+    expires_at = models.DateTimeField(db_index=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accepted_team_invitations",
+    )
+    declined_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    send_count = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "email"],
+                condition=Q(status="pending"),
+                name="unique_pending_org_invitation_email",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["organization", "status"],
+                name="team_inv_org_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.email} -> {self.organization.name} ({self.status})"
+
+
+class TeamCourseAssignment(UUIDTimeStampedModel):
+    """Links an eligible LMS course assigned through a Team Plan to a member."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        REVOKED = "revoked", "Revoked"
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="team_course_assignments",
+    )
+
+    team_subscription = models.ForeignKey(
+        TeamSubscription,
+        on_delete=models.PROTECT,
+        related_name="course_assignments",
+    )
+
+    course = models.ForeignKey(
+        "lms.Course",
+        on_delete=models.PROTECT,
+        related_name="team_assignments",
+    )
+
+    membership = models.ForeignKey(
+        OrganizationMembership,
+        on_delete=models.CASCADE,
+        related_name="course_assignments",
+    )
+
+    # Reuses the existing LMS CourseEnrollment record when applicable.
+    enrollment = models.ForeignKey(
+        "lms.CourseEnrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="team_assignments",
+    )
+
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_team_courses",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        db_index=True,
+    )
+
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revoked_team_courses",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "membership", "course"],
+                condition=Q(status="active"),
+                name="unique_active_team_course_assignment",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["organization", "status"],
+                name="team_ca_org_status_idx",
+            ),
+            models.Index(
+                fields=["membership", "status"],
+                name="team_ca_member_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.course.title} -> {self.membership.email} ({self.status})"

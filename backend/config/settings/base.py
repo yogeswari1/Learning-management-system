@@ -212,3 +212,22 @@ JUDGE0_API_URL = os.environ.get("JUDGE0_API_URL", "").strip().rstrip("/")
 JUDGE0_API_KEY = os.environ.get("JUDGE0_API_KEY", "").strip()
 JUDGE0_API_HOST = os.environ.get("JUDGE0_API_HOST", "").strip()
 JUDGE0_TIMEOUT_SECONDS = float(os.environ.get("JUDGE0_TIMEOUT_SECONDS", "20"))
+
+# ==============================================================================
+# Team Plan & Invitation Email Configuration
+# ==============================================================================
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
+TEAM_INVITATION_EXPIRY_DAYS = int(os.environ.get("TEAM_INVITATION_EXPIRY_DAYS", "7"))
+
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "").strip() or (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if os.environ.get("EMAIL_HOST", "").strip()
+    else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").strip().lower() in {"1", "true", "yes"}
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").strip().lower() in {"1", "true", "yes"}
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "HRX Learning <noreply@hrxlearning.local>").strip()

@@ -124,6 +124,9 @@ class SeedProductionInstructorDemoTests(TestCase):
 
     @override_settings(DEBUG=False, DATABASES=PROD_DB_OVERRIDE)
     def test_idempotent_duplicate_execution(self) -> None:
+        from apps.instructors.demo_courses_catalog import STATUS_COURSE_TEMPLATES
+
+        expected_courses = 3 + sum(len(courses) for courses in STATUS_COURSE_TEMPLATES.values())
         out1 = StringIO()
         out2 = StringIO()
         with patch.dict(os.environ, {"RENDER": "true"}):
@@ -134,7 +137,7 @@ class SeedProductionInstructorDemoTests(TestCase):
                 stdout=out1,
             )
             self.assertEqual(
-                Course.objects.filter(instructor=self.instructor).count(), 38
+                Course.objects.filter(instructor=self.instructor).count(), expected_courses
             )
             self.assertEqual(CourseEnrollment.objects.count(), 6)
 
@@ -147,7 +150,7 @@ class SeedProductionInstructorDemoTests(TestCase):
         self.assertIn("'courses': 0", out2.getvalue())
         self.assertIn("'status_courses': 0", out2.getvalue())
         self.assertIn("'enrollments': 0", out2.getvalue())
-        self.assertEqual(Course.objects.filter(instructor=self.instructor).count(), 38)
+        self.assertEqual(Course.objects.filter(instructor=self.instructor).count(), expected_courses)
 
     @override_settings(DEBUG=False, DATABASES=PROD_DB_OVERRIDE)
     def test_rejects_conflicting_existing_section(self) -> None:

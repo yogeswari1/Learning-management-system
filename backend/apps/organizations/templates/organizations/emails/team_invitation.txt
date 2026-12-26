@@ -1,0 +1,11 @@
+Hello,
+
+{{ invited_by_name }} has invited you ({{ invited_email }}) to join {{ organization_name }} on HRX Learning as {{ role_label }}.
+
+Review and accept your invitation here:
+{{ invite_url }}
+
+This single-use invitation expires on {{ expires_at|date:"d M Y, H:i" }} UTC ({{ expiry_days }} days).
+Please sign in or register using {{ invited_email }} to accept.
+
+If you were not expecting this invitation, you can safely ignore this email.

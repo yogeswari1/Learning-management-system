@@ -1,5 +1,6 @@
 
 from django.db.models import Q
+from django.utils import timezone
 
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -7,7 +8,13 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsLearner
 from apps.enrollments.models import Enrollment as LegacyEnrollment
-from apps.lms.models import CourseEnrollment
+from apps.lms.models import Course, CourseEnrollment
+from apps.organizations.models import (
+    Organization,
+    OrganizationMembership,
+    TeamCourseAssignment,
+    TeamSubscription,
+)
 
 from .services import get_valid_organization_assignments
 
@@ -18,15 +25,31 @@ class LearnerMyLearningView(APIView):
     organization-assigned enrollments.
 
     Duplicate courses are merged using the shared course UUID.
-    Cancelled enrollments and expired/suspended/inactive org assignments are excluded.
+    Cancelled enrollments and expired, suspended, or inactive
+    organization assignments are excluded.
+    Team-sourced enrollments are included only while the organization's
+    Team Plan subscription, membership, and assignment remain active.
     """
 
     permission_classes = [IsAuthenticated, IsLearner]
 
     def get(self, request):
         user = request.user
+        now = timezone.now()
 
         active_statuses = ["active", "completed"]
+
+        active_team_course_ids = set(
+            TeamCourseAssignment.objects.filter(
+                course__status=Course.Status.PUBLISHED,
+                membership__user=user,
+                membership__status=OrganizationMembership.Status.ACTIVE,
+                organization__status=Organization.Status.ACTIVE,
+                team_subscription__status=TeamSubscription.Status.ACTIVE,
+                team_subscription__current_period_end__gt=now,
+                status=TeamCourseAssignment.Status.ACTIVE,
+            ).values_list("course_id", flat=True)
+        )
 
         lms_enrollments = (
             CourseEnrollment.objects
@@ -70,6 +93,12 @@ class LearnerMyLearningView(APIView):
 
         # LMS records are preferred when both systems contain the same course.
         for enrollment in lms_enrollments:
+            if (
+                enrollment.access_source == CourseEnrollment.AccessSource.TEAM
+                and enrollment.course_id not in active_team_course_ids
+            ):
+                continue
+
             course = enrollment.course
             course_id = str(course.id)
 
@@ -103,6 +132,7 @@ class LearnerMyLearningView(APIView):
                 "enrolled_at": enrollment.created_at,
                 "updated_at": enrollment.updated_at,
                 "source": "lms",
+                "access_source": enrollment.access_source,
                 "is_subscription_eligible": (
                     course.is_subscription_eligible
                 ),
@@ -174,6 +204,7 @@ class LearnerMyLearningView(APIView):
                 "enrolled_at": enrollment.created_at,
                 "updated_at": enrollment.updated_at,
                 "source": "legacy",
+                "access_source": "individual",
                 "is_subscription_eligible": False,
             }
 

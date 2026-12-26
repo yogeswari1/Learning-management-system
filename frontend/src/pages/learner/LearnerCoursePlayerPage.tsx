@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -34,6 +34,9 @@ import { computeEnrollmentStats } from "@/data/learnerDemoData";
 
 import {
   fetchLearnerCourseContent,
+  markLessonComplete,
+  markLessonIncomplete,
+  recordLectureActivity,
   type LearnerCourseContentResponse,
 } from "@/lib/subscriptions-api";
 import {
@@ -65,6 +68,8 @@ export function LearnerCoursePlayerPage() {
   return <DemoCoursePlayer courseId={courseId} />;
 }
 
+const VIDEO_PROGRESS_MILESTONES = [25, 50, 75, 90, 100] as const;
+
 function BackendCoursePlayer({
   courseId,
   routeCourseId,
@@ -74,11 +79,31 @@ function BackendCoursePlayer({
 }) {
   const [content, setContent] =
     useState<LearnerCourseContentResponse | null>(null);
+  const [savingLectureId, setSavingLectureId] =
+    useState<string | null>(null);
+  const [progressError, setProgressError] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedLectureId, setSelectedLectureId] = useState<string | null>(
     null
   );
+
+  // Per-lecture playback tracking refs (in-memory only, no localStorage).
+  // Prevents page visits, single play clicks, and seek jumps from recording noise.
+  const playbackRef = useRef<{
+    lectureId: string | null;
+    lastTime: number | null;
+    accumulatedSeconds: number;
+    startedSent: Set<string>;
+    milestonesSent: Set<string>;
+  }>({
+    lectureId: null,
+    lastTime: null,
+    accumulatedSeconds: 0,
+    startedSent: new Set(),
+    milestonesSent: new Set(),
+  });
 
   useEffect(() => {
     let active = true;
@@ -122,6 +147,152 @@ function BackendCoursePlayer({
   const activeLecture =
     lectures.find((lecture) => lecture.id === selectedLectureId) ??
     lectures[0];
+
+  const completedLectureIds =
+    content?.completed_lecture_ids ?? [];
+
+  function resetVideoTrackingForLecture(lectureId: string) {
+    if (playbackRef.current.lectureId !== lectureId) {
+      playbackRef.current.lectureId = lectureId;
+      playbackRef.current.lastTime = null;
+      playbackRef.current.accumulatedSeconds = 0;
+    }
+  }
+
+  function sendLectureStarted(lectureId: string, watchSeconds = 0) {
+    if (!content?.has_full_access) return;
+    if (playbackRef.current.startedSent.has(lectureId)) return;
+    playbackRef.current.startedSent.add(lectureId);
+
+    void recordLectureActivity(courseId, lectureId, {
+      activity_type: "lecture_started",
+      watch_seconds: Math.max(0, Math.round(watchSeconds)),
+    }).catch(() => {
+      // Allow retry later in the same session if request failed.
+      playbackRef.current.startedSent.delete(lectureId);
+    });
+  }
+
+  function sendVideoMilestone(
+    lectureId: string,
+    milestone: (typeof VIDEO_PROGRESS_MILESTONES)[number],
+    watchSeconds: number
+  ) {
+    if (!content?.has_full_access) return;
+    const key = `${lectureId}:${milestone}`;
+    if (playbackRef.current.milestonesSent.has(key)) return;
+    playbackRef.current.milestonesSent.add(key);
+
+    void recordLectureActivity(courseId, lectureId, {
+      activity_type: "video_progress",
+      progress_milestone: milestone,
+      watch_seconds: Math.max(5, Math.round(watchSeconds)),
+    }).catch(() => {
+      playbackRef.current.milestonesSent.delete(key);
+    });
+  }
+
+  function handleVideoTimeUpdate(
+    lectureId: string,
+    videoEl: HTMLVideoElement
+  ) {
+    if (!content?.has_full_access) return;
+    resetVideoTrackingForLecture(lectureId);
+
+    const currentTime = Number.isFinite(videoEl.currentTime)
+      ? videoEl.currentTime
+      : 0;
+    const duration = Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
+
+    if (playbackRef.current.lastTime !== null && !videoEl.paused) {
+      const delta = currentTime - playbackRef.current.lastTime;
+      // Only count continuous forward playback (ignore large seeks/jumps).
+      if (delta > 0 && delta <= 3) {
+        playbackRef.current.accumulatedSeconds += delta;
+      }
+    }
+    playbackRef.current.lastTime = currentTime;
+
+    const watched = playbackRef.current.accumulatedSeconds;
+    const startThreshold =
+      duration > 0
+        ? Math.min(15, Math.max(5, Math.floor(duration * 0.1)))
+        : 15;
+
+    if (watched >= startThreshold) {
+      sendLectureStarted(lectureId, watched);
+    }
+
+    if (duration > 0 && watched >= 5) {
+      const pct = (currentTime / duration) * 100;
+      for (const milestone of VIDEO_PROGRESS_MILESTONES) {
+        if (milestone < 100 && pct >= milestone) {
+          sendVideoMilestone(lectureId, milestone, watched);
+        }
+      }
+    }
+  }
+
+  function handleVideoEnded(lectureId: string) {
+    if (!content?.has_full_access) return;
+    resetVideoTrackingForLecture(lectureId);
+    const watched = playbackRef.current.accumulatedSeconds;
+    if (watched >= 5) {
+      sendLectureStarted(lectureId, watched);
+      sendVideoMilestone(lectureId, 100, watched);
+    }
+  }
+
+  function handleSelectLecture(lecture: (typeof lectures)[number]) {
+    setSelectedLectureId(lecture.id);
+    resetVideoTrackingForLecture(lecture.id);
+    // Do not treat video selection or initial load as meaningful learning.
+    // For non-video lectures, explicit click into a different lecture counts as starting it.
+    if (
+      content?.has_full_access &&
+      lecture.id !== activeLecture?.id &&
+      (lecture.lecture_type !== "video" || !lecture.video_url)
+    ) {
+      sendLectureStarted(lecture.id, 0);
+    }
+  }
+
+  async function handleLessonCompletion(lectureId: string) {
+    if (!content?.has_full_access || savingLectureId) return;
+
+    const isCompleted = completedLectureIds.includes(lectureId);
+
+    setSavingLectureId(lectureId);
+    setProgressError("");
+
+    try {
+      const result = isCompleted
+        ? await markLessonIncomplete(courseId, lectureId)
+        : await markLessonComplete(courseId, lectureId);
+
+      setContent((previous) => {
+        if (!previous) return previous;
+        const fallbackIds = isCompleted
+          ? previous.completed_lecture_ids.filter((id) => id !== lectureId)
+          : Array.from(new Set([...previous.completed_lecture_ids, lectureId]));
+        return {
+          ...previous,
+          completed_lecture_ids: result.completed_lecture_ids ?? fallbackIds,
+          completed_lessons: result.completed_lessons,
+          total_lessons: result.total_lessons,
+          progress_percent: result.progress_percent,
+        };
+      });
+    } catch (cause: unknown) {
+      setProgressError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to save lesson progress."
+      );
+    } finally {
+      setSavingLectureId(null);
+    }
+  }
 
   if (loading) {
     return <p className="p-6 text-sm text-[#64748B]">Loading course content…</p>;
@@ -167,6 +338,21 @@ function BackendCoursePlayer({
                 : "Free preview"}
           </p>
         </div>
+
+        {content.has_full_access && (
+          <div className="min-w-[180px] space-y-1">
+            <p className="text-sm font-semibold">
+              {content.progress_percent ?? 0}% complete
+            </p>
+            <p className="text-xs text-slate-300">
+              {content.completed_lessons ?? 0} of{" "}
+              {content.total_lessons ?? 0} lessons completed
+            </p>
+            <ProgressBar
+              value={content.progress_percent ?? 0}
+            />
+          </div>
+        )}
       </div>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
@@ -180,6 +366,18 @@ function BackendCoursePlayer({
                 controls
                 preload="metadata"
                 src={activeLecture.video_url}
+                onPlay={(event) => {
+                  resetVideoTrackingForLecture(activeLecture.id);
+                  playbackRef.current.lastTime = event.currentTarget.currentTime;
+                }}
+                onSeeked={(event) => {
+                  resetVideoTrackingForLecture(activeLecture.id);
+                  playbackRef.current.lastTime = event.currentTarget.currentTime;
+                }}
+                onTimeUpdate={(event) =>
+                  handleVideoTimeUpdate(activeLecture.id, event.currentTarget)
+                }
+                onEnded={() => handleVideoEnded(activeLecture.id)}
               >
                 Your browser does not support video playback.
               </video>
@@ -208,12 +406,46 @@ function BackendCoursePlayer({
                     {activeLecture.content_summary}
                   </p>
                 )}
+                {content.has_full_access && (
+                  <div className="space-y-2">
+                    <Button
+                      type="button"
+                      variant={
+                        completedLectureIds.includes(activeLecture.id)
+                          ? "outline"
+                          : "default"
+                      }
+                      disabled={savingLectureId !== null}
+                      onClick={() =>
+                        handleLessonCompletion(activeLecture.id)
+                      }
+                    >
+                      {completedLectureIds.includes(activeLecture.id) && (
+                        <CheckCircle2 className="mr-2 size-4" />
+                      )}
+
+                      {savingLectureId === activeLecture.id
+                        ? "Saving..."
+                        : completedLectureIds.includes(activeLecture.id)
+                          ? "Completed ? Mark Incomplete"
+                          : "Mark Lesson Complete"}
+                    </Button>
+
+                    {progressError && (
+                      <p className="text-sm text-red-600">
+                        {progressError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {activeLecture.resource_url && (
                   <a
                     className="text-sm font-semibold text-[#6D28D9] underline"
                     href={activeLecture.resource_url}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() => sendLectureStarted(activeLecture.id, 0)}
                   >
                     {activeLecture.resource_title || "Open lecture resource"}
                   </a>
@@ -240,7 +472,12 @@ function BackendCoursePlayer({
                     <button
                       key={lecture.id}
                       type="button"
-                      onClick={() => setSelectedLectureId(lecture.id)}
+                      onClick={() =>
+                        handleSelectLecture({
+                          ...lecture,
+                          sectionTitle: section.title,
+                        })
+                      }
                       className={cn(
                         "flex w-full items-start gap-2 rounded-lg border p-2.5 text-left text-xs",
                         activeLecture?.id === lecture.id
@@ -248,7 +485,11 @@ function BackendCoursePlayer({
                           : "border-[#E2E8F0] text-[#171717] hover:bg-[#F8FAFC]"
                       )}
                     >
-                      <PlayCircle className="mt-0.5 size-4 shrink-0" />
+                      {completedLectureIds.includes(lecture.id) ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
+                      ) : (
+                        <PlayCircle className="mt-0.5 size-4 shrink-0" />
+                      )}
                       <span>
                         <span className="block font-semibold">
                           {lecture.title}

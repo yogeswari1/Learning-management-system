@@ -10,6 +10,7 @@ from .models import (
     CourseQuestion,
     CourseReview,
     CourseSection,
+    LearningActivityEvent,
 )
 
 admin.site.register(Course)
@@ -21,3 +22,4 @@ admin.site.register(CourseEnrollment)
 admin.site.register(CourseReview)
 admin.site.register(CourseQuestion)
 admin.site.register(CourseAnnouncement)
+admin.site.register(LearningActivityEvent)

@@ -1,6 +1,13 @@
-"""Serializers for Organizations, Departments, Teams, Invitations, Learning Paths, and Analytics."""
+﻿"""Serializers for Organizations, Departments, Teams, Invitations, Learning Paths, and Analytics."""
 
 from __future__ import annotations
+
+from decimal import Decimal
+from apps.lms.models import Course as TeamCourse
+from .models import TeamCourseAssignment, TeamInvitation, TeamSubscriptionPayment
+from .permissions import get_user_org_role
+from .services import get_latest_subscription, get_seat_summary
+
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
@@ -885,9 +892,12 @@ class TeamSubscriptionSummarySerializer(serializers.ModelSerializer):
             "id",
             "seat_count",
             "billing_interval",
+            "price_per_seat",
             "agreed_amount",
             "currency",
             "status",
+            "is_renewal",
+            "renewal_of",
             "started_at",
             "current_period_end",
             "created_at",
@@ -933,12 +943,10 @@ class OrganizationRegistrationSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value):
         value = value.strip()
-
         if len(value) < 2:
             raise serializers.ValidationError(
                 "Organization name must contain at least 2 characters."
             )
-
         return value
 
     def validate_work_email(self, value):
@@ -946,32 +954,24 @@ class OrganizationRegistrationSerializer(serializers.ModelSerializer):
 
     def validate_contact_name(self, value):
         value = value.strip()
-
         if len(value) < 2:
             raise serializers.ValidationError(
                 "Contact name must contain at least 2 characters."
             )
-
         return value
 
     def validate_phone(self, value):
         value = value.strip()
-
         if len(value) < 7:
             raise serializers.ValidationError(
                 "Please enter a valid contact phone number."
             )
-
         return value
 
     def validate_industry(self, value):
         value = value.strip()
-
         if not value:
-            raise serializers.ValidationError(
-                "Industry is required."
-            )
-
+            raise serializers.ValidationError("Industry is required.")
         return value
 
     def validate(self, attrs):
@@ -986,12 +986,14 @@ class OrganizationRegistrationSerializer(serializers.ModelSerializer):
         ).exists()
 
         if existing:
-            raise serializers.ValidationError({
-                "organization": (
-                    "You already have a pending or active organization "
-                    "registration."
-                )
-            })
+            raise serializers.ValidationError(
+                {
+                    "organization": (
+                        "You already have a pending or active organization "
+                        "registration."
+                    )
+                }
+            )
 
         return attrs
 
@@ -1020,22 +1022,47 @@ class OrganizationRegistrationSerializer(serializers.ModelSerializer):
 
         # No amount is accepted from the frontend.
         # HRX must confirm the custom price separately.
+        pricing = TeamPlanPricing.objects.filter(
+            singleton_key=1,
+            is_active=True,
+        ).first()
+
+        if (
+            billing_interval == TeamSubscription.BillingInterval.YEARLY
+            and pricing
+            and pricing.price_per_seat
+            and pricing.price_per_seat > 0
+        ):
+            price_per_seat = pricing.price_per_seat
+            agreed_amount = price_per_seat * seat_count
+            currency = pricing.currency
+            subscription_status = TeamSubscription.Status.PENDING_PAYMENT
+        else:
+            price_per_seat = None
+            agreed_amount = None
+            currency = pricing.currency if pricing else "INR"
+            subscription_status = TeamSubscription.Status.PENDING_PRICING
+
         TeamSubscription.objects.create(
             organization=organization,
             seat_count=seat_count,
             billing_interval=billing_interval,
-            agreed_amount=None,
-            status=TeamSubscription.Status.PENDING_PRICING,
+            price_per_seat=price_per_seat,
+            agreed_amount=agreed_amount,
+            currency=currency,
+            status=subscription_status,
         )
 
         return organization
 
 
 class OrganizationDetailSerializer(serializers.ModelSerializer):
-    """Read-only organization information for its authenticated owner."""
+    """Read-only organization information for its owner or active member."""
 
     team_subscription = serializers.SerializerMethodField()
     member_count = serializers.SerializerMethodField()
+    seat_summary = serializers.SerializerMethodField()
+    my_role = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -1048,18 +1075,18 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             "industry",
             "requirements",
             "status",
+            "my_role",
             "member_count",
+            "seat_summary",
             "team_subscription",
             "created_at",
         )
         read_only_fields = fields
 
     def get_team_subscription(self, obj):
-        subscription = obj.team_subscriptions.first()
-
+        subscription = get_latest_subscription(obj)
         if subscription is None:
             return None
-
         return TeamSubscriptionSummarySerializer(subscription).data
 
     def get_member_count(self, obj):
@@ -1067,24 +1094,29 @@ class OrganizationDetailSerializer(serializers.ModelSerializer):
             status=OrganizationMembership.Status.ACTIVE
         ).count()
 
+    def get_seat_summary(self, obj):
+        return get_seat_summary(obj)
+
+    def get_my_role(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return get_user_org_role(user, obj)
+
 class PendingTeamSubscriptionSerializer(serializers.ModelSerializer):
-    """Display Team Plan registrations awaiting HRX pricing."""
+    """Display Team Plan registrations and renewals awaiting HRX pricing."""
 
     organization_name = serializers.CharField(
         source="organization.name",
         read_only=True,
     )
-
     organization_email = serializers.EmailField(
         source="organization.work_email",
         read_only=True,
     )
-
     contact_name = serializers.CharField(
         source="organization.contact_name",
         read_only=True,
     )
-
     owner_email = serializers.EmailField(
         source="organization.owner.email",
         read_only=True,
@@ -1102,18 +1134,20 @@ class PendingTeamSubscriptionSerializer(serializers.ModelSerializer):
             "billing_interval",
             "currency",
             "status",
+            "is_renewal",
+            "renewal_of",
             "created_at",
         )
         read_only_fields = fields
 
 
 class TeamSubscriptionPricingSerializer(serializers.Serializer):
-    """Accept HRX-confirmed annual per-seat pricing."""
+    """Accept HRX-confirmed per-seat pricing."""
 
     price_per_seat = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
-        min_value=0.01,
+        min_value=Decimal("0.01"),
     )
 
 class TeamPlanPricingSerializer(serializers.ModelSerializer):
@@ -1161,21 +1195,30 @@ class TeamSubscriptionPaymentSerializer(serializers.ModelSerializer):
         source="team_subscription.organization.name",
         read_only=True,
     )
-
     submitted_by_email = serializers.EmailField(
         source="submitted_by.email",
         read_only=True,
     )
+    reviewed_by_email = serializers.SerializerMethodField()
+    is_renewal = serializers.BooleanField(
+        source="team_subscription.is_renewal",
+        read_only=True,
+    )
+    subscription_status = serializers.CharField(
+        source="team_subscription.status",
+        read_only=True,
+    )
 
     class Meta:
-        from .models import TeamSubscriptionPayment
-
         model = TeamSubscriptionPayment
         fields = [
             "id",
             "team_subscription",
             "organization_name",
             "submitted_by_email",
+            "reviewed_by_email",
+            "is_renewal",
+            "subscription_status",
             "amount",
             "currency",
             "payment_method",
@@ -1188,31 +1231,31 @@ class TeamSubscriptionPaymentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_reviewed_by_email(self, obj):
+        return obj.reviewed_by.email if obj.reviewed_by else None
 
-class SubmitTeamSubscriptionPaymentSerializer(
-    serializers.Serializer
-):
+
+class SubmitTeamSubscriptionPaymentSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(
         choices=["upi", "bank_transfer"],
     )
-
     utr_number = serializers.CharField(
         max_length=100,
         trim_whitespace=True,
     )
-
     proof_image = serializers.FileField()
 
     def validate_utr_number(self, value):
-        from .models import TeamSubscriptionPayment
-
+        if not value or len(value) < 4:
+            raise serializers.ValidationError(
+                "Enter a valid UTR or transaction reference number."
+            )
         if TeamSubscriptionPayment.objects.filter(
             utr_number__iexact=value
         ).exists():
             raise serializers.ValidationError(
                 "This UTR number has already been submitted."
             )
-
         return value
 
     def validate_proof_image(self, value):
@@ -1223,26 +1266,298 @@ class SubmitTeamSubscriptionPaymentSerializer(
             ".webp",
             ".pdf",
         )
-
-        if not value.name.lower().endswith(
-            allowed_extensions
-        ):
+        if not value.name.lower().endswith(allowed_extensions):
             raise serializers.ValidationError(
                 "Upload JPG, JPEG, PNG, WEBP or PDF only."
             )
-
         if value.size > 5 * 1024 * 1024:
             raise serializers.ValidationError(
                 "Payment proof must not exceed 5 MB."
             )
-
         return value
 
 
-class RejectTeamSubscriptionPaymentSerializer(
-    serializers.Serializer
-):
+class RejectTeamSubscriptionPaymentSerializer(serializers.Serializer):
     reason = serializers.CharField(
         max_length=1000,
         trim_whitespace=True,
     )
+
+    def validate_reason(self, value):
+        if not value:
+            raise serializers.ValidationError("Rejection reason is required.")
+        return value
+
+
+class OrganizationMemberSerializer(serializers.ModelSerializer):
+    """Read-only serializer for organization memberships."""
+
+    user_id = serializers.UUIDField(source="user.id", read_only=True, allow_null=True)
+    full_name = serializers.SerializerMethodField()
+    role_display = serializers.CharField(source="get_role_display", read_only=True)
+
+    class Meta:
+        model = OrganizationMembership
+        fields = (
+            "id",
+            "user_id",
+            "full_name",
+            "email",
+            "role",
+            "role_display",
+            "status",
+            "joined_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_full_name(self, obj):
+        if obj.user and obj.user.full_name:
+            return obj.user.full_name
+        return obj.email.split("@", 1)[0]
+
+
+class TeamInvitationSerializer(serializers.ModelSerializer):
+    """Read-only invitation serializer — never exposes raw tokens or token hashes."""
+
+    role_display = serializers.CharField(source="get_role_display", read_only=True)
+    invited_by_name = serializers.SerializerMethodField()
+    invited_by_email = serializers.SerializerMethodField()
+    is_expired = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamInvitation
+        fields = (
+            "id",
+            "email",
+            "role",
+            "role_display",
+            "status",
+            "invited_by_name",
+            "invited_by_email",
+            "expires_at",
+            "is_expired",
+            "accepted_at",
+            "declined_at",
+            "cancelled_at",
+            "last_sent_at",
+            "send_count",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_invited_by_name(self, obj):
+        if obj.invited_by and obj.invited_by.full_name:
+            return obj.invited_by.full_name
+        return obj.invited_by.email if obj.invited_by else ""
+
+    def get_invited_by_email(self, obj):
+        return obj.invited_by.email if obj.invited_by else ""
+
+    def get_is_expired(self, obj):
+        return bool(obj.expires_at and obj.expires_at <= timezone.now())
+
+
+class CreateTeamInvitationSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=255)
+    role = serializers.ChoiceField(
+        choices=[
+            (OrganizationMembership.Role.MEMBER, "Member"),
+            (OrganizationMembership.Role.ADMIN, "Organization Admin"),
+        ],
+        default=OrganizationMembership.Role.MEMBER,
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class EligibleTeamCourseSerializer(serializers.ModelSerializer):
+    instructor_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamCourse
+        fields = (
+            "id",
+            "title",
+            "subtitle",
+            "category",
+            "level",
+            "duration_label",
+            "thumbnail_url",
+            "instructor_name",
+            "is_subscription_eligible",
+        )
+        read_only_fields = fields
+
+    def get_instructor_name(self, obj):
+        return obj.instructor.full_name if obj.instructor else "HRX Instructor"
+
+
+class TeamCourseAssignmentSerializer(serializers.ModelSerializer):
+    course_id = serializers.UUIDField(source="course.id", read_only=True)
+    course_title = serializers.CharField(source="course.title", read_only=True)
+    course_category = serializers.CharField(source="course.category", read_only=True)
+    membership_id = serializers.UUIDField(source="membership.id", read_only=True)
+    member_name = serializers.SerializerMethodField()
+    member_email = serializers.EmailField(source="membership.email", read_only=True)
+    assigned_by_email = serializers.SerializerMethodField()
+    enrollment_access_source = serializers.SerializerMethodField()
+    progress_percent = serializers.SerializerMethodField()
+    completed_lessons = serializers.SerializerMethodField()
+    total_lessons = serializers.SerializerMethodField()
+    learning_status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamCourseAssignment
+        fields = (
+            "id",
+            "course_id",
+            "course_title",
+            "course_category",
+            "membership_id",
+            "member_name",
+            "member_email",
+            "assigned_by_email",
+            "status",
+            "enrollment_access_source",
+            "progress_percent",
+            "completed_lessons",
+            "total_lessons",
+            "learning_status",
+            "created_at",
+            "revoked_at",
+        )
+        read_only_fields = fields
+
+    def get_member_name(self, obj):
+        if obj.membership.user and obj.membership.user.full_name:
+            return obj.membership.user.full_name
+        return obj.membership.email.split("@", 1)[0]
+
+    def get_assigned_by_email(self, obj):
+        return obj.assigned_by.email if obj.assigned_by else ""
+
+    def get_total_lessons(self, obj):
+        from apps.lms.models import CourseLecture
+
+        return CourseLecture.objects.filter(
+            section__course=obj.course
+        ).count()
+
+    def get_completed_lessons(self, obj):
+        if not obj.enrollment:
+            return 0
+
+        return obj.enrollment.lecture_progress.count()
+
+    def get_progress_percent(self, obj):
+        total = self.get_total_lessons(obj)
+
+        if total == 0:
+            return 0
+
+        completed = self.get_completed_lessons(obj)
+        return round((completed / total) * 100)
+
+    def get_learning_status(self, obj):
+        if obj.status != TeamCourseAssignment.Status.ACTIVE:
+            return "revoked"
+
+        total = self.get_total_lessons(obj)
+        completed = self.get_completed_lessons(obj)
+
+        if total > 0 and completed >= total:
+            return "completed"
+
+        if completed > 0:
+            return "in_progress"
+
+        return "not_started"
+
+    def get_enrollment_access_source(self, obj):
+        if obj.enrollment:
+            return obj.enrollment.access_source
+        return "legacy_individual"
+
+
+class CreateTeamCourseAssignmentSerializer(serializers.Serializer):
+    membership_id = serializers.UUIDField()
+    course_id = serializers.UUIDField()
+
+
+class RequestTeamRenewalSerializer(serializers.Serializer):
+    seat_count = serializers.IntegerField(min_value=2, max_value=50, required=False)
+    billing_interval = serializers.ChoiceField(
+        choices=TeamSubscription.BillingInterval.choices,
+        required=False,
+    )
+
+
+class AdminOrganizationSummarySerializer(serializers.ModelSerializer):
+    """Super Admin visibility into registered Team Plan organizations."""
+
+    owner_email = serializers.EmailField(source="owner.email", read_only=True)
+    owner_name = serializers.CharField(source="owner.full_name", read_only=True)
+    team_subscription = serializers.SerializerMethodField()
+    seat_summary = serializers.SerializerMethodField()
+    pending_invitations_count = serializers.SerializerMethodField()
+    active_course_assignments_count = serializers.SerializerMethodField()
+    pending_payment_count = serializers.SerializerMethodField()
+    has_pending_renewal = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Organization
+        fields = (
+            "id",
+            "name",
+            "work_email",
+            "contact_name",
+            "phone",
+            "industry",
+            "status",
+            "owner_email",
+            "owner_name",
+            "team_subscription",
+            "seat_summary",
+            "pending_invitations_count",
+            "active_course_assignments_count",
+            "pending_payment_count",
+            "has_pending_renewal",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_team_subscription(self, obj):
+        sub = get_latest_subscription(obj)
+        return TeamSubscriptionSummarySerializer(sub).data if sub else None
+
+    def get_seat_summary(self, obj):
+        return get_seat_summary(obj)
+
+    def get_pending_invitations_count(self, obj):
+        return obj.team_invitations.filter(
+            status=TeamInvitation.Status.PENDING,
+            expires_at__gt=timezone.now(),
+        ).count()
+
+    def get_active_course_assignments_count(self, obj):
+        return obj.team_course_assignments.filter(
+            status=TeamCourseAssignment.Status.ACTIVE,
+        ).count()
+
+    def get_pending_payment_count(self, obj):
+        return TeamSubscriptionPayment.objects.filter(
+            team_subscription__organization=obj,
+            status=TeamSubscriptionPayment.Status.PENDING,
+        ).count()
+
+    def get_has_pending_renewal(self, obj):
+        return obj.team_subscriptions.filter(
+            is_renewal=True,
+            status__in=[
+                TeamSubscription.Status.PENDING_PRICING,
+                TeamSubscription.Status.PENDING_PAYMENT,
+                TeamSubscription.Status.PENDING_APPROVAL,
+            ],
+        ).exists()

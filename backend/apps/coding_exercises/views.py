@@ -575,6 +575,38 @@ class LearnerSubmitSolutionView(APIView):
 
         serializer = CodingSubmissionSerializer(submission)
 
+        # Record a real practice attempt activity event when course_id matches an LMS course.
+        try:
+            import uuid
+            from apps.lms.models import Course as LmsCourse, LearningActivityEvent
+            from apps.lms.services import build_activity_dedup_key, record_learning_activity
+
+            parsed_course_id = uuid.UUID(str(course_id))
+            lms_course = LmsCourse.objects.filter(
+                id=parsed_course_id,
+                status=LmsCourse.Status.PUBLISHED,
+            ).first()
+            if lms_course is not None:
+                record_learning_activity(
+                    learner=request.user,
+                    course=lms_course,
+                    activity_type=LearningActivityEvent.ActivityType.PRACTICE_ATTEMPTED,
+                    dedup_key=build_activity_dedup_key(
+                        activity_type=LearningActivityEvent.ActivityType.PRACTICE_ATTEMPTED,
+                        learner_id=request.user.id,
+                        submission_id=submission.id,
+                    ),
+                    metadata={
+                        "submission_id": str(submission.id),
+                        "exercise_id": str(exercise.id),
+                        "exercise_title": exercise.title,
+                        "status": submission.status,
+                    },
+                )
+        except (ValueError, TypeError):
+            # Non-UUID legacy/demo course identifier; ignore activity hook.
+            pass
+
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED,

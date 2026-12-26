@@ -258,7 +258,12 @@ export interface LearnerCourseContentResponse {
   access_source:
     | "individual_enrollment"
     | "subscription"
+    | "team_plan"
     | "preview_only";
+  completed_lecture_ids: string[];
+  completed_lessons: number;
+  total_lessons: number;
+  progress_percent: number;
   sections: Array<{
     id: string;
     title: string;
@@ -283,5 +288,68 @@ export async function fetchLearnerCourseContent(
 ): Promise<LearnerCourseContentResponse> {
   return requestJson(
     `${BASE}/courses/${courseId}/content/`
+  );
+}
+
+
+export interface LessonProgressResponse {
+  lecture_id?: string;
+  completed?: boolean;
+  completed_lecture_ids?: string[];
+  completed_lessons: number;
+  total_lessons: number;
+  progress_percent: number;
+}
+
+export type TrackableActivityType = "lecture_started" | "video_progress";
+
+export interface RecordLectureActivityPayload {
+  activity_type: TrackableActivityType;
+  watch_seconds?: number;
+  progress_milestone?: 25 | 50 | 75 | 90 | 100;
+}
+
+export interface RecordLectureActivityResponse {
+  id: string;
+  activity_type: TrackableActivityType;
+  progress_milestone: number | null;
+  watch_seconds: number;
+  occurred_at: string;
+  recorded: boolean;
+  deduplicated: boolean;
+}
+
+export async function recordLectureActivity(
+  courseId: string,
+  lectureId: string,
+  payload: RecordLectureActivityPayload
+): Promise<RecordLectureActivityResponse> {
+  return requestJson(
+    `${BASE}/courses/${courseId}/lectures/${lectureId}/activity/`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function markLessonComplete(
+  courseId: string,
+  lectureId: string
+): Promise<LessonProgressResponse> {
+  return requestJson(
+    `${BASE}/courses/${courseId}/lectures/${lectureId}/progress/`,
+    { method: "POST" }
+  );
+}
+
+export async function markLessonIncomplete(
+  courseId: string,
+  lectureId: string
+): Promise<LessonProgressResponse> {
+  return requestJson(
+    `${BASE}/courses/${courseId}/lectures/${lectureId}/progress/`,
+    { method: "DELETE" }
   );
 }

@@ -16,6 +16,9 @@ from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import generics, status
 from rest_framework.generics import ListAPIView
+
+from rest_framework.exceptions import NotFound
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,6 +26,11 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsLearner, IsSuperAdmin
 from apps.courses.models import Course
+from apps.lms.models import Course as TeamCourse
+from apps.subscriptions.models import SubscriptionPayment, SubscriptionPaymentSettings
+from apps.subscriptions.serializers import SubscriptionPaymentSettingsSerializer
+from .activity_service import get_organization_user_activity, parse_activity_date_range
+from .adoption_service import get_organization_adoption_funnel
 from apps.enrollments.models import Enrollment
 
 from .demo_seed import (
@@ -51,12 +59,19 @@ from .models import (
     Team,
     TeamPlanPricing,
     TeamSubscription,
+    TeamSubscriptionPayment,
+    TeamCourseAssignment,
+    TeamInvitation,
 )
 from .permissions import (
     IsOrganizationAdmin,
     IsOrganizationAdminOrManager,
     IsOrganizationMember,
     get_active_membership,
+    get_user_org_role,
+    get_user_organization,
+    is_org_manager,
+    is_org_owner,
 )
 from .serializers import (
     BusinessActivityLogSerializer,
@@ -77,15 +92,113 @@ from .serializers import (
     OrganizationInvitationSerializer,
     OrganizationMembershipSerializer,
     OrganizationSerializer,
+    AdminOrganizationSummarySerializer,
+    CreateTeamCourseAssignmentSerializer,
+    CreateTeamInvitationSerializer,
+    EligibleTeamCourseSerializer,
     OrganizationDetailSerializer,
+    OrganizationMemberSerializer,
     OrganizationRegistrationSerializer,
     PendingTeamSubscriptionSerializer,
+    RejectTeamSubscriptionPaymentSerializer,
+    RequestTeamRenewalSerializer,
+    SubmitTeamSubscriptionPaymentSerializer,
+    TeamCourseAssignmentSerializer,
+    TeamInvitationSerializer,
     TeamPlanPricingSerializer,
     TeamSerializer,
+    TeamSubscriptionPaymentSerializer,
     TeamSubscriptionPricingSerializer,
     TeamSubscriptionSummarySerializer,
     UpdateTeamPlanPricingSerializer,
 )
+from .services import (
+    accept_team_invitation,
+    assign_course_to_member,
+    cancel_team_invitation,
+    create_team_invitation,
+    decline_team_invitation,
+    expire_stale_invitations,
+    get_invitation_by_raw_token,
+    get_latest_subscription,
+    get_seat_summary,
+    get_team_period_end,
+    mask_email,
+    remove_organization_member,
+    request_team_subscription_renewal,
+    resend_team_invitation,
+    revoke_team_course_assignment,
+)
+
+
+def _require_user_org(user) -> Organization:
+    org = get_user_organization(user)
+    if org is None:
+        raise NotFound("No organization was found for your account.")
+    return org
+
+
+def _require_managed_org(user) -> Organization:
+    org = _require_user_org(user)
+    if not is_org_manager(user, org):
+        from rest_framework.exceptions import PermissionDenied
+
+        raise PermissionDenied(
+            "Only the organization owner or an organization admin can perform this action."
+        )
+    return org
+
+
+def _require_owned_org(user) -> Organization:
+    org = Organization.objects.filter(owner=user).order_by("-created_at").first()
+    if org is None:
+        if get_user_organization(user) is not None:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(
+                "Only the organization owner can perform this action."
+            )
+        raise NotFound("No organization was found for your account.")
+    return org
+
+
+class PublicOrganizationRegistrationView(APIView):
+    """Create a learner account and Team Plan registration together."""
+
+    permission_classes = [AllowAny]
+
+    @transaction.atomic
+    def post(self, request):
+        from types import SimpleNamespace
+        from apps.accounts.serializers import LearnerRegisterSerializer
+
+        account_serializer = LearnerRegisterSerializer(
+            data={
+                "full_name": request.data.get("contact_name", ""),
+                "email": request.data.get("work_email", ""),
+                "password": request.data.get("password", ""),
+            }
+        )
+        account_serializer.is_valid(raise_exception=True)
+        user = account_serializer.save()
+
+        organization_data = request.data.copy()
+        organization_data.pop("password", None)
+
+        organization_serializer = OrganizationRegistrationSerializer(
+            data=organization_data,
+            context={"request": SimpleNamespace(user=user)},
+        )
+        organization_serializer.is_valid(raise_exception=True)
+        organization = organization_serializer.save()
+
+        return Response(
+            {
+                "detail": "Account and Team Plan registration created successfully.",
+                "organization": OrganizationDetailSerializer(organization).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 User = get_user_model()
 
@@ -2469,21 +2582,403 @@ class OrganizationRegistrationView(generics.CreateAPIView):
 
 
 class MyOrganizationView(generics.RetrieveAPIView):
-    """Return the organization owned by the authenticated learner."""
+    """Return the organization owned by (or joined by) the authenticated learner."""
 
     serializer_class = OrganizationDetailSerializer
     permission_classes = [IsAuthenticated, IsLearner]
 
-    def get_queryset(self):
-        return Organization.objects.filter(
-            owner=self.request.user
-        ).prefetch_related(
-            "team_subscriptions",
-            "memberships",
+    def get_object(self):
+        return _require_user_org(self.request.user)
+
+
+class MyOrganizationSeatSummaryView(APIView):
+    """Return authoritative seat utilization metrics for the user's organization."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        org = _require_user_org(request.user)
+        summary = get_seat_summary(org)
+        summary["organization_id"] = str(org.id)
+        summary["organization_name"] = org.name
+        summary["my_role"] = get_user_org_role(request.user, org)
+        return Response(summary, status=status.HTTP_200_OK)
+
+
+class MyOrganizationAdoptionView(APIView):
+    """Return all-time adoption funnel for the managed organization."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        organization = _require_managed_org(request.user)
+
+        payload = get_organization_adoption_funnel(
+            organization=organization,
         )
 
-    def get_object(self):
-        return get_object_or_404(self.get_queryset())
+        return Response(payload)
+
+
+class MyOrganizationActivityView(APIView):
+    """Return real User Activity Dashboard analytics for the managed organization."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        org = _require_managed_org(request.user)
+        range_key, start_date, end_date = parse_activity_date_range(
+            request.query_params
+        )
+        payload = get_organization_user_activity(
+            organization=org,
+            range_key=range_key,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class MyOrganizationMembersView(generics.ListAPIView):
+    """List members of the authenticated user's organization with search & filters."""
+
+    serializer_class = OrganizationMemberSerializer
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get_queryset(self):
+        org = _require_managed_org(self.request.user)
+        qs = (
+            OrganizationMembership.objects.filter(organization=org)
+            .select_related("user")
+            .order_by("role", "-joined_at", "-created_at")
+        )
+
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(email__icontains=search) | Q(user__full_name__icontains=search)
+            )
+
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter and status_filter != "all":
+            qs = qs.filter(status=status_filter)
+
+        role_filter = (self.request.query_params.get("role") or "").strip().lower()
+        if role_filter and role_filter != "all":
+            qs = qs.filter(role=role_filter)
+
+        return qs
+
+
+class RemoveOrganizationMemberView(APIView):
+    """Remove an active organization member and release their seat."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, pk):
+        org = _require_managed_org(request.user)
+        membership = remove_organization_member(
+            organization=org,
+            membership_id=pk,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "detail": "Member removed and seat released successfully.",
+                "member": OrganizationMemberSerializer(membership).data,
+                "seat_summary": get_seat_summary(org),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class MyOrganizationInvitationsView(generics.ListCreateAPIView):
+    """List or create team member invitations for the managed organization."""
+
+    serializer_class = TeamInvitationSerializer
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get_queryset(self):
+        org = _require_managed_org(self.request.user)
+        expire_stale_invitations(org)
+        qs = (
+            TeamInvitation.objects.filter(organization=org)
+            .select_related("invited_by")
+            .order_by("-created_at")
+        )
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter and status_filter != "all":
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        org = _require_managed_org(request.user)
+        serializer = CreateTeamInvitationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        invitation, delivery = create_team_invitation(
+            organization=org,
+            actor=request.user,
+            email=serializer.validated_data["email"],
+            role=serializer.validated_data["role"],
+        )
+
+        return Response(
+            {
+                "detail": (
+                    "Invitation created and email sent."
+                    if delivery["email_sent"]
+                    else "Invitation created."
+                ),
+                "invitation": TeamInvitationSerializer(invitation).data,
+                "seat_summary": get_seat_summary(org),
+                **delivery,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ResendTeamInvitationView(APIView):
+    """Resend an invitation with a fresh single-use token and extended expiry."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, pk):
+        org = _require_managed_org(request.user)
+        invitation, delivery = resend_team_invitation(
+            organization=org,
+            invitation_id=pk,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "detail": (
+                    "Invitation resent successfully."
+                    if delivery["email_sent"]
+                    else "Invitation refreshed."
+                ),
+                "invitation": TeamInvitationSerializer(invitation).data,
+                "seat_summary": get_seat_summary(org),
+                **delivery,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CancelTeamInvitationView(APIView):
+    """Cancel a pending invitation and release its reserved seat."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, pk):
+        org = _require_managed_org(request.user)
+        invitation = cancel_team_invitation(
+            organization=org,
+            invitation_id=pk,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "detail": "Invitation cancelled and seat released.",
+                "invitation": TeamInvitationSerializer(invitation).data,
+                "seat_summary": get_seat_summary(org),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PublicTeamInvitationDetailView(APIView):
+    """Return minimal, non-private invitation metadata for a given token."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, token):
+        invitation = get_invitation_by_raw_token(token)
+        if invitation is None:
+            return Response(
+                {"detail": "This invitation link is invalid."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        now = timezone.now()
+        effective_status = invitation.status
+        is_expired = invitation.expires_at <= now
+        if effective_status == TeamInvitation.Status.PENDING and is_expired:
+            invitation.status = TeamInvitation.Status.EXPIRED
+            invitation.save(update_fields=["status", "updated_at"])
+            effective_status = TeamInvitation.Status.EXPIRED
+
+        email_matches = None
+        if request.user and request.user.is_authenticated:
+            email_matches = (
+                request.user.email.strip().lower() == invitation.email.strip().lower()
+            )
+
+        return Response(
+            {
+                "organization_name": invitation.organization.name,
+                "role": invitation.role,
+                "role_display": invitation.get_role_display(),
+                "masked_email": mask_email(invitation.email),
+                "status": effective_status,
+                "expires_at": invitation.expires_at,
+                "is_expired": is_expired,
+                "email_matches": email_matches,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AcceptTeamInvitationView(APIView):
+    """Accept a single-use invitation for the matching authenticated learner."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, token):
+        membership = accept_team_invitation(raw_token=token, user=request.user)
+        return Response(
+            {
+                "detail": f"Welcome to {membership.organization.name}!",
+                "organization_name": membership.organization.name,
+                "membership": OrganizationMemberSerializer(membership).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class DeclineTeamInvitationView(APIView):
+    """Decline a pending invitation for the matching authenticated learner."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, token):
+        invitation = decline_team_invitation(raw_token=token, user=request.user)
+        return Response(
+            {
+                "detail": "Invitation declined.",
+                "status": invitation.status,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class EligibleTeamCoursesView(generics.ListAPIView):
+    """List published courses explicitly eligible for Team Plan assignment."""
+
+    serializer_class = EligibleTeamCourseSerializer
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get_queryset(self):
+        _require_managed_org(self.request.user)
+        qs = (
+            TeamCourse.objects.filter(
+                status=TeamCourse.Status.PUBLISHED,
+                is_subscription_eligible=True,
+            )
+            .select_related("instructor")
+            .order_by("title")
+        )
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search) | Q(category__icontains=search)
+            )
+        return qs
+
+
+class TeamCourseAssignmentsView(generics.ListCreateAPIView):
+    """List or assign eligible courses to active organization members."""
+
+    serializer_class = TeamCourseAssignmentSerializer
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get_queryset(self):
+        org = _require_managed_org(self.request.user)
+        qs = (
+            TeamCourseAssignment.objects.filter(organization=org)
+            .select_related(
+                "course",
+                "membership",
+                "membership__user",
+                "assigned_by",
+                "enrollment",
+            )
+            .order_by("-created_at")
+        )
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter and status_filter != "all":
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        org = _require_managed_org(request.user)
+        serializer = CreateTeamCourseAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        assignment = assign_course_to_member(
+            organization=org,
+            membership_id=serializer.validated_data["membership_id"],
+            course_id=serializer.validated_data["course_id"],
+            actor=request.user,
+        )
+        return Response(
+            {
+                "detail": "Course assigned successfully.",
+                "assignment": TeamCourseAssignmentSerializer(assignment).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class RevokeTeamCourseAssignmentView(APIView):
+    """Revoke a Team Plan course assignment while preserving individual purchases."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, pk):
+        org = _require_managed_org(request.user)
+        assignment = revoke_team_course_assignment(
+            organization=org,
+            assignment_id=pk,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "detail": "Course assignment revoked successfully.",
+                "assignment": TeamCourseAssignmentSerializer(assignment).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class RequestTeamRenewalView(APIView):
+    """Allow an organization owner to request renewal via the manual payment workflow."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request):
+        org = _require_owned_org(request.user)
+        serializer = RequestTeamRenewalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        renewal = request_team_subscription_renewal(
+            organization=org,
+            actor=request.user,
+            seat_count=serializer.validated_data.get("seat_count"),
+            billing_interval=serializer.validated_data.get("billing_interval"),
+        )
+        message = (
+            "Renewal created with your agreed pricing. Please submit manual payment proof."
+            if renewal.status == TeamSubscription.Status.PENDING_PAYMENT
+            else "Renewal request submitted. HRX will confirm pricing shortly."
+        )
+        return Response(
+            {
+                "detail": message,
+                "subscription": TeamSubscriptionSummarySerializer(renewal).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class PendingTeamSubscriptionPricingView(generics.ListAPIView):
@@ -2526,9 +3021,7 @@ class SetTeamSubscriptionPriceView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        serializer = TeamSubscriptionPricingSerializer(
-            data=request.data
-        )
+        serializer = TeamSubscriptionPricingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         price_per_seat = serializer.validated_data["price_per_seat"]
@@ -2602,7 +3095,6 @@ class AdminTeamPlanPricingView(APIView):
 
     def get(self, request):
         pricing = self.get_pricing()
-
         return Response(
             TeamPlanPricingSerializer(pricing).data,
             status=status.HTTP_200_OK,
@@ -2610,9 +3102,11 @@ class AdminTeamPlanPricingView(APIView):
 
     @transaction.atomic
     def patch(self, request):
-        pricing = TeamPlanPricing.objects.select_for_update().filter(
-            singleton_key=1
-        ).first()
+        pricing = (
+            TeamPlanPricing.objects.select_for_update()
+            .filter(singleton_key=1)
+            .first()
+        )
 
         if pricing is None:
             pricing = TeamPlanPricing.objects.create(
@@ -2642,25 +3136,20 @@ class AdminTeamPlanPricingView(APIView):
 # TEAM PLAN MANUAL PAYMENT WORKFLOW
 # ============================================================
 
+
 class TeamPaymentInstructionsView(APIView):
     permission_classes = [IsAuthenticated, IsLearner]
 
     def get(self, request):
-        from apps.subscriptions.models import SubscriptionPaymentSettings
-        from apps.subscriptions.serializers import SubscriptionPaymentSettingsSerializer
-
         settings_obj = (
-            SubscriptionPaymentSettings.objects
-            .filter(is_active=True)
+            SubscriptionPaymentSettings.objects.filter(is_active=True)
             .order_by("-created_at")
             .first()
         )
 
         if settings_obj is None:
             return Response(
-                {
-                    "detail": "Payment instructions have not been configured."
-                },
+                {"detail": "Payment instructions have not been configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
@@ -2679,20 +3168,10 @@ class SubmitTeamSubscriptionPaymentView(APIView):
     permission_classes = [IsAuthenticated, IsLearner]
 
     def get_parsers(self):
-        from rest_framework.parsers import MultiPartParser, FormParser
         return [MultiPartParser(), FormParser()]
 
     def post(self, request, pk):
-        from apps.subscriptions.models import SubscriptionPayment
-        from .models import TeamSubscription, TeamSubscriptionPayment
-        from .serializers import (
-            SubmitTeamSubscriptionPaymentSerializer,
-            TeamSubscriptionPaymentSerializer,
-        )
-
-        serializer = SubmitTeamSubscriptionPaymentSerializer(
-            data=request.data
-        )
+        serializer = SubmitTeamSubscriptionPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         with transaction.atomic():
@@ -2704,13 +3183,11 @@ class SubmitTeamSubscriptionPaymentView(APIView):
 
             if subscription.status != TeamSubscription.Status.PENDING_PAYMENT:
                 return Response(
-                    {
-                        "detail": "This subscription is not awaiting payment."
-                    },
+                    {"detail": "This subscription is not awaiting payment."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            if subscription.agreed_amount is None:
+            if subscription.agreed_amount is None or subscription.agreed_amount <= 0:
                 return Response(
                     {"detail": "The agreed price is not available."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -3506,56 +3983,71 @@ class EmployeeLearningSessionDetailView(APIView):
 
 class MyTeamSubscriptionPaymentsView(ListAPIView):
     permission_classes = [IsAuthenticated, IsLearner]
-
-    def get_serializer_class(self):
-        from .serializers import TeamSubscriptionPaymentSerializer
-        return TeamSubscriptionPaymentSerializer
+    serializer_class = TeamSubscriptionPaymentSerializer
 
     def get_queryset(self):
-        from .models import TeamSubscriptionPayment
-
         return (
-            TeamSubscriptionPayment.objects
-            .filter(team_subscription__organization__owner=self.request.user)
-            .select_related("team_subscription__organization", "submitted_by")
+            TeamSubscriptionPayment.objects.filter(
+                team_subscription__organization__owner=self.request.user
+            )
+            .select_related(
+                "team_subscription",
+                "team_subscription__organization",
+                "submitted_by",
+                "reviewed_by",
+            )
             .order_by("-created_at")
         )
+
+    def get_serializer_class(self):
+        return TeamSubscriptionPaymentSerializer
 
 
 class PendingTeamSubscriptionPaymentsView(ListAPIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
-
-    def get_serializer_class(self):
-        from .serializers import TeamSubscriptionPaymentSerializer
-        return TeamSubscriptionPaymentSerializer
+    serializer_class = TeamSubscriptionPaymentSerializer
 
     def get_queryset(self):
-        from .models import TeamSubscriptionPayment
-
         return (
-            TeamSubscriptionPayment.objects
-            .filter(status=TeamSubscriptionPayment.Status.PENDING)
-            .select_related("team_subscription__organization", "submitted_by")
+            TeamSubscriptionPayment.objects.filter(
+                status=TeamSubscriptionPayment.Status.PENDING
+            )
+            .select_related(
+                "team_subscription",
+                "team_subscription__organization",
+                "submitted_by",
+                "reviewed_by",
+            )
             .order_by("created_at")
         )
+
+    def get_serializer_class(self):
+        return TeamSubscriptionPaymentSerializer
+
+
+class AdminTeamSubscriptionPaymentsListView(ListAPIView):
+    """Allow Super Admin to view Team Plan payment history with optional status filter."""
+
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+    serializer_class = TeamSubscriptionPaymentSerializer
+
+    def get_queryset(self):
+        qs = TeamSubscriptionPayment.objects.select_related(
+            "team_subscription",
+            "team_subscription__organization",
+            "submitted_by",
+            "reviewed_by",
+        ).order_by("-created_at")
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter and status_filter != "all":
+            qs = qs.filter(status=status_filter)
+        return qs
 
 
 class ApproveTeamSubscriptionPaymentView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from calendar import monthrange
-        from django.utils import timezone
-        from .models import (
-            Organization,
-            TeamSubscription,
-            TeamSubscriptionPayment,
-        )
-        from .serializers import (
-            TeamSubscriptionPaymentSerializer,
-            TeamSubscriptionSummarySerializer,
-        )
-
         with transaction.atomic():
             payment = get_object_or_404(
                 TeamSubscriptionPayment.objects.select_for_update(),
@@ -3583,23 +4075,23 @@ class ApproveTeamSubscriptionPaymentView(APIView):
             )
 
             now = timezone.now()
+            period_anchor = now
 
-            months = (
-                12
-                if subscription.billing_interval
-                == TeamSubscription.BillingInterval.YEARLY
-                else 1
-            )
+            # Safely retire any previous active subscription to respect unique_active_team_subscription.
+            previous_actives = TeamSubscription.objects.select_for_update().filter(
+                organization=organization,
+                status=TeamSubscription.Status.ACTIVE,
+            ).exclude(pk=subscription.pk)
 
-            total_months = now.month - 1 + months
-            year = now.year + total_months // 12
-            month = total_months % 12 + 1
-            day = min(now.day, monthrange(year, month)[1])
+            for prev in previous_actives:
+                if prev.current_period_end and prev.current_period_end > period_anchor:
+                    period_anchor = prev.current_period_end
+                prev.status = TeamSubscription.Status.EXPIRED
+                prev.save(update_fields=["status", "updated_at"])
 
-            period_end = now.replace(
-                year=year,
-                month=month,
-                day=day,
+            period_end = get_team_period_end(
+                period_anchor,
+                subscription.billing_interval,
             )
 
             payment.status = TeamSubscriptionPayment.Status.APPROVED
@@ -3649,16 +4141,7 @@ class RejectTeamSubscriptionPaymentView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from django.utils import timezone
-        from .models import TeamSubscription, TeamSubscriptionPayment
-        from .serializers import (
-            RejectTeamSubscriptionPaymentSerializer,
-            TeamSubscriptionPaymentSerializer,
-        )
-
-        serializer = RejectTeamSubscriptionPaymentSerializer(
-            data=request.data
-        )
+        serializer = RejectTeamSubscriptionPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         with transaction.atomic():
@@ -3828,3 +4311,72 @@ class EmployeeCommunityPostView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+# ============================================================
+# SUPER ADMIN TEAM PLAN VISIBILITY
+# ============================================================
+
+
+class AdminOrganizationsListView(generics.ListAPIView):
+    """Real backend list of Team Plan organizations for Super Admin visibility."""
+
+    serializer_class = AdminOrganizationSummarySerializer
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get_queryset(self):
+        qs = (
+            Organization.objects.select_related("owner")
+            .prefetch_related(
+                "team_subscriptions",
+                "memberships",
+                "invitations",
+                "course_assignments",
+            )
+            .order_by("-created_at")
+        )
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(name__icontains=search)
+                | Q(work_email__icontains=search)
+                | Q(owner__email__icontains=search)
+            )
+        status_filter = (self.request.query_params.get("status") or "").strip().lower()
+        if status_filter and status_filter != "all":
+            qs = qs.filter(status=status_filter)
+        return qs
+
+
+class AdminOrganizationDetailView(APIView):
+    """Detailed Team Plan view of an organization for Super Admin."""
+
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get(self, request, pk):
+        org = get_object_or_404(
+            Organization.objects.select_related("owner").prefetch_related(
+                "team_subscriptions",
+                "memberships__user",
+                "invitations__invited_by",
+                "course_assignments__course",
+                "course_assignments__membership__user",
+                "course_assignments__enrollment",
+            ),
+            pk=pk,
+        )
+        expire_stale_invitations(org)
+        summary = AdminOrganizationSummarySerializer(org).data
+        summary["members"] = OrganizationMemberSerializer(
+            org.memberships.all().order_by("role", "-joined_at"), many=True
+        ).data
+        summary["invitations"] = TeamInvitationSerializer(
+            org.team_invitations.all().order_by("-created_at"), many=True
+        ).data
+        summary["course_assignments"] = TeamCourseAssignmentSerializer(
+            org.team_course_assignments.all().order_by("-created_at"), many=True
+        ).data
+        summary["subscriptions"] = TeamSubscriptionSummarySerializer(
+            org.team_subscriptions.all().order_by("-created_at"), many=True
+        ).data
+        return Response(summary, status=status.HTTP_200_OK)

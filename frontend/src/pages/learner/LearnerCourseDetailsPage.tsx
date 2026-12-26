@@ -30,7 +30,7 @@ import {
   getBackendCourseId,
   getDemoCourseId,
 } from "@/data/demoCourseBackendMap";
-import { createEnrollment } from "@/lib/enrollments-api";
+import { createEnrollment, fetchEnrollments } from "@/lib/enrollments-api";
 import {
   fetchLearnerCourseContent,
   type LearnerCourseContentResponse,
@@ -41,6 +41,35 @@ import { cn } from "@/lib/utils";
 export function LearnerCourseDetailsPage() {
   const { courseId = "" } = useParams();
   const navigate = useNavigate();
+  const [backendEnrollmentIds, setBackendEnrollmentIds] =
+    useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let active = true;
+
+    fetchEnrollments({ pageSize: 100 })
+      .then((response) => {
+        if (!active) return;
+
+        const ids = response.results
+          .filter(
+            (item) =>
+              item.status === "active" ||
+              item.status === "completed"
+          )
+          .map((item) => item.course_id);
+
+        setBackendEnrollmentIds(new Set(ids));
+      })
+      .catch(() => {
+        if (active) setBackendEnrollmentIds(new Set());
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
 
   const { enrollments, wishlistIds, enrollCourse, toggleWishlist } =
     useLearnerDemo();
@@ -286,9 +315,16 @@ export function LearnerCourseDetailsPage() {
   const learningOutcomes = course.learning_outcomes ?? [];
   const hasBackendAccess = courseContent?.has_full_access ?? false;
 
-  const hasCourseAccess = backendCourseId
-    ? hasBackendAccess
-    : Boolean(enrollment || isPaymentApproved);
+  const hasRealEnrollment = Boolean(
+    backendCourseId && backendEnrollmentIds.has(backendCourseId)
+  );
+
+  const hasCourseAccess = Boolean(
+    hasBackendAccess ||
+    hasRealEnrollment ||
+    enrollment ||
+    isPaymentApproved
+  );
 
   const handleEnroll = async () => {
     setPaymentError("");

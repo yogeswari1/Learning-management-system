@@ -15,6 +15,8 @@ from .views import (
     CancelSubscriptionView,
     SubscriptionHistoryView,
     LearnerSubscriptionCourseContentView,
+    LearnerLectureProgressView,
+    LearnerLectureActivityView,
 )
 
 app_name = "subscriptions"
@@ -77,13 +79,18 @@ urlpatterns = [
         name="my-learning",
     ),
     path(
+        "courses/<uuid:course_id>/lectures/<uuid:lecture_id>/progress/",
+        LearnerLectureProgressView.as_view(),
+        name="learner-lecture-progress",
+    ),
+    path(
+        "courses/<uuid:course_id>/lectures/<uuid:lecture_id>/activity/",
+        LearnerLectureActivityView.as_view(),
+        name="learner-lecture-activity",
+    ),
+    path(
         "courses/<uuid:course_id>/content/",
         LearnerSubscriptionCourseContentView.as_view(),
         name="learner-course-content",
     ),
-    path(
-    "my-learning/",
-    LearnerMyLearningView.as_view(),
-    name="my-learning",
-),
 ]

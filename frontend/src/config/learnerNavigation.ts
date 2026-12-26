@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   TrendingUp,
   User,
+  Users,
 } from "lucide-react";
 
 import type { BreadcrumbSegment, NavGroup, NavItem } from "@/config/navigation";
@@ -104,6 +105,13 @@ export const LEARNER_MORE_NAV_ITEMS: readonly NavItem[] = [
     path: "/learn/subscriptions",
     icon: BadgeCheck,
     description:"Explore subscription plans and manage your learning subscription.",
+  },
+  {
+    id: "learner-team-plan",
+    label: "My Team Plan",
+    path: "/learn/team-plan",
+    icon: Users,
+    description: "Manage your organization's Team Plan, seats, members, and courses.",
   },
   {
     id: "learner-notifications",
@@ -241,6 +249,22 @@ export function resolveLearnerBreadcrumbs(
 
   if (pathname === "/learn/teach") {
     return [root, { label: "Teach on HRX" }];
+  }
+
+  if (pathname === "/learn/team-members") {
+    return [
+      root,
+      { label: "My Team Plan", to: "/learn/team-plan" },
+      { label: "Team Members" },
+    ];
+  }
+
+  if (pathname === "/learn/team-courses") {
+    return [
+      root,
+      { label: "My Team Plan", to: "/learn/team-plan" },
+      { label: "Team Courses" },
+    ];
   }
 
   if (/^\/learn\/courses\/[^/]+\/play$/.test(pathname)) {

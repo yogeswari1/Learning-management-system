@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { useState, type FormEvent } from "react";
 import {
@@ -87,11 +89,58 @@ export function TeamRegistrationPage() {
   const [industry, setIndustry] = useState("");
   const [teamSize, setTeamSize] = useState("5");
   const [requirements, setRequirements] = useState("");
+  const [password, setPassword] = useState("");
+
+  const isLoggedInLearner = getPortalRole() === "learner";
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const navigate = useNavigate();
+  const [checkingOrganization, setCheckingOrganization] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    const checkExistingOrganization = async () => {
+      if (!isLoggedInLearner) {
+        setCheckingOrganization(false);
+        return;
+      }
+
+      try {
+        const response = await authenticatedFetch(
+          "/api/v1/organizations/my-organization/"
+        );
+
+        if (!active) return;
+
+        if (response.ok) {
+          navigate("/learn/team-plan", { replace: true });
+          return;
+        }
+
+        if (response.status === 404) {
+          setCheckingOrganization(false);
+          return;
+        }
+
+        console.error("Organization check failed:", response.status);
+      } catch (error) {
+        console.error("Organization check failed:", error);
+      }
+    };
+
+    void checkExistingOrganization();
+
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (checkingOrganization) return null;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -126,27 +175,34 @@ export function TeamRegistrationPage() {
       nextErrors.teamSize = "Team size must be between 2 and 50.";
     }
 
+    if (!isLoggedInLearner && password.length < 8) {
+      nextErrors.password = "Password must contain at least 8 characters.";
+    }
+
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
-    // Only an authenticated learner can register an organization.
-    if (getPortalRole() !== "learner") {
-      setSubmitError(
-        "Please sign in using your learner account before submitting your Team Plan registration."
-      );
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
-      const response = await authenticatedFetch(
-        "/api/v1/organizations/register/",
+      const registrationFetch = isLoggedInLearner
+        ? authenticatedFetch
+        : fetch;
+
+      const registrationUrl = isLoggedInLearner
+        ? "/api/v1/organizations/register/"
+        : "/api/v1/organizations/register-public/";
+
+      const response = await registrationFetch(
+        registrationUrl,
         {
           method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             name: organizationName.trim(),
             work_email: workEmail.trim().toLowerCase(),
@@ -156,6 +212,7 @@ export function TeamRegistrationPage() {
             requirements: requirements.trim(),
             seat_count: seats,
             billing_interval: "yearly",
+            ...(!isLoggedInLearner ? { password } : {}),
           }),
         }
       );
@@ -170,6 +227,9 @@ export function TeamRegistrationPage() {
           phone: "phone",
           industry: "industry",
           seat_count: "teamSize",
+          email: "workEmail",
+          full_name: "contactName",
+          password: "password",
         };
 
         const mappedErrors: Record<string, string> = {};
@@ -243,10 +303,10 @@ export function TeamRegistrationPage() {
           </p>
 
           <Link
-            to="/learn/team-plan"
+            to={isLoggedInLearner ? "/learn/team-plan" : "/login"}
             className="mt-7 inline-block text-sm font-semibold text-[#6D28D9] hover:underline"
           >
-            View My Team Plan
+            {isLoggedInLearner ? "View My Team Plan" : "Sign in to view My Team Plan"}
           </Link>
         </div>
       </main>
@@ -373,6 +433,27 @@ export function TeamRegistrationPage() {
                   )}
                 </div>
 
+                {!isLoggedInLearner && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="password">
+                      Create account password *
+                    </Label>
+                    <Input
+                      id="password"
+                      type="password"
+                      value={password}
+                      autoComplete="new-password"
+                      placeholder="Minimum 8 characters"
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    {errors.password && (
+                      <p className="text-xs text-red-600">
+                        {errors.password}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <Label htmlFor="industry">Industry *</Label>
                   <select
@@ -408,7 +489,7 @@ export function TeamRegistrationPage() {
                     onChange={(e) => setTeamSize(e.target.value)}
                   />
                   <p className="text-xs text-[#64748B]">
-                    Team Plan supports 2–50 people.
+                    Team Plan supports 2-50 people.
                   </p>
                   {errors.teamSize && (
                     <p className="text-xs text-red-600">
@@ -438,6 +519,18 @@ export function TeamRegistrationPage() {
                   >
                     {submitError}
                   </div>
+                )}
+
+                {!isLoggedInLearner && (
+                  <p className="text-center text-sm text-[#64748B]">
+                    Already have a learner account?{" "}
+                    <Link
+                      to="/login"
+                      className="font-semibold text-[#6D28D9] hover:underline"
+                    >
+                      Sign in
+                    </Link>
+                  </p>
                 )}
 
                 <Button
@@ -485,7 +578,7 @@ export function TeamRegistrationPage() {
 
               <p className="text-sm font-bold">Designed for</p>
               <p className="mt-1 text-3xl font-extrabold">
-                2–50 people
+                2-50 people
               </p>
 
               <ul className="mt-7 space-y-4 text-sm text-purple-100/90">

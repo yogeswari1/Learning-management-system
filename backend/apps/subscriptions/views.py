@@ -12,8 +12,18 @@ from rest_framework.exceptions import ValidationError
 
 from apps.accounts.permissions import IsLearner, IsSuperAdmin
 from apps.enrollments.models import Enrollment as LegacyEnrollment
-from apps.lms.models import Course, CourseEnrollment
+from apps.lms.models import (
+    Course,
+    CourseEnrollment,
+    CourseLecture,
+    LearningActivityEvent,
+    LectureProgress,
+)
 from apps.lms.serializers import CourseLectureSerializer
+from apps.lms.services import (
+    ALLOWED_VIDEO_MILESTONES,
+    record_learning_activity,
+)
 
 from .models import (
     Subscription,
@@ -261,6 +271,338 @@ class SubscriptionHistoryView(APIView):
         })
 
 
+
+
+def get_or_create_progress_enrollment(user, course):
+    """
+    Return an enrollment for tracking lesson progress.
+    Current course access must be verified before calling.
+    """
+    email = user.email.strip().lower()
+
+    with transaction.atomic():
+        user.__class__.objects.select_for_update().get(pk=user.pk)
+
+        has_access, access_source, enrollment = get_learner_course_access(
+            user, course
+        )
+
+        if not has_access:
+            return None
+
+        source_map = {
+            "individual_enrollment": CourseEnrollment.AccessSource.INDIVIDUAL,
+            "team_plan": CourseEnrollment.AccessSource.TEAM,
+            "subscription": CourseEnrollment.AccessSource.SUBSCRIPTION,
+            "organization_assignment": CourseEnrollment.AccessSource.ORGANIZATION,
+        }
+
+        if enrollment:
+            if enrollment.learner_id is None:
+                enrollment.learner = user
+                enrollment.save(update_fields=["learner", "updated_at"])
+
+            if enrollment.status == CourseEnrollment.Status.CANCELLED:
+                enrollment.status = CourseEnrollment.Status.ACTIVE
+                enrollment.access_source = source_map[access_source]
+                enrollment.save(
+                    update_fields=["status", "access_source", "updated_at"]
+                )
+
+            return enrollment
+
+        return CourseEnrollment.objects.create(
+            course=course,
+            learner=user,
+            learner_name=user.full_name or email,
+            learner_email=email,
+            amount_paid=0,
+            access_source=source_map[access_source],
+            status=CourseEnrollment.Status.ACTIVE,
+        )
+
+
+def get_learner_course_access(user, course):
+    """Resolve current course access without trusting stale enrollments."""
+    from apps.organizations.services import has_active_team_course_access
+
+    enrollment = CourseEnrollment.objects.filter(
+        course=course,
+        learner=user,
+    ).first()
+
+    if enrollment is None:
+        enrollment = CourseEnrollment.objects.filter(
+            course=course,
+            learner__isnull=True,
+            learner_email__iexact=user.email,
+        ).first()
+
+    active_statuses = [
+        CourseEnrollment.Status.ACTIVE,
+        CourseEnrollment.Status.COMPLETED,
+    ]
+
+    individual = bool(
+        enrollment
+        and enrollment.access_source
+        == CourseEnrollment.AccessSource.INDIVIDUAL
+        and enrollment.status in active_statuses
+    )
+
+    if not individual:
+        individual = LegacyEnrollment.objects.filter(
+            course_id=course.id,
+            learner=user,
+            status__in=[
+                LegacyEnrollment.Status.ACTIVE,
+                LegacyEnrollment.Status.COMPLETED,
+            ],
+        ).exists()
+
+    if individual:
+        return True, "individual_enrollment", enrollment
+
+    if has_active_team_course_access(user, course.id):
+        return True, "team_plan", enrollment
+
+    subscription = get_current_subscription(user)
+
+    if subscription and course.is_subscription_eligible:
+        return True, "subscription", enrollment
+
+    if get_valid_organization_assignments(user, course=course):
+        return True, "organization_assignment", enrollment
+
+    return False, "preview_only", None
+
+
+
+class LearnerLectureProgressView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def update_progress(self, request, course_id, lecture_id, completed):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course=course,
+        )
+
+        with transaction.atomic():
+            enrollment = get_or_create_progress_enrollment(
+                request.user, course
+            )
+
+            if enrollment is None:
+                return Response(
+                    {"detail": "You do not have access to this course."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            if completed:
+                _, created = LectureProgress.objects.get_or_create(
+                    enrollment=enrollment,
+                    lecture=lecture,
+                )
+            else:
+                created = False
+                LectureProgress.objects.filter(
+                    enrollment=enrollment,
+                    lecture=lecture,
+                ).delete()
+
+            total = CourseLecture.objects.filter(
+                section__course=course
+            ).count()
+
+            completed_lecture_ids = list(
+                LectureProgress.objects.filter(
+                    enrollment=enrollment,
+                    lecture__section__course=course,
+                ).values_list("lecture_id", flat=True)
+            )
+            completed_count = len(completed_lecture_ids)
+
+            progress = (
+                round((completed_count / total) * 100)
+                if total else 0
+            )
+
+            enrollment.progress_pct = progress
+            enrollment.save(
+                update_fields=["progress_pct", "updated_at"]
+            )
+
+            # Record persistent learning activity events on completion.
+            # Unmarking a lecture deletes LectureProgress only; historical events stay intact.
+            if completed and created:
+                record_learning_activity(
+                    learner=request.user,
+                    course=course,
+                    lecture=lecture,
+                    enrollment=enrollment,
+                    activity_type=LearningActivityEvent.ActivityType.LECTURE_COMPLETED,
+                )
+            if completed and total > 0 and completed_count >= total:
+                record_learning_activity(
+                    learner=request.user,
+                    course=course,
+                    lecture=lecture,
+                    enrollment=enrollment,
+                    activity_type=LearningActivityEvent.ActivityType.COURSE_COMPLETED,
+                )
+
+        return Response({
+            "lecture_id": str(lecture.id),
+            "completed": completed,
+            "completed_lecture_ids": [str(lid) for lid in completed_lecture_ids],
+            "completed_lessons": completed_count,
+            "total_lessons": total,
+            "progress_percent": progress,
+        })
+
+    def post(self, request, course_id, lecture_id):
+        return self.update_progress(
+            request, course_id, lecture_id, True
+        )
+
+    def delete(self, request, course_id, lecture_id):
+        return self.update_progress(
+            request, course_id, lecture_id, False
+        )
+
+
+class LearnerLectureActivityView(APIView):
+    """Record qualifying lecture start and video playback progress events."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    ALLOWED_CLIENT_ACTIVITY_TYPES = {
+        LearningActivityEvent.ActivityType.LECTURE_STARTED,
+        LearningActivityEvent.ActivityType.VIDEO_PROGRESS,
+    }
+
+    def post(self, request, course_id, lecture_id):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course=course,
+        )
+
+        activity_type = str(request.data.get("activity_type") or "").strip().lower()
+        if activity_type not in self.ALLOWED_CLIENT_ACTIVITY_TYPES:
+            return Response(
+                {
+                    "detail": (
+                        "Unsupported activity_type. Allowed values: "
+                        "lecture_started, video_progress."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_watch_seconds = request.data.get("watch_seconds", 0)
+        try:
+            watch_seconds = int(raw_watch_seconds)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "watch_seconds must be a non-negative integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if watch_seconds < 0 or watch_seconds > 86400:
+            return Response(
+                {"detail": "watch_seconds must be between 0 and 86400."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        progress_milestone = None
+        if activity_type == LearningActivityEvent.ActivityType.VIDEO_PROGRESS:
+            raw_milestone = request.data.get("progress_milestone")
+            try:
+                progress_milestone = int(raw_milestone)
+            except (TypeError, ValueError):
+                return Response(
+                    {
+                        "detail": (
+                            "progress_milestone must be one of: "
+                            f"{', '.join(str(m) for m in ALLOWED_VIDEO_MILESTONES)}."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if progress_milestone not in ALLOWED_VIDEO_MILESTONES:
+                return Response(
+                    {
+                        "detail": (
+                            "progress_milestone must be one of: "
+                            f"{', '.join(str(m) for m in ALLOWED_VIDEO_MILESTONES)}."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Avoid recording meaningless instant play/seek clicks as video learning progress.
+            if watch_seconds < 5:
+                return Response(
+                    {
+                        "detail": (
+                            "At least 5 seconds of actual playback is required "
+                            "to record video_progress."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        enrollment = get_or_create_progress_enrollment(request.user, course)
+        if enrollment is None:
+            return Response(
+                {"detail": "You do not have access to this course."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        metadata = {}
+        if progress_milestone is not None:
+            metadata["progress_milestone"] = progress_milestone
+
+        event, created = record_learning_activity(
+            learner=request.user,
+            course=course,
+            lecture=lecture,
+            enrollment=enrollment,
+            activity_type=activity_type,
+            progress_milestone=progress_milestone,
+            watch_seconds=watch_seconds,
+            metadata=metadata,
+        )
+
+        return Response(
+            {
+                "id": str(event.id),
+                "activity_type": event.activity_type,
+                "progress_milestone": event.progress_milestone,
+                "watch_seconds": event.watch_seconds,
+                "occurred_at": event.occurred_at.isoformat(),
+                "recorded": created,
+                "deduplicated": not created,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
 class LearnerSubscriptionCourseContentView(APIView):
     """
     Full access:
@@ -279,62 +621,10 @@ class LearnerSubscriptionCourseContentView(APIView):
             status=Course.Status.PUBLISHED,
         )
 
-        has_individual_access = CourseEnrollment.objects.filter(
-            course=course,
-            learner=request.user,
-            status__in=[
-                CourseEnrollment.Status.ACTIVE,
-                CourseEnrollment.Status.COMPLETED,
-            ],
-        ).exists()
-
-        if not has_individual_access:
-            has_individual_access = CourseEnrollment.objects.filter(
-                course=course,
-                learner_email__iexact=request.user.email,
-                status__in=[
-                    CourseEnrollment.Status.ACTIVE,
-                    CourseEnrollment.Status.COMPLETED,
-                ],
-            ).exists()
-
-        # Preserve access from the original individual course purchase system.
-        # Imported LMS courses retain the same UUID as their legacy course.
-        if not has_individual_access:
-            has_individual_access = LegacyEnrollment.objects.filter(
-                course_id=course.id,
-                learner=request.user,
-                status__in=[
-                    LegacyEnrollment.Status.ACTIVE,
-                    LegacyEnrollment.Status.COMPLETED,
-                ],
-            ).exists()
-
-        subscription = get_current_subscription(request.user)
-
-        has_subscription_access = bool(
-            subscription and course.is_subscription_eligible
+        has_full_access, access_source, enrollment = (
+            get_learner_course_access(request.user, course)
         )
 
-        # Organization-assigned access (additive, uses teammate's canonical models)
-        has_org_assignment_access = False
-        if not has_individual_access and not has_subscription_access:
-            has_org_assignment_access = bool(
-                get_valid_organization_assignments(request.user, course=course)
-            )
-
-        has_full_access = (
-            has_individual_access or has_subscription_access or has_org_assignment_access
-        )
-
-        if has_individual_access:
-            access_source = "individual_enrollment"
-        elif has_subscription_access:
-            access_source = "subscription"
-        elif has_org_assignment_access:
-            access_source = "organization_assignment"
-        else:
-            access_source = "preview_only"
 
         sections_data = []
 
@@ -354,6 +644,37 @@ class LearnerSubscriptionCourseContentView(APIView):
                 ).data,
             })
 
+
+        # Restore saved lesson progress only for authorized learners.
+        completed_lecture_ids = []
+        completed_count = 0
+        total_lessons = 0
+        progress_percent = 0
+
+        if has_full_access:
+            enrollment = get_or_create_progress_enrollment(
+                request.user, course
+            )
+
+            total_lessons = CourseLecture.objects.filter(
+                section__course=course
+            ).count()
+
+            if enrollment is not None:
+                completed_lecture_ids = list(
+                    LectureProgress.objects.filter(
+                        enrollment=enrollment,
+                        lecture__section__course=course,
+                    ).values_list("lecture_id", flat=True)
+                )
+
+                completed_count = len(completed_lecture_ids)
+
+                progress_percent = (
+                    round((completed_count / total_lessons) * 100)
+                    if total_lessons else 0
+                )
+
         return Response({
             "course": {
                 "id": str(course.id),
@@ -369,6 +690,10 @@ class LearnerSubscriptionCourseContentView(APIView):
             },
             "has_full_access": has_full_access,
             "access_source": access_source,
+            "completed_lecture_ids": completed_lecture_ids,
+            "completed_lessons": completed_count,
+            "total_lessons": total_lessons,
+            "progress_percent": progress_percent,
             "sections": sections_data,
         })
 

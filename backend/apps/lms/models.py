@@ -3,6 +3,7 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.core.models import UUIDTimeStampedModel
 
@@ -199,6 +200,12 @@ class CourseEnrollment(UUIDTimeStampedModel):
         COMPLETED = "completed", "Completed"
         CANCELLED = "cancelled", "Cancelled"
 
+    class AccessSource(models.TextChoices):
+        INDIVIDUAL = "individual", "Individual"
+        TEAM = "team", "Team Plan"
+        SUBSCRIPTION = "subscription", "Subscription"
+        ORGANIZATION = "organization_assignment", "Organization Assignment"
+
     course = models.ForeignKey(
         Course, on_delete=models.CASCADE, related_name="enrollments"
     )
@@ -215,6 +222,12 @@ class CourseEnrollment(UUIDTimeStampedModel):
         default=0, validators=[MaxValueValidator(100)]
     )
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    access_source = models.CharField(
+        max_length=32,
+        choices=AccessSource.choices,
+        default=AccessSource.INDIVIDUAL,
+        db_index=True,
+    )
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.ACTIVE
     )
@@ -222,6 +235,125 @@ class CourseEnrollment(UUIDTimeStampedModel):
     class Meta:
         ordering = ["-created_at"]
         unique_together = [("course", "learner_email")]
+
+class LectureProgress(UUIDTimeStampedModel):
+    """Tracks individual lecture completion for a learner enrollment."""
+
+    enrollment = models.ForeignKey(
+        CourseEnrollment,
+        on_delete=models.CASCADE,
+        related_name="lecture_progress",
+    )
+
+    lecture = models.ForeignKey(
+        CourseLecture,
+        on_delete=models.CASCADE,
+        related_name="learner_progress",
+    )
+
+    completed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["enrollment", "lecture"],
+                name="unique_enrollment_lecture_progress",
+            )
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.enrollment.learner_email} - "
+            f"{self.lecture.title}"
+        )
+
+
+class LearningActivityEvent(UUIDTimeStampedModel):
+    """Persistent, append-only record of real authenticated learner activity."""
+
+    class ActivityType(models.TextChoices):
+        LECTURE_STARTED = "lecture_started", "Lecture Started"
+        VIDEO_PROGRESS = "video_progress", "Video Progress"
+        LECTURE_COMPLETED = "lecture_completed", "Lecture Completed"
+        COURSE_COMPLETED = "course_completed", "Course Completed"
+        PRACTICE_ATTEMPTED = "practice_attempted", "Practice Attempted"
+
+    class Source(models.TextChoices):
+        EVENT = "event", "Live Activity Event"
+        LECTURE_PROGRESS = "lecture_progress", "Existing Lecture Completion"
+
+    learner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="learning_activity_events",
+    )
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="activity_events",
+    )
+    lecture = models.ForeignKey(
+        CourseLecture,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="activity_events",
+    )
+    enrollment = models.ForeignKey(
+        CourseEnrollment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="activity_events",
+    )
+    activity_type = models.CharField(
+        max_length=32,
+        choices=ActivityType.choices,
+        db_index=True,
+    )
+    progress_milestone = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+    )
+    watch_seconds = models.PositiveIntegerField(default=0)
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+    source = models.CharField(
+        max_length=32,
+        choices=Source.choices,
+        default=Source.EVENT,
+    )
+    metadata = models.JSONField(default=dict, blank=True)
+    dedup_key = models.CharField(
+        max_length=160,
+        null=True,
+        blank=True,
+        unique=True,
+    )
+
+    class Meta:
+        ordering = ["-occurred_at", "-created_at"]
+        indexes = [
+            models.Index(
+                fields=["learner", "occurred_at"],
+                name="lms_act_learner_time_idx",
+            ),
+            models.Index(
+                fields=["course", "occurred_at"],
+                name="lms_act_course_time_idx",
+            ),
+            models.Index(
+                fields=["activity_type", "occurred_at"],
+                name="lms_act_type_time_idx",
+            ),
+            models.Index(
+                fields=["learner", "activity_type", "occurred_at"],
+                name="lms_act_lnr_type_time_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.learner_id} - {self.activity_type} ({self.occurred_at.isoformat()})"
 
 
 class CourseReview(UUIDTimeStampedModel):

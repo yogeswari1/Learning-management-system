@@ -144,6 +144,10 @@ import { LearnerCheckoutPage } from "@/pages/learner/LearnerCheckoutPage";
 import { LearnerSubscriptionsPage } from "@/pages/learner/LearnerSubscriptionsPage";
 import { TeamRegistrationPage } from "@/pages/public/TeamRegistrationPage";
 import { LearnerTeamPlanPage } from "@/pages/learner/LearnerTeamPlanPage";
+import { LearnerTeamMembersPage } from "@/pages/learner/LearnerTeamMembersPage";
+import { LearnerTeamCoursesPage } from "@/pages/learner/LearnerTeamCoursesPage";
+import { LearnerTeamAnalyticsPage } from "@/pages/learner/LearnerTeamAnalyticsPage";
+import { LearnerTeamInvitationAcceptPage } from "@/pages/learner/LearnerTeamInvitationAcceptPage";
 import {
   AboutPage,
   ContactPage,
@@ -197,6 +201,19 @@ function HomeRouteShell() {
   return <PublicLayout />;
 }
 
+function PricingRouteShell() {
+  const { isAuthenticated, isInitializing, portalRole } = useAuth();
+
+  if (isInitializing) {
+    return <SessionLoadingScreen />;
+  }
+
+  if (isAuthenticated && portalRole === "learner") {
+    return <LearnerLayout />;
+  }
+
+  return <PublicLayout />;
+}
 function HomeRouteIndex() {
   return <LandingPage />;
 }
@@ -205,6 +222,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route element={<PricingRouteShell />}>
+        <Route path="/pricing" element={<PricingPage />} />
+      </Route>
 
       {/* Root adapts between Public Landing Page (unauthenticated) and Super Admin Dashboard (authenticated) */}
       <Route path="/" element={<HomeRouteShell />}>
@@ -215,8 +235,13 @@ export function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route path="/welcome" element={<LandingPage />} />
         <Route path="/explore" element={<ExploreCoursesPage />} />
-        <Route path="/pricing" element={<PricingPage />} />
+
         <Route path="/learn/register" element={<LearnerRegisterPage />} />
+        <Route path="/team/register" element={<TeamRegistrationPage />} />
+        <Route
+          path="/learn/team-invitations/accept/:token"
+          element={<LearnerTeamInvitationAcceptPage />}
+        />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
@@ -288,9 +313,12 @@ export function AppRoutes() {
 
       {/* Protected Learner Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="learner" />}>
-      <Route element={<PublicLayout />}>
-          <Route path="/team/register" element={<TeamRegistrationPage />}/>
+      <Route element={<LearnerLayout />}>
+
           <Route path="/learn/team-plan" element={<LearnerTeamPlanPage />} />
+          <Route path="/learn/team-members" element={<LearnerTeamMembersPage />} />
+          <Route path="/learn/team-courses" element={<LearnerTeamCoursesPage />} />
+          <Route path="/learn/team-analytics" element={<LearnerTeamAnalyticsPage />} />
       </Route>
         <Route element={<LearnerLayout />}>
           <Route path="/learn" element={<LearnerDashboardPage />} />

@@ -10,11 +10,15 @@ from .auth import (
 )
 from .views import (
     AcceptInvitationView,
+    AcceptTeamInvitationView,
     AdminApproveOnboardingRequestView,
     AdminDemoRequestListView,
+    AdminOrganizationDetailView,
     AdminOrganizationProvisionView,
+    AdminOrganizationsListView,
     AdminRejectOnboardingRequestView,
     AdminTeamPlanPricingView,
+    AdminTeamSubscriptionPaymentsListView,
     ApproveTeamSubscriptionPaymentView,
     BusinessAnalyticsCSVExportView,
     BusinessAnalyticsView,
@@ -36,25 +40,29 @@ from .views import (
     BusinessQuizListCreateView,
     BusinessQuizSubmitView,
     BusinessSendDueRemindersView,
+    CancelTeamInvitationView,
+    DeclineTeamInvitationView,
     DepartmentDetailView,
     DepartmentListCreateView,
-    EmployeeLearningDashboardView,
-    EmployeeLearningHubView,
-    EmployeeLearningGoalView,
-    EmployeeLearningSessionView,
-    EmployeeLearningSessionDetailView,
-    EmployeeCourseFeedbackView,
+    EligibleTeamCoursesView,
     EmployeeCommunityPostView,
     EmployeeCourseFeedbackView,
     EmployeeLearningDashboardView,
     EmployeeLearningGoalView,
     EmployeeLearningHubView,
+    EmployeeLearningSessionDetailView,
+    EmployeeLearningSessionView,
     InvitationPreviewView,
     LearningPathAssignmentListCreateView,
     LearningPathCourseRemoveView,
     LearningPathCoursesManageView,
     LearningPathDetailView,
     LearningPathListCreateView,
+    MyOrganizationActivityView,
+    MyOrganizationAdoptionView,
+    MyOrganizationInvitationsView,
+    MyOrganizationMembersView,
+    MyOrganizationSeatSummaryView,
     MyOrganizationView,
     MyTeamSubscriptionPaymentsView,
     OrganizationCourseAssignmentView,
@@ -72,28 +80,31 @@ from .views import (
     OrganizationRegistrationView,
     PendingTeamSubscriptionPaymentsView,
     PendingTeamSubscriptionPricingView,
+    PublicOrganizationRegistrationView,
+    PublicTeamInvitationDetailView,
     PublicTeamPlanPricingView,
     RejectTeamSubscriptionPaymentView,
+    RemoveOrganizationMemberView,
+    RequestTeamRenewalView,
+    ResendTeamInvitationView,
+    RevokeTeamCourseAssignmentView,
     SetTeamSubscriptionPriceView,
     SubmitTeamSubscriptionPaymentView,
+    TeamCourseAssignmentsView,
     TeamDetailView,
     TeamListCreateView,
     TeamPaymentInstructionsView,
     WorkspaceContextView,
 )
-
 app_name = "organizations"
 
 urlpatterns = [
-    # Dedicated HRX Business Authentication
     path("auth/login/", BusinessLoginView.as_view(), name="business-login"),
     path("auth/refresh/", BusinessRefreshTokenView.as_view(), name="business-token-refresh"),
     path("auth/logout/", BusinessLogoutView.as_view(), name="business-logout"),
     path("auth/me/", BusinessCurrentUserView.as_view(), name="business-me"),
-    # Public Business Landing & Invitation Preview
     path("demo-requests/", BusinessDemoRequestCreateView.as_view(), name="demo-request-create"),
     path("invitations/preview/", InvitationPreviewView.as_view(), name="invitation-preview"),
-    # Super Admin Organization Provisioning
     path("provision/", AdminOrganizationProvisionView.as_view(), name="admin-provision"),
     path("admin/demo-requests/", AdminDemoRequestListView.as_view(), name="admin-demo-requests"),
     path(
@@ -106,10 +117,8 @@ urlpatterns = [
         AdminRejectOnboardingRequestView.as_view(),
         name="admin-onboarding-reject",
     ),
-    # Workspace Context & Onboarding
     path("workspace/me/", WorkspaceContextView.as_view(), name="workspace-me"),
     path("invitations/accept/", AcceptInvitationView.as_view(), name="invitation-accept"),
-    # Organization Profile, Departments & Teams
     path("workspace/profile/", OrganizationProfileView.as_view(), name="workspace-profile"),
     path("workspace/departments/", DepartmentListCreateView.as_view(), name="department-list"),
     path(
@@ -119,7 +128,6 @@ urlpatterns = [
     ),
     path("workspace/teams/", TeamListCreateView.as_view(), name="team-list"),
     path("workspace/teams/<uuid:team_id>/", TeamDetailView.as_view(), name="team-detail"),
-    # Employee Directory & Invitations
     path("workspace/members/", OrganizationMemberListView.as_view(), name="member-list"),
     path(
         "workspace/members/bulk-import/",
@@ -146,7 +154,6 @@ urlpatterns = [
         OrganizationInvitationRevokeView.as_view(),
         name="invitation-revoke",
     ),
-    # Business Course Catalog & Assignments
     path("workspace/courses/", BusinessCourseCatalogView.as_view(), name="workspace-courses"),
     path(
         "workspace/courses/<uuid:course_id>/",
@@ -163,7 +170,6 @@ urlpatterns = [
         BusinessCourseAssignmentDetailView.as_view(),
         name="course-assignment-detail",
     ),
-    # Learning Paths
     path("workspace/learning-paths/", LearningPathListCreateView.as_view(), name="learning-path-list"),
     path(
         "workspace/learning-paths/<uuid:path_id>/",
@@ -185,7 +191,6 @@ urlpatterns = [
         LearningPathAssignmentListCreateView.as_view(),
         name="learning-path-assignment-list",
     ),
-    # Dashboard, Analytics & CSV Export
     path("workspace/dashboard/", BusinessDashboardView.as_view(), name="workspace-dashboard"),
     path("workspace/analytics/", BusinessAnalyticsView.as_view(), name="workspace-analytics"),
     path(
@@ -193,11 +198,9 @@ urlpatterns = [
         BusinessAnalyticsCSVExportView.as_view(),
         name="workspace-analytics-export",
     ),
-    # Employee Learning Experience
     path("workspace/my-learning/", BusinessEmployeeLearningView.as_view(), name="workspace-my-learning"),
     path("workspace/certificates/", BusinessCertificatesView.as_view(), name="workspace-certificates"),
     path("workspace/demo-data/", BusinessDemoDataView.as_view(), name="workspace-demo-data"),
-    # Company-Specific Custom Courses & Notifications
     path(
         "workspace/custom-courses/",
         OrganizationCustomCourseListCreateView.as_view(),
@@ -228,7 +231,6 @@ urlpatterns = [
         BusinessSendDueRemindersView.as_view(),
         name="workspace-send-due-reminders",
     ),
-    # Organization Employee Assignments & Quizzes Management
     path(
         "workspace/assignments/",
         BusinessEmployeeAssignmentListCreateView.as_view(),
@@ -264,7 +266,6 @@ urlpatterns = [
         BusinessQuizSubmitView.as_view(),
         name="workspace-quiz-submit",
     ),
-    # Team Plan & Employee Learning Routes (origin/main)
     path(
         "register/",
         OrganizationRegistrationView.as_view(),
@@ -364,5 +365,100 @@ urlpatterns = [
         "admin/team-payments/<uuid:pk>/reject/",
         RejectTeamSubscriptionPaymentView.as_view(),
         name="reject-team-subscription-payment",
+    ),
+    path(
+        "register-public/",
+        PublicOrganizationRegistrationView.as_view(),
+        name="register-public",
+    ),
+    path(
+        "my-organization/seat-summary/",
+        MyOrganizationSeatSummaryView.as_view(),
+        name="my-organization-seat-summary",
+    ),
+    path(
+        "my-organization/adoption/",
+        MyOrganizationAdoptionView.as_view(),
+        name="my-organization-adoption",
+    ),
+    path(
+        "my-organization/activity/",
+        MyOrganizationActivityView.as_view(),
+        name="my-organization-activity",
+    ),
+    path(
+        "my-organization/members/",
+        MyOrganizationMembersView.as_view(),
+        name="my-organization-members",
+    ),
+    path(
+        "my-organization/members/<uuid:pk>/remove/",
+        RemoveOrganizationMemberView.as_view(),
+        name="remove-organization-member",
+    ),
+    path(
+        "my-organization/invitations/",
+        MyOrganizationInvitationsView.as_view(),
+        name="my-organization-invitations",
+    ),
+    path(
+        "my-organization/invitations/<uuid:pk>/resend/",
+        ResendTeamInvitationView.as_view(),
+        name="resend-team-invitation",
+    ),
+    path(
+        "my-organization/invitations/<uuid:pk>/cancel/",
+        CancelTeamInvitationView.as_view(),
+        name="cancel-team-invitation",
+    ),
+    path(
+        "my-organization/eligible-courses/",
+        EligibleTeamCoursesView.as_view(),
+        name="eligible-team-courses",
+    ),
+    path(
+        "my-organization/course-assignments/",
+        TeamCourseAssignmentsView.as_view(),
+        name="team-course-assignments",
+    ),
+    path(
+        "my-organization/course-assignments/<uuid:pk>/revoke/",
+        RevokeTeamCourseAssignmentView.as_view(),
+        name="revoke-team-course-assignment",
+    ),
+    path(
+        "my-organization/request-renewal/",
+        RequestTeamRenewalView.as_view(),
+        name="request-team-renewal",
+    ),
+    path(
+        "invitations/<str:token>/",
+        PublicTeamInvitationDetailView.as_view(),
+        name="team-invitation-detail",
+    ),
+    path(
+        "invitations/<str:token>/accept/",
+        AcceptTeamInvitationView.as_view(),
+        name="accept-team-invitation",
+    ),
+    path(
+        "invitations/<str:token>/decline/",
+        DeclineTeamInvitationView.as_view(),
+        name="decline-team-invitation",
+    ),
+    path(
+        "admin/organizations/",
+        AdminOrganizationsListView.as_view(),
+        name="admin-organizations-list",
+    ),
+    path(
+        "admin/organizations/<uuid:pk>/",
+        AdminOrganizationDetailView.as_view(),
+        name="admin-organizations-detail",
+    ),
+    path(
+        "admin/team-payments/",
+        AdminTeamSubscriptionPaymentsListView.as_view(),
+        name="admin-team-subscription-payments",
     ),
 ]

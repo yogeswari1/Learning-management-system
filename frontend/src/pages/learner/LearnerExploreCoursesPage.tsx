@@ -944,7 +944,11 @@ function LearnerExploreCoursesInner({
                     variant="catalog"
                     course={course}
                     badgeText="Trending"
-                    to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                    to={
+  enrolledIds.has(course.id)
+    ? `/learn/courses/${encodeURIComponent(course.id)}/play`
+    : `/learn/courses/${encodeURIComponent(course.id)}`
+}
                     isEnrolled={isEnrolled}
                     isWishlisted={wishlistIds.includes(course.id)}
                     isInCart={cartIds.includes(course.id)}
@@ -971,7 +975,11 @@ function LearnerExploreCoursesInner({
                     variant="catalog"
                     course={course}
                     rankIndex={index + 1}
-                    to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                    to={
+  enrolledIds.has(course.id)
+    ? `/learn/courses/${encodeURIComponent(course.id)}/play`
+    : `/learn/courses/${encodeURIComponent(course.id)}`
+}
                     isEnrolled={isEnrolled}
                     isWishlisted={wishlistIds.includes(course.id)}
                     isInCart={cartIds.includes(course.id)}
@@ -994,7 +1002,11 @@ function LearnerExploreCoursesInner({
                   key={course.id}
                   variant="catalog"
                   course={course}
-                  to={`/learn/courses/${encodeURIComponent(course.id)}`}
+                  to={
+  enrolledIds.has(course.id)
+    ? `/learn/courses/${encodeURIComponent(course.id)}/play`
+    : `/learn/courses/${encodeURIComponent(course.id)}`
+}
                   isWishlisted={wishlistIds.includes(course.id)}
                   isInCart={cartIds.includes(course.id)}
                   onAddToCart={addToCart}

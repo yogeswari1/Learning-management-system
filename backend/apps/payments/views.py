@@ -329,7 +329,7 @@ class ApprovePaymentView(APIView):
     def post(self, request, payment_id):
         with transaction.atomic():
             payment = get_object_or_404(
-                Payment.objects.select_for_update().select_related(
+                Payment.objects.select_for_update(of=("self",)).select_related(
                     "learner",
                     "course",
                     "lms_course",
@@ -450,7 +450,7 @@ class RejectPaymentView(APIView):
 
         with transaction.atomic():
             payment = get_object_or_404(
-                Payment.objects.select_for_update().select_related(
+                Payment.objects.select_for_update(of=("self",)).select_related(
                     "learner",
                     "course",
                     "lms_course",
