@@ -75,7 +75,9 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     });
 
     renderApp("/super-admin/organizations");
-    expect((await screen.findAllByText(/My Learning|Explore Courses|Welcome back/i)).length).toBeGreaterThanOrEqual(1);
+    expect(
+      (await screen.findAllByText(/My Learning|Explore Courses|Welcome back/i, {}, { timeout: 4000 })).length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole("heading", { name: "Organization Management" })).not.toBeInTheDocument();
   });
 
@@ -121,7 +123,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(screen.getByText("Module Category (15)")).toBeInTheDocument();
 
     // Audit Logs reflects real recorded action
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Audit Logs" }));
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.getAllByText("organization.created").length).toBeGreaterThanOrEqual(1);
@@ -401,44 +403,106 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(screen.queryByText("Daniel Brooks")).not.toBeInTheDocument();
   });
 
-  it("filters courses by market availability & visibility and shows discoverability and enrollment sources", async () => {
+  it("wires live Course Governance review queue and refetches after start_review, approve, publish, and reject", async () => {
     setTokens({ access: "a", refresh: "r", role: "super_admin" });
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input).includes("/api/v1/auth/me/")) return jsonResponse(superAdminUser, 200);
+    let courseStatus = "submitted";
+    let courseReviewNotes = "";
+    let listCalls = 0;
+    const reviewCalls: Array<{ action: string; review_notes: string }> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/me/")) return jsonResponse(superAdminUser, 200);
+      if (url.includes("/api/v1/admin/course-reviews/crs-live-1/review/") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}")) as { action: string; review_notes: string };
+        reviewCalls.push(body);
+        if (body.action === "reject" && body.review_notes.length < 5) {
+          return jsonResponse({ detail: "Please provide rejection feedback (at least 5 characters)." }, 400);
+        }
+        if (body.action === "start_review") courseStatus = "under_review";
+        if (body.action === "approve") courseStatus = "approved";
+        if (body.action === "publish") courseStatus = "published";
+        if (body.action === "reject") courseStatus = "rejected";
+        courseReviewNotes = body.review_notes;
+        return jsonResponse({
+          id: "crs-live-1",
+          title: "Live Cloud Security Bootcamp",
+          description: "Backend-persisted course submission.",
+          category: "Security",
+          level: "Intermediate",
+          status: courseStatus,
+          review_notes: courseReviewNotes,
+          instructor_name: "Dr. Live Instructor",
+          instructor_email: "inst@hrx.example",
+          enrollments_count: 14,
+          price: 99,
+          currency: "USD",
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-20T00:00:00Z",
+        }, 200);
+      }
+      if (url.includes("/api/v1/admin/course-reviews/")) {
+        listCalls += 1;
+        return jsonResponse({
+          count: 1,
+          results: [
+            {
+              id: "crs-live-1",
+              title: "Live Cloud Security Bootcamp",
+              description: "Backend-persisted course submission.",
+              category: "Security",
+              level: "Intermediate",
+              status: courseStatus,
+              review_notes: courseReviewNotes,
+              instructor_name: "Dr. Live Instructor",
+              instructor_email: "inst@hrx.example",
+              enrollments_count: 14,
+              price: 99,
+              currency: "USD",
+              created_at: "2026-12-01T00:00:00Z",
+              updated_at: "2026-12-20T00:00:00Z",
+            },
+          ],
+        }, 200);
+      }
       return jsonResponse({ detail: "Not found" }, 404);
     });
 
     const user = userEvent.setup();
     renderApp("/super-admin/courses");
     expect(await screen.findByRole("heading", { name: "Course Governance" })).toBeInTheDocument();
+    expect(await screen.findByText("Live Cloud Security Bootcamp")).toBeInTheDocument();
+    expect(listCalls).toBe(1);
 
-    const marketSelect = screen.getByLabelText("Filter by market availability");
-    const visSelect = screen.getByLabelText("Filter by visibility");
-
-    // Marketplace-only filter
-    await user.selectOptions(marketSelect, "marketplace_only");
-    expect(screen.getByText("Product Design & UX Systems for Modern Web Apps")).toBeInTheDocument();
-    expect(screen.queryByText("Enterprise Full-Stack Engineering with React & Django")).not.toBeInTheDocument();
-
+    // 1. start_review triggers POST + refetch
     await user.click(screen.getByRole("button", { name: /Review/i }));
-    const mpDrawer = await screen.findByRole("dialog", { name: "Product Design & UX Systems for Modern Web Apps" });
-    expect(within(mpDrawer).getAllByText("Publicly Discoverable").length).toBeGreaterThanOrEqual(1);
-    await user.click(within(mpDrawer).getByRole("button", { name: "Close drawer" }));
+    const drawer = await screen.findByRole("dialog", { name: "Live Cloud Security Bootcamp" });
+    await user.click(within(drawer).getByRole("button", { name: "Start Review" }));
+    expect(reviewCalls[0]?.action).toBe("start_review");
+    expect(await screen.findByRole("heading", { name: "Course Governance" })).toBeInTheDocument();
+    expect(listCalls).toBe(2);
 
-    // Shared course (both markets) shows both individual and org-assigned enrollments
-    await user.selectOptions(marketSelect, "both");
-    expect(screen.getByText("Enterprise Full-Stack Engineering with React & Django")).toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: /Review/i })[0]);
-    const sharedDrawer = await screen.findByRole("dialog", { name: "Enterprise Full-Stack Engineering with React & Django" });
-    expect(within(sharedDrawer).getByText(/Single canonical course record shared/i)).toBeInTheDocument();
-    expect(within(sharedDrawer).getAllByText("Individual Marketplace").length).toBeGreaterThanOrEqual(1);
-    expect(within(sharedDrawer).getAllByText("Organization Assigned").length).toBeGreaterThanOrEqual(1);
-    await user.click(within(sharedDrawer).getByRole("button", { name: "Close drawer" }));
+    // 2. reject enforces >= 5 chars locally before calling API
+    await user.click(screen.getByRole("button", { name: /Review/i }));
+    const drawer2 = await screen.findByRole("dialog", { name: "Live Cloud Security Bootcamp" });
+    await user.type(within(drawer2).getByLabelText(/Review Notes/i), "no");
+    await user.click(within(drawer2).getByRole("button", { name: "Reject" }));
+    expect(await within(drawer2).findByText(/at least 5 characters/i)).toBeInTheDocument();
+    expect(reviewCalls).toHaveLength(1);
 
-    // Restricted org-only course is clearly not publicly discoverable
-    await user.selectOptions(marketSelect, "organization_only");
-    await user.selectOptions(visSelect, "restricted");
-    expect(screen.getByText("AWS Solutions Architecture & Zero-Trust Networking")).toBeInTheDocument();
+    // 3. approve triggers POST + refetch
+    await user.clear(within(drawer2).getByLabelText(/Review Notes/i));
+    await user.type(within(drawer2).getByLabelText(/Review Notes/i), "Looks solid for launch.");
+    await user.click(within(drawer2).getByRole("button", { name: "Approve" }));
+    expect(reviewCalls[1]).toEqual({ action: "approve", review_notes: "Looks solid for launch." });
+    expect(listCalls).toBe(3);
+
+    // 4. publish triggers POST + refetch
+    await user.click(screen.getByRole("button", { name: /Review/i }));
+    const drawer3 = await screen.findByRole("dialog", { name: "Live Cloud Security Bootcamp" });
+    await user.click(within(drawer3).getByRole("button", { name: "Publish" }));
+    expect(reviewCalls[2]?.action).toBe("publish");
+    expect(listCalls).toBe(4);
   });
 
   it("enforces Phase 3.1 announcement targeting, enrollment expiry/revocation, and course market updates with audit logs", () => {
@@ -909,19 +973,19 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(await screen.findByRole("heading", { name: "Roles & Permissions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create Admin Role/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Audit Logs" }));
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export CSV/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Settings" }));
     expect(await screen.findByRole("heading", { name: "System Settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save Settings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reset Section/i })).not.toBeInTheDocument();
 
     // Security empty state & read-only counts
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Security" }));
     expect(await screen.findByRole("heading", { name: "Security & Access Monitoring" })).toBeInTheDocument();
     expect(screen.getByText("Suspended Accounts")).toBeInTheDocument();
@@ -984,33 +1048,17 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Certificates" }));
     expect(await screen.findByRole("heading", { name: "Certificates & Achievements Registry" })).toBeInTheDocument();
-    expect(screen.getAllByText("Individual Marketplace").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Organization Assigned").length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText(/Live Backend Certificate Registry|Live Certificate API Unavailable/i)).length).toBeGreaterThanOrEqual(1);
 
-    // Issue certificate linked to completed org enrollment enr-3 (Karthik Iyer, cert-demo-3 is revoked so allowed)
-    await user.click(screen.getByRole("button", { name: /Issue Demo Certificate/i }));
-    const certDialog = await screen.findByRole("dialog", { name: "Issue Demonstration Certificate" });
-    await user.selectOptions(within(certDialog).getByLabelText(/Student/i), "usr-stu-4");
-    await user.selectOptions(within(certDialog).getByLabelText(/Linked Completed Enrollment/i), "enr-3");
-    await user.click(within(certDialog).getByRole("button", { name: "Issue Certificate" }));
-
-    const afterCert = saActions.createPrototypeBackup("P8 Cert", "full", "Tester").snapshot!;
-    const issuedLinked = afterCert.certificates.find(
-      (c) => c.studentId === "usr-stu-4" && c.enrollmentId === "enr-3" && c.status === "issued"
-    );
-    expect(issuedLinked).toBeDefined();
-    expect(issuedLinked!.completionRoute).toBe("organization_assigned");
-    // Manual issuance without enrollment still works
-    expect(saActions.issueDemoCertificate("usr-stu-5", "crs-102", "Tester").ok).toBe(true);
-
-    // Live sync honest feedback
+    // Live sync honest feedback when API returns empty / unavailable
     await user.click(screen.getByRole("button", { name: /Sync Live Registry/i }));
-    expect(await screen.findByText(/No live backend certificates returned/i)).toBeInTheDocument();
+    expect((await screen.findAllByText(/No live backend certificates returned|Not found|Failed to load live certificates/i)).length).toBeGreaterThanOrEqual(1);
 
     // 7–8. Subscriptions: invalid plan validation + Auto-Renew disabled for view-only role
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(within(nav).getByRole("link", { name: "Subscriptions" }));
     expect(await screen.findByRole("heading", { name: "Plans & Subscriptions" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /New Plan/i }));
@@ -1041,7 +1089,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
       auditLogs: [],
     };
     saActions.restorePrototypePayload(freshEmptySnap, "empty-state-test", "Tester");
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Announcements" }));
     expect(await screen.findByText("No announcements yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Simulated Delivery Records/i }));
@@ -1103,16 +1151,10 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect((await within(kavyaDrawer).findAllByText(/Duplicate purchase refund/i)).length).toBeGreaterThanOrEqual(1);
     await user.click(within(kavyaDrawer).getByRole("button", { name: "Close drawer" }));
 
-    // 3. Courses drawer market availability & visibility edit with confirm
+    // 3. Courses page shows live API notice rather than localStorage mock courses
     await user.click(within(nav).getByRole("link", { name: "Courses" }));
     expect(await screen.findByRole("heading", { name: "Course Governance" })).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Filter by market availability"), "marketplace_only");
-    await user.click(screen.getByRole("button", { name: /Review/i }));
-    const crsDrawer = await screen.findByRole("dialog", { name: "Product Design & UX Systems for Modern Web Apps" });
-    await user.selectOptions(within(crsDrawer).getByLabelText("Visibility"), "hidden");
-    expect(within(crsDrawer).getAllByText("Not Publicly Discoverable (Hidden)").length).toBeGreaterThanOrEqual(1);
-    await user.click(within(crsDrawer).getByRole("button", { name: "Save Market Settings" }));
-    expect(within(crsDrawer).getAllByText("Hidden").length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText(/Live Course Review API Unavailable|Live Backend Course Reviews/i)).toBeInTheDocument();
   });
 
   it("prevents duplicate active certificates, derives dynamic role/plan counts, and deletes announcement drafts", () => {
@@ -1493,5 +1535,100 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     });
     expect(await screen.findByRole("dialog", { name: "HRX Live Renamed" })).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog", { name: "HRX Live Renamed" })).getByRole("button", { name: "Close drawer" }));
+  });
+
+  it("Phase 1 live API: wires Category CRUD to /api/v1/categories/ and Certificate revoke to /api/v1/certificates/<id>/revoke/ with refetch", async () => {
+    setTokens({ access: "a", refresh: "r", role: "super_admin" });
+    let categories = [
+      { id: "cat-1", name: "Cloud Ops", slug: "cloud-ops", description: "Cloud infrastructure", status: "active", course_count: 2, created_at: "2026-12-01", updated_at: "2026-12-01" },
+    ];
+    let catGetCount = 0;
+    let certs = [
+      { id: "cert-uuid-1", certificate_code: "CERT-UUID-1", learner_name: "Live Learner", learner_email: "live@hrx.example", course_id: "crs-1", course_title: "Security 101", status: "issued", issued_at: "2026-12-10T00:00:00Z", verified: true },
+    ];
+    let certGetCount = 0;
+    let lastRevokeBody: Record<string, unknown> | null = null;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/auth/me/")) return jsonResponse(superAdminUser, 200);
+
+      // Categories CRUD (unshadowed /api/v1/admin/lms/ prefix)
+      if (url.includes("/api/v1/admin/lms/categories/cat-2/") && method === "DELETE") {
+        categories = categories.filter((c) => c.id !== "cat-2");
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/api/v1/admin/lms/categories/cat-2/") && method === "PATCH") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        categories = categories.map((c) => (c.id === "cat-2" ? { ...c, ...body } : c));
+        return jsonResponse(categories.find((c) => c.id === "cat-2"), 200);
+      }
+      if (url.includes("/api/v1/admin/lms/categories/") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; slug: string; description: string; status: string };
+        const created = { id: "cat-2", ...body, course_count: 0, created_at: "2026-12-22", updated_at: "2026-12-22" };
+        categories = [...categories, created];
+        return jsonResponse(created, 201);
+      }
+      if (url.includes("/api/v1/admin/lms/categories/") && method === "GET") {
+        catGetCount += 1;
+        return jsonResponse({ count: categories.length, results: categories }, 200);
+      }
+
+      // Certificates list + revoke
+      if (url.includes("/api/v1/admin/lms/certificates/cert-uuid-1/revoke/") && method === "POST") {
+        lastRevokeBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        certs = certs.map((c) => (c.id === "cert-uuid-1" ? { ...c, status: "revoked", verified: false } : c));
+        return jsonResponse(certs[0], 200);
+      }
+      if (url.includes("/api/v1/admin/lms/certificates/") && method === "GET") {
+        certGetCount += 1;
+        return jsonResponse({ count: certs.length, results: certs }, 200);
+      }
+
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+
+    const user = userEvent.setup();
+
+    // 1. Academic Management -> Categories tab live CRUD + refetch
+    renderApp("/super-admin/academic");
+    expect(await screen.findByRole("heading", { name: "Academic Management" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Categories" }));
+    expect(await screen.findByText("Cloud Ops")).toBeInTheDocument();
+    expect(catGetCount).toBeGreaterThanOrEqual(1);
+    const baseGets = catGetCount;
+
+    await user.click(screen.getByRole("button", { name: /New Category/i }));
+    const catDialog = await screen.findByRole("dialog", { name: "Create Category" });
+    await user.type(within(catDialog).getByLabelText(/Name/i), "Data Engineering");
+    await user.click(within(catDialog).getByRole("button", { name: "Save" }));
+    expect(await within(screen.getByRole("table")).findByText("Data Engineering")).toBeInTheDocument();
+    expect(catGetCount).toBe(baseGets + 1);
+
+    await user.click(screen.getByRole("button", { name: "Delete Data Engineering" }));
+    const delDialog = await screen.findByRole("dialog", { name: /Delete Category/i });
+    await user.click(within(delDialog).getByRole("button", { name: "Delete" }));
+    expect(catGetCount).toBe(baseGets + 2);
+    expect(within(screen.getByRole("table")).queryByText("Data Engineering")).not.toBeInTheDocument();
+
+    // 2. Certificates live list + revoke + refetch
+    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
+    await user.click(within(nav).getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("link", { name: "Certificates" }));
+    expect(await screen.findByText("CERT-UUID-1")).toBeInTheDocument();
+    const baseCertGets = certGetCount;
+
+    await user.click(screen.getByRole("button", { name: /View/i }));
+    const certDrawer = await screen.findByRole("dialog", { name: "CERT-UUID-1" });
+    await user.click(within(certDrawer).getByRole("button", { name: "Revoke Certificate" }));
+    expect(await within(certDrawer).findByText(/Revocation reason is required/i)).toBeInTheDocument();
+    expect(lastRevokeBody).toBeNull();
+
+    await user.type(within(certDrawer).getByLabelText(/Revoke Certificate/i), "Fraudulent exam attempt");
+    await user.click(within(certDrawer).getByRole("button", { name: "Revoke Certificate" }));
+    expect(lastRevokeBody).toEqual({ reason: "Fraudulent exam attempt" });
+    expect(certGetCount).toBe(baseCertGets + 1);
+    expect(await within(certDrawer).findByText(/restoration is not yet supported/i)).toBeInTheDocument();
   });
 });

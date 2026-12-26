@@ -3,6 +3,9 @@
 from django.urls import path
 
 from .superadmin_views import (
+    AdminAnalyticsFunnelView,
+    AdminAnnouncementDetailView,
+    AdminAnnouncementListCreateView,
     AdminAssessmentDetailView,
     AdminAssessmentListCreateView,
     AdminAssignmentDetailView,
@@ -12,24 +15,39 @@ from .superadmin_views import (
     AdminCertificateDetailView,
     AdminCertificateListView,
     AdminCertificateRevokeView,
+    AdminCommercialPaymentsView,
+    AdminCommercialSubscriptionsView,
     AdminCourseDetailView,
     AdminCourseListCreateView,
     AdminDashboardOverviewView,
+    AdminDashboardSummaryView,
     AdminDashboardTrendsView,
+    AdminDataOverviewView,
     AdminEnrollmentDetailView,
     AdminEnrollmentListCreateView,
     AdminOrderDetailView,
     AdminOrderListView,
+    AdminPlatformRolesView,
+    AdminPlatformSettingsView,
     AdminQuestionBankDetailView,
     AdminQuestionBankListCreateView,
     AdminRecentEnrollmentsView,
     AdminRecentOrdersView,
+    AdminSecuritySessionListView,
+    AdminSecuritySessionRevokeView,
+    AdminSupportTicketDetailView,
+    AdminSupportTicketListCreateView,
+    AdminSupportTicketNoteView,
+    AdminUserDetailView,
+    AdminUserListView,
+    AdminUserStatusView,
 )
 
 app_name = "superadmin_lms"
 
 urlpatterns = [
     path("dashboard/overview/", AdminDashboardOverviewView.as_view(), name="dashboard-overview"),
+    path("dashboard/summary/", AdminDashboardSummaryView.as_view(), name="dashboard-summary"),
     path("dashboard/trends/", AdminDashboardTrendsView.as_view(), name="dashboard-trends"),
     path("enrollments/recent/", AdminRecentEnrollmentsView.as_view(), name="recent-enrollments"),
     path("orders/recent/", AdminRecentOrdersView.as_view(), name="recent-orders"),
@@ -50,4 +68,23 @@ urlpatterns = [
     path("certificates/<uuid:certificate_id>/revoke/", AdminCertificateRevokeView.as_view(), name="certificates-revoke"),
     path("question-banks/", AdminQuestionBankListCreateView.as_view(), name="question-banks-list-create"),
     path("question-banks/<uuid:assessment_id>/", AdminQuestionBankDetailView.as_view(), name="question-banks-detail"),
+    path("users/", AdminUserListView.as_view(), name="users-list"),
+    path("users/<uuid:user_id>/", AdminUserDetailView.as_view(), name="users-detail"),
+    path("users/<uuid:user_id>/status/", AdminUserStatusView.as_view(), name="users-status"),
+    path("rbac/roles/", AdminPlatformRolesView.as_view(), name="rbac-roles"),
+    # Phase 5: Commercial Management
+    path("commercial/payments/", AdminCommercialPaymentsView.as_view(), name="commercial-payments"),
+    path("commercial/subscriptions/", AdminCommercialSubscriptionsView.as_view(), name="commercial-subscriptions"),
+    # Phase 6: Operations & Governance
+    path("support/tickets/", AdminSupportTicketListCreateView.as_view(), name="support-tickets-list-create"),
+    path("support/tickets/<uuid:ticket_id>/", AdminSupportTicketDetailView.as_view(), name="support-tickets-detail"),
+    path("support/tickets/<uuid:ticket_id>/notes/", AdminSupportTicketNoteView.as_view(), name="support-tickets-note"),
+    path("announcements/", AdminAnnouncementListCreateView.as_view(), name="announcements-list-create"),
+    path("announcements/<uuid:announcement_id>/", AdminAnnouncementDetailView.as_view(), name="announcements-detail"),
+    path("security/sessions/", AdminSecuritySessionListView.as_view(), name="security-sessions-list"),
+    path("security/sessions/<int:token_id>/revoke/", AdminSecuritySessionRevokeView.as_view(), name="security-sessions-revoke"),
+    # Phase 7: Analytics, Settings & Data Overview
+    path("analytics/funnel/", AdminAnalyticsFunnelView.as_view(), name="analytics-funnel"),
+    path("settings/", AdminPlatformSettingsView.as_view(), name="platform-settings"),
+    path("data/overview/", AdminDataOverviewView.as_view(), name="data-overview"),
 ]

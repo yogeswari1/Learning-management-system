@@ -34,6 +34,7 @@ from .services import (
     cancel_subscription,
     expire_subscription_if_needed,
     get_current_subscription,
+    get_valid_organization_assignments,
     reject_subscription_payment,
 )
 
@@ -315,14 +316,23 @@ class LearnerSubscriptionCourseContentView(APIView):
             subscription and course.is_subscription_eligible
         )
 
+        # Organization-assigned access (additive, uses teammate's canonical models)
+        has_org_assignment_access = False
+        if not has_individual_access and not has_subscription_access:
+            has_org_assignment_access = bool(
+                get_valid_organization_assignments(request.user, course=course)
+            )
+
         has_full_access = (
-            has_individual_access or has_subscription_access
+            has_individual_access or has_subscription_access or has_org_assignment_access
         )
 
         if has_individual_access:
             access_source = "individual_enrollment"
         elif has_subscription_access:
             access_source = "subscription"
+        elif has_org_assignment_access:
+            access_source = "organization_assignment"
         else:
             access_source = "preview_only"
 

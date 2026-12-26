@@ -134,7 +134,7 @@ class SeedProductionInstructorDemoTests(TestCase):
                 stdout=out1,
             )
             self.assertEqual(
-                Course.objects.filter(instructor=self.instructor).count(), 3
+                Course.objects.filter(instructor=self.instructor).count(), 38
             )
             self.assertEqual(CourseEnrollment.objects.count(), 6)
 
@@ -145,8 +145,9 @@ class SeedProductionInstructorDemoTests(TestCase):
                 stdout=out2,
             )
         self.assertIn("'courses': 0", out2.getvalue())
+        self.assertIn("'status_courses': 0", out2.getvalue())
         self.assertIn("'enrollments': 0", out2.getvalue())
-        self.assertEqual(Course.objects.filter(instructor=self.instructor).count(), 3)
+        self.assertEqual(Course.objects.filter(instructor=self.instructor).count(), 38)
 
     @override_settings(DEBUG=False, DATABASES=PROD_DB_OVERRIDE)
     def test_rejects_conflicting_existing_section(self) -> None:

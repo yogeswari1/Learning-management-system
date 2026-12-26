@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Edit3, GraduationCap, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Edit3, GraduationCap, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { useAuth } from "@/context/useAuth";
 import {
@@ -13,13 +13,19 @@ import {
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import {
+  createLiveCategory,
+  deleteLiveCategory,
+  fetchCategories,
+  updateLiveCategory,
+  type SaLiveCategory,
+} from "@/super-admin/services/superAdminApi";
+import {
   pushSaToast,
   saActions,
   useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
 import type {
-  SaAcademicCategory,
   SaAcademicYear,
   SaBatch,
   SaDepartment,
@@ -73,7 +79,41 @@ export function AcademicManagementPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [deptForm, setDeptForm] = useState({ name: "", code: "", organizationId: "", headName: "" });
-  const [catForm, setCatForm] = useState({ name: "", departmentName: "", description: "" });
+  const [catForm, setCatForm] = useState({ name: "", slug: "", description: "", status: "active" as "active" | "inactive" });
+  const [liveCategories, setLiveCategories] = useState<SaLiveCategory[]>([]);
+  const [catLoading, setCatLoading] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
+  const [catSaving, setCatSaving] = useState(false);
+
+  const loadCategories = async () => {
+    setCatLoading(true);
+    setCatError(null);
+    const res = await fetchCategories();
+    if (res.ok) {
+      setLiveCategories(res.data ?? []);
+    } else {
+      setLiveCategories([]);
+      setCatError(res.error ?? "Failed to load live categories.");
+    }
+    setCatLoading(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void fetchCategories().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setLiveCategories(res.data ?? []);
+        setCatError(null);
+      } else {
+        setLiveCategories([]);
+        setCatError(res.error ?? "Failed to load live categories.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [subjectForm, setSubjectForm] = useState({ name: "", code: "", departmentId: "", programId: "", credits: 4 });
   const [programForm, setProgramForm] = useState<{ name: string; code: string; departmentId: string; durationMonths: number; status: SaLearningProgram["status"] }>({
     name: "",
@@ -103,7 +143,7 @@ export function AcademicManagementPage() {
     setEditingId(null);
     setFormError(null);
     if (kind === "department") setDeptForm({ name: "", code: "", organizationId: store.organizations[0]?.id ?? "", headName: "" });
-    if (kind === "category") setCatForm({ name: "", departmentName: store.departments[0]?.name ?? "", description: "" });
+    if (kind === "category") setCatForm({ name: "", slug: "", description: "", status: "active" });
     if (kind === "subject") setSubjectForm({ name: "", code: "", departmentId: store.departments[0]?.id ?? "", programId: "", credits: 4 });
     if (kind === "program") setProgramForm({ name: "", code: "", departmentId: store.departments[0]?.id ?? "", durationMonths: 6, status: "active" });
     if (kind === "batch") setBatchForm({ name: "", programId: store.programs[0]?.id ?? "", academicYearId: store.academicYears.find((y) => y.isCurrent)?.id ?? store.academicYears[0]?.id ?? "", status: "upcoming" });
@@ -118,10 +158,10 @@ export function AcademicManagementPage() {
     setDeptForm({ name: d.name, code: d.code, organizationId: d.organizationId, headName: d.headName });
     setModalKind("department");
   };
-  const openEditCat = (c: SaAcademicCategory) => {
+  const openEditCat = (c: SaLiveCategory) => {
     setEditingId(c.id);
     setFormError(null);
-    setCatForm({ name: c.name, departmentName: c.departmentName, description: c.description });
+    setCatForm({ name: c.name, slug: c.slug, description: c.description, status: c.status });
     setModalKind("category");
   };
   const openEditSubject = (s: SaSubject) => {
@@ -161,7 +201,7 @@ export function AcademicManagementPage() {
     setModalKind("year");
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     let res: { ok: boolean; error?: string } = { ok: true };
 
@@ -189,23 +229,28 @@ export function AcademicManagementPage() {
       }
     } else if (modalKind === "category") {
       if (!catForm.name.trim()) return setFormError("Category name is required.");
-      const dept = store.departments.find((d) => d.name === catForm.departmentName);
-      if (editingId) {
-        saActions.updateCategory(editingId, {
-          name: catForm.name.trim(),
-          departmentId: dept?.id,
-          departmentName: catForm.departmentName,
-          description: catForm.description.trim(),
-        }, actor);
-      } else {
-        res = saActions.createCategory({
-          name: catForm.name.trim(),
-          departmentId: dept?.id,
-          departmentName: catForm.departmentName,
-          description: catForm.description.trim() || "Academic course category.",
-          status: "active",
-        }, actor);
-      }
+      setCatSaving(true);
+      const apiRes = editingId
+        ? await updateLiveCategory(editingId, {
+            name: catForm.name.trim(),
+            slug: catForm.slug.trim() || undefined,
+            description: catForm.description.trim(),
+            status: catForm.status,
+          })
+        : await createLiveCategory({
+            name: catForm.name.trim(),
+            slug: catForm.slug.trim() || undefined,
+            description: catForm.description.trim(),
+            status: catForm.status,
+          });
+      setCatSaving(false);
+      if (!apiRes.ok) return setFormError(apiRes.error ?? "Category request failed.");
+      pushSaToast({
+        type: "success",
+        title: editingId ? "Category updated" : "Category created",
+        message: apiRes.data?.name ?? catForm.name.trim(),
+      });
+      await loadCategories();
     } else if (modalKind === "subject") {
       res = editingId
         ? saActions.updateSubject(editingId, subjectForm, actor)
@@ -233,12 +278,23 @@ export function AcademicManagementPage() {
     setModalKind(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
+    if (deleteTarget.kind === "category") {
+      const apiRes = await deleteLiveCategory(deleteTarget.id);
+      if (!apiRes.ok) {
+        pushSaToast({ type: "error", title: "Delete failed", message: apiRes.error });
+        setCatError(apiRes.error ?? "Failed to delete category.");
+      } else {
+        pushSaToast({ type: "info", title: "Category deleted", message: deleteTarget.name });
+        await loadCategories();
+      }
+      setDeleteTarget(null);
+      return;
+    }
     let res: { ok: boolean; error?: string } = { ok: true };
     switch (deleteTarget.kind) {
       case "department": res = saActions.deleteDepartment(deleteTarget.id, actor); break;
-      case "category": res = saActions.deleteCategory(deleteTarget.id, actor); break;
       case "subject": res = saActions.deleteSubject(deleteTarget.id, actor); break;
       case "program": res = saActions.deleteProgram(deleteTarget.id, actor); break;
       case "batch": res = saActions.deleteBatch(deleteTarget.id, actor); break;
@@ -249,8 +305,20 @@ export function AcademicManagementPage() {
     setDeleteTarget(null);
   };
 
+  const handleToggleLiveCategoryStatus = async (c: SaLiveCategory) => {
+    const nextStatus = c.status === "active" ? "inactive" : "active";
+    const apiRes = await updateLiveCategory(c.id, { status: nextStatus });
+    if (!apiRes.ok) {
+      setCatError(apiRes.error ?? "Failed to update category status.");
+      pushSaToast({ type: "error", title: "Status update failed", message: apiRes.error });
+      return;
+    }
+    pushSaToast({ type: "success", title: `Category ${nextStatus}`, message: c.name });
+    await loadCategories();
+  };
+
   const filteredDepts = store.departments.filter((d) => !q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q) || d.organizationName.toLowerCase().includes(q));
-  const filteredCats = store.categories.filter((c) => !q || c.name.toLowerCase().includes(q) || c.departmentName.toLowerCase().includes(q));
+  const filteredCats = liveCategories.filter((c) => !q || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.description.toLowerCase().includes(q));
   const filteredSubjects = store.subjects.filter((s) => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q) || s.departmentName.toLowerCase().includes(q));
   const filteredPrograms = store.programs.filter((p) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.departmentName.toLowerCase().includes(q));
   const filteredBatches = store.batches.filter((b) => !q || b.name.toLowerCase().includes(q) || b.programName.toLowerCase().includes(q) || b.academicYear.toLowerCase().includes(q));
@@ -273,17 +341,36 @@ export function AcademicManagementPage() {
         title="Academic Management"
         description="Manage Institution → Departments → Programs → Academic Years → Batches → Sections and Subjects with ID-linked referential integrity."
         actions={
-          canCreate && (
-            <SaButton onClick={() => openCreate(activeTabMeta.kind)}>
-              <Plus className="size-3.5" /> {activeTabMeta.createLabel}
-            </SaButton>
-          )
+          <div className="flex items-center gap-2">
+            {tab === "categories" && (
+              <SaButton variant="outline" onClick={() => void loadCategories()} disabled={catLoading}>
+                <RefreshCw className={`size-3.5 ${catLoading ? "animate-spin" : ""}`} /> Sync Categories
+              </SaButton>
+            )}
+            {canCreate && (
+              <SaButton onClick={() => openCreate(activeTabMeta.kind)}>
+                <Plus className="size-3.5" /> {activeTabMeta.createLabel}
+              </SaButton>
+            )}
+          </div>
         }
       />
 
-      <SaNoticeBanner tone="info" title="Referential Integrity & Safe Persistence">
-        Parent-child relationships use stable entity IDs (with backward-compatible display-name backfill for older localStorage records). Deleting records with active dependents is blocked until reassigned.
-      </SaNoticeBanner>
+      {tab === "categories" ? (
+        catError ? (
+          <SaNoticeBanner tone="warning" title="Live Categories API Unavailable">
+            {catError}
+          </SaNoticeBanner>
+        ) : (
+          <SaNoticeBanner tone="success" title="Live Backend Categories (/api/v1/categories/)">
+            Categories are read from and written directly to PostgreSQL via <code>/api/v1/categories/</code> and refetched after every mutation. Other academic tabs remain prototype-only until backend endpoints exist.
+          </SaNoticeBanner>
+        )
+      ) : (
+        <SaNoticeBanner tone="info" title="Referential Integrity & Safe Persistence">
+          Parent-child relationships use stable entity IDs (with backward-compatible display-name backfill for older localStorage records). Deleting records with active dependents is blocked until reassigned.
+        </SaNoticeBanner>
+      )}
 
       <div className="sa-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
@@ -354,32 +441,29 @@ export function AcademicManagementPage() {
 
         {tab === "categories" && (
           filteredCats.length === 0 ? (
-            <SaEmptyState icon={GraduationCap} title="No categories found" description="Try another search query or create a new category." />
+            <SaEmptyState icon={GraduationCap} title={catLoading ? "Loading categories..." : "No live categories found"} description={catError ? "Resolve the API connection error and retry." : "Try another search query or create a new backend category."} />
           ) : (
             <div className="sa-table-wrap">
               <table className="sa-table">
-                <thead><tr><th>Category</th><th>Department</th><th>Courses (Derived)</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
+                <thead><tr><th>Category</th><th>Description</th><th>Courses (Live)</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
                 <tbody>
-                  {filteredCats.map((c) => {
-                    const courseCount = store.courses.filter((crs) => crs.category.toLowerCase() === c.name.toLowerCase()).length;
-                    return (
-                      <tr key={c.id}>
-                        <td><p className="font-semibold text-slate-900">{c.name}</p><p className="text-[11px] text-slate-500">/{c.slug}</p></td>
-                        <td>{c.departmentName}</td>
-                        <td className="font-semibold">{courseCount}</td>
-                        <td><SaStatusBadge status={c.status} /></td>
-                        <td className="text-right">
-                          {canEdit && (
-                            <div className="flex justify-end gap-1.5">
-                              <SaButton size="sm" variant="outline" onClick={() => openEditCat(c)}><Edit3 className="size-3.5" /> Edit</SaButton>
-                              <SaButton size="sm" variant="outline" onClick={() => saActions.updateCategory(c.id, { status: c.status === "active" ? "inactive" : "active" }, actor)}>{c.status === "active" ? "Deactivate" : "Activate"}</SaButton>
-                              <SaButton size="sm" variant="danger" aria-label={`Delete ${c.name}`} onClick={() => setDeleteTarget({ kind: "category", id: c.id, name: c.name })}><Trash2 className="size-3.5" /></SaButton>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {filteredCats.map((c) => (
+                    <tr key={c.id}>
+                      <td><p className="font-semibold text-slate-900">{c.name}</p><p className="text-[11px] text-slate-500">/{c.slug}</p></td>
+                      <td className="max-w-[260px] truncate text-xs text-slate-600">{c.description || "—"}</td>
+                      <td className="font-semibold">{c.courseCount}</td>
+                      <td><SaStatusBadge status={c.status} /></td>
+                      <td className="text-right">
+                        {canEdit && (
+                          <div className="flex justify-end gap-1.5">
+                            <SaButton size="sm" variant="outline" onClick={() => openEditCat(c)}><Edit3 className="size-3.5" /> Edit</SaButton>
+                            <SaButton size="sm" variant="outline" onClick={() => void handleToggleLiveCategoryStatus(c)}>{c.status === "active" ? "Deactivate" : "Activate"}</SaButton>
+                            <SaButton size="sm" variant="danger" aria-label={`Delete ${c.name}`} onClick={() => setDeleteTarget({ kind: "category", id: c.id, name: c.name })}><Trash2 className="size-3.5" /></SaButton>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -581,11 +665,13 @@ export function AcademicManagementPage() {
         footer={
           <>
             <SaButton variant="outline" onClick={() => { setModalKind(null); setEditingId(null); }}>Cancel</SaButton>
-            <SaButton onClick={(e) => handleSubmit(e as unknown as FormEvent)}>Save</SaButton>
+            <SaButton disabled={catSaving} onClick={(e) => void handleSubmit(e as unknown as FormEvent)}>
+              {catSaving ? "Saving..." : "Save"}
+            </SaButton>
           </>
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
           {formError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-medium text-red-700">{formError}</p>}
 
           {modalKind === "department" && (
@@ -599,9 +685,10 @@ export function AcademicManagementPage() {
 
           {modalKind === "category" && (
             <>
-              <div><label className="mb-1 block font-semibold text-slate-700">Name *</label><input className="sa-input" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} /></div>
-              <div><label className="mb-1 block font-semibold text-slate-700">Department *</label><select className="sa-select" value={catForm.departmentName} onChange={(e) => setCatForm({ ...catForm, departmentName: e.target.value })}>{store.departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}</select></div>
-              <div><label className="mb-1 block font-semibold text-slate-700">Description</label><textarea rows={2} className="sa-textarea" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} /></div>
+              <div><label htmlFor="sa-cat-name" className="mb-1 block font-semibold text-slate-700">Name *</label><input id="sa-cat-name" className="sa-input" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} /></div>
+              <div><label htmlFor="sa-cat-slug" className="mb-1 block font-semibold text-slate-700">Slug (auto-generated if blank)</label><input id="sa-cat-slug" className="sa-input" value={catForm.slug} onChange={(e) => setCatForm({ ...catForm, slug: e.target.value })} placeholder="e.g. cloud-engineering" /></div>
+              <div><label htmlFor="sa-cat-status" className="mb-1 block font-semibold text-slate-700">Status</label><select id="sa-cat-status" className="sa-select" value={catForm.status} onChange={(e) => setCatForm({ ...catForm, status: e.target.value as "active" | "inactive" })}><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+              <div><label htmlFor="sa-cat-desc" className="mb-1 block font-semibold text-slate-700">Description</label><textarea id="sa-cat-desc" rows={2} className="sa-textarea" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} /></div>
             </>
           )}
 
@@ -687,7 +774,7 @@ export function AcademicManagementPage() {
         confirmLabel="Delete"
         tone="danger"
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={confirmDelete}
+        onConfirm={() => void confirmDelete()}
       />
     </div>
   );

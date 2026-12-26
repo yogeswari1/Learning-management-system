@@ -24,6 +24,16 @@ class Course(UUIDTimeStampedModel):
         INTERMEDIATE = "Intermediate", "Intermediate"
         ADVANCED = "Advanced", "Advanced"
 
+    class MarketAvailability(models.TextChoices):
+        MARKETPLACE_ONLY = "marketplace_only", "Marketplace Only"
+        ORGANIZATION_ONLY = "organization_only", "Organization Only"
+        BOTH = "both", "Both Markets"
+
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public"
+        RESTRICTED = "restricted", "Restricted"
+        HIDDEN = "hidden", "Hidden"
+
     instructor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -50,6 +60,20 @@ class Course(UUIDTimeStampedModel):
         default=False,
         db_index=True,
         help_text="Whether active subscribers can access this course.",
+    )
+    market_availability = models.CharField(
+        max_length=24,
+        choices=MarketAvailability.choices,
+        default=MarketAvailability.BOTH,
+        db_index=True,
+        help_text="Controls whether this course serves Individual Marketplace, Organizations, or Both.",
+    )
+    visibility = models.CharField(
+        max_length=16,
+        choices=Visibility.choices,
+        default=Visibility.PUBLIC,
+        db_index=True,
+        help_text="Controls public catalog discoverability.",
     )
     currency = models.CharField(max_length=8, default="USD")
     duration_label = models.CharField(max_length=60, default="Self-paced")
@@ -383,3 +407,161 @@ class InstructorNotification(UUIDTimeStampedModel):
     def __str__(self) -> str:
         return self.title
         return self.name
+
+
+class SupportTicket(UUIDTimeStampedModel):
+    """Super Admin support and complaint ticket (supports Individual & Organization learners)."""
+
+    class Category(models.TextChoices):
+        TECHNICAL = "technical", "Technical Issue"
+        BILLING = "billing", "Billing & Payments"
+        COURSE = "course", "Course Access"
+        ORGANIZATION = "organization", "Organization Inquiry"
+        COMPLAINT = "complaint", "Complaint / Escalation"
+        GENERAL = "general", "General"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        IN_PROGRESS = "in_progress", "In Progress"
+        WAITING = "waiting_for_response", "Waiting for Response"
+        ESCALATED = "escalated", "Escalated"
+        RESOLVED = "resolved", "Resolved"
+        CLOSED = "closed", "Closed"
+
+    ticket_code = models.CharField(max_length=32, unique=True, db_index=True)
+    subject = models.CharField(max_length=200)
+    description = models.TextField()
+    category = models.CharField(
+        max_length=24, choices=Category.choices, default=Category.GENERAL
+    )
+    priority = models.CharField(
+        max_length=16, choices=Priority.choices, default=Priority.MEDIUM, db_index=True
+    )
+    status = models.CharField(
+        max_length=24, choices=Status.choices, default=Status.OPEN, db_index=True
+    )
+    requester_name = models.CharField(max_length=150)
+    requester_email = models.EmailField(max_length=255)
+    requester_role = models.CharField(max_length=40, default="individual_learner")
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="support_tickets",
+    )
+    organization_name = models.CharField(max_length=180, blank=True, default="")
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_support_tickets",
+    )
+    resolution_notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.ticket_code} — {self.subject}"
+
+
+class SupportTicketNote(UUIDTimeStampedModel):
+    """Internal admin note (private) or public response attached to a SupportTicket."""
+
+    class NoteType(models.TextChoices):
+        INTERNAL = "internal_note", "Internal Note (Private)"
+        RESPONSE = "response", "Public Response"
+
+    ticket = models.ForeignKey(
+        SupportTicket, on_delete=models.CASCADE, related_name="notes"
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="support_ticket_notes",
+    )
+    author_email = models.EmailField(max_length=255, blank=True)
+    note_type = models.CharField(
+        max_length=20, choices=NoteType.choices, default=NoteType.INTERNAL
+    )
+    body = models.TextField()
+
+    class Meta:
+        ordering = ["created_at"]
+
+
+class PlatformAnnouncement(UUIDTimeStampedModel):
+    """Global or audience-targeted platform announcement managed by Super Admin."""
+
+    class Audience(models.TextChoices):
+        ALL = "all", "All Users"
+        INDIVIDUAL = "individual_learners", "Individual Marketplace Learners"
+        ORGANIZATION = "organization_learners", "Organization Learners"
+        INSTRUCTORS = "instructors", "Instructors"
+        ORG_ADMINS = "org_admins", "Organization Admins"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        NORMAL = "normal", "Normal"
+        HIGH = "high", "High"
+        CRITICAL = "critical", "Critical"
+
+    title = models.CharField(max_length=200)
+    body = models.TextField()
+    audience = models.CharField(
+        max_length=32, choices=Audience.choices, default=Audience.ALL, db_index=True
+    )
+    category = models.CharField(max_length=40, default="platform")
+    priority = models.CharField(
+        max_length=16, choices=Priority.choices, default=Priority.NORMAL
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="created_platform_announcements",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class PlatformSetting(UUIDTimeStampedModel):
+    """Singleton platform-wide configuration managed by Super Admin."""
+
+    singleton_key = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
+    site_name = models.CharField(max_length=160, default="HRX SOFTWARE SOLUTION")
+    support_email = models.EmailField(max_length=255, blank=True, default="support@hrxlms.example")
+    default_currency = models.CharField(max_length=8, default="INR")
+    require_course_approval = models.BooleanField(default=True)
+    platform_fee_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=15,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    maintenance_mode = models.BooleanField(default=False)
+    subscription_expiry_notice_days = models.PositiveSmallIntegerField(
+        default=14,
+        validators=[MinValueValidator(1), MaxValueValidator(90)],
+    )
+
+    def __str__(self) -> str:
+        return f"Platform Settings ({self.site_name})"

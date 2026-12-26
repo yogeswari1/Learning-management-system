@@ -227,3 +227,149 @@ def cancel_subscription(learner):
     )
 
     return subscription
+
+
+def get_valid_organization_assignments(user, course=None) -> list[dict]:
+    """Return active org-assigned course grants for `user` using teammate's canonical models.
+
+    Uses:
+    - organizations.Organization (status must be ACTIVE)
+    - organizations.OrganizationMembership (is_active=True, status=ACTIVE)
+    - organizations.TeamSubscription (status=ACTIVE, current_period_end IS NULL OR >= now)
+    - organizations.EmployeeCourseAssignment (direct lms.Course assignments)
+    - organizations.BusinessCourseAssignment (direct user or team courses.Course assignments,
+      matched to published lms.Course records via shared UUID)
+
+    Returns a list of normalized dicts:
+    {
+        "id": str,
+        "course": lms.Course,
+        "organization_id": str,
+        "organization_name": str,
+        "created_at": datetime,
+        "updated_at": datetime,
+    }
+    """
+    from django.db.models import Q
+
+    from apps.lms.models import Course as LMSCourse
+    from apps.organizations.models import (
+        BusinessCourseAssignment,
+        EmployeeCourseAssignment,
+        Organization,
+        OrganizationMembership,
+        TeamSubscription,
+    )
+
+    if not user or not getattr(user, "is_authenticated", False):
+        return []
+
+    now = timezone.now()
+    active_memberships = list(
+        OrganizationMembership.objects.select_related("organization").filter(
+            user=user,
+            is_active=True,
+            status=OrganizationMembership.Status.ACTIVE,
+            organization__status=Organization.Status.ACTIVE,
+        )
+    )
+    if not active_memberships:
+        return []
+
+    member_org_ids = {m.organization_id for m in active_memberships}
+    eligible_org_ids = set(
+        TeamSubscription.objects.filter(
+            organization_id__in=member_org_ids,
+            status=TeamSubscription.Status.ACTIVE,
+        )
+        .filter(Q(current_period_end__isnull=True) | Q(current_period_end__gte=now))
+        .values_list("organization_id", flat=True)
+    )
+    if not eligible_org_ids:
+        return []
+
+    org_team_ids: dict = {}
+    for m in active_memberships:
+        if m.organization_id in eligible_org_ids and m.team_id:
+            org_team_ids.setdefault(m.organization_id, set()).add(m.team_id)
+
+    results: list[dict] = []
+    seen_course_ids: set[str] = set()
+
+    # 1. Direct EmployeeCourseAssignment (references lms.Course directly)
+    emp_qs = EmployeeCourseAssignment.objects.filter(
+        organization_id__in=eligible_org_ids,
+        employee=user,
+        course__status=LMSCourse.Status.PUBLISHED,
+        course__market_availability__in=[
+            LMSCourse.MarketAvailability.ORGANIZATION_ONLY,
+            LMSCourse.MarketAvailability.BOTH,
+        ],
+    ).select_related("course", "course__instructor", "organization").order_by("-assigned_at")
+    if course is not None:
+        emp_qs = emp_qs.filter(course=course)
+
+    for asg in emp_qs:
+        cid = str(asg.course_id)
+        if cid in seen_course_ids:
+            continue
+        seen_course_ids.add(cid)
+        results.append({
+            "id": str(asg.id),
+            "course": asg.course,
+            "organization_id": str(asg.organization_id),
+            "organization_name": asg.organization.name,
+            "created_at": asg.assigned_at,
+            "updated_at": asg.updated_at,
+        })
+
+    # 2. BusinessCourseAssignment (direct user or team, references courses.Course via shared UUID)
+    target_filter = Q(organization_id__in=eligible_org_ids, assignee_user=user)
+    for org_id, tids in org_team_ids.items():
+        target_filter |= Q(
+            organization_id=org_id,
+            assignee_team_id__in=tids,
+            assignee_user__isnull=True,
+        )
+
+    biz_qs = (
+        BusinessCourseAssignment.objects.filter(target_filter)
+        .select_related("organization")
+        .order_by("-created_at")
+    )
+    if course is not None:
+        biz_qs = biz_qs.filter(course_id=course.id)
+
+    biz_rows = list(biz_qs)
+    if biz_rows:
+        candidate_ids = {b.course_id for b in biz_rows if str(b.course_id) not in seen_course_ids}
+        if candidate_ids:
+            lms_map = {
+                c.id: c
+                for c in LMSCourse.objects.select_related("instructor").filter(
+                    id__in=candidate_ids,
+                    status=LMSCourse.Status.PUBLISHED,
+                    market_availability__in=[
+                        LMSCourse.MarketAvailability.ORGANIZATION_ONLY,
+                        LMSCourse.MarketAvailability.BOTH,
+                    ],
+                )
+            }
+            for b in biz_rows:
+                lms_course = lms_map.get(b.course_id)
+                if lms_course is None:
+                    continue
+                cid = str(lms_course.id)
+                if cid in seen_course_ids:
+                    continue
+                seen_course_ids.add(cid)
+                results.append({
+                    "id": str(b.id),
+                    "course": lms_course,
+                    "organization_id": str(b.organization_id),
+                    "organization_name": b.organization.name,
+                    "created_at": b.created_at,
+                    "updated_at": b.updated_at,
+                })
+
+    return results

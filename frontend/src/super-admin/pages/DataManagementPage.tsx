@@ -11,6 +11,7 @@ import {
   SaPageHeader,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveDataOverviewPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
 import {
   pushSaToast,
   saActions,
@@ -126,6 +127,8 @@ export function DataManagementPage() {
           </>
         }
       />
+
+      <SaLiveDataOverviewPanel />
 
       <SaNoticeBanner tone="warning" title="Prototype Data Only — PostgreSQL Database Protected">
         Backup, import, restore, and reset operate strictly on the localStorage Super Admin prototype store. They never delete, truncate, or modify the live PostgreSQL database.

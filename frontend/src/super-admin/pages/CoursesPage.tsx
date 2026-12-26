@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, CheckCircle2, Eye, RefreshCw, Search, XCircle } from "lucide-react";
 
-import { useAuth } from "@/context/useAuth";
 import {
   SaBadge,
   SaButton,
-  SaConfirmDialog,
   SaDrawer,
   SaEmptyState,
   SaNoticeBanner,
@@ -14,10 +12,17 @@ import {
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
-import { tryFetchLiveCourses } from "@/super-admin/services/superAdminApi";
 import {
-  saActions,
-  saSelectors,
+  fetchAdminEnrollments,
+  fetchCourseReviews,
+  reviewCourseAction,
+  updateAdminEnrollment,
+  updateLiveCourse,
+  type SaCourseReviewAction,
+  type SaLiveEnrollment,
+} from "@/super-admin/services/superAdminApi";
+import {
+  pushSaToast,
   useSaPermission,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
@@ -72,15 +77,25 @@ function getDiscoverabilityLabel(course: SaCourseRecord): { label: string; tone:
 }
 
 export function CoursesPage() {
-  const { user } = useAuth();
   const store = useSaStore();
-  const actor = user?.full_name || user?.email || "Super Admin";
   const canApprove = useSaPermission("courses", "approve");
   const canEdit = useSaPermission("courses", "edit");
   const pageSize = store.settings.preferences.rowsPerPage || 8;
 
+  const [activeTab, setActiveTab] = useState<"courses" | "enrollments">("courses");
   const [liveCourses, setLiveCourses] = useState<SaCourseRecord[]>([]);
   const [loadingLive, setLoadingLive] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<SaCourseReviewAction | null>(null);
+  const [savingMarket, setSavingMarket] = useState(false);
+  const [editMarket, setEditMarket] = useState<SaMarketAvailability>("both");
+  const [editVisibility, setEditVisibility] = useState<SaCourseVisibility>("public");
+
+  const [enrollments, setEnrollments] = useState<SaLiveEnrollment[]>([]);
+  const [enrError, setEnrError] = useState<string | null>(null);
+  const [enrSearch, setEnrSearch] = useState("");
+  const [enrStatus, setEnrStatus] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [updatingEnrId, setUpdatingEnrId] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState("all");
@@ -92,35 +107,105 @@ export function CoursesPage() {
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedLive, setSelectedLive] = useState<SaCourseRecord | null>(null);
   const [reviewNotes, setReviewNotes] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [marketDraft, setMarketDraft] = useState<SaMarketAvailability>("organization_only");
-  const [visibilityDraft, setVisibilityDraft] = useState<SaCourseVisibility>("restricted");
-  const [marketError, setMarketError] = useState<string | null>(null);
-  const [confirmMarketChange, setConfirmMarketChange] = useState(false);
 
   const loadLive = async () => {
     setLoadingLive(true);
-    const rows = await tryFetchLiveCourses();
-    setLiveCourses(rows);
+    setLoadError(null);
+    const [res, enrRes] = await Promise.all([fetchCourseReviews(), fetchAdminEnrollments()]);
+    if (res.ok) {
+      setLiveCourses(res.data ?? []);
+    } else {
+      setLiveCourses([]);
+      setLoadError(res.error ?? "Failed to load live course reviews.");
+    }
+    if (enrRes.ok) {
+      setEnrollments(enrRes.data ?? []);
+      setEnrError(null);
+    } else {
+      setEnrollments([]);
+      setEnrError(enrRes.error ?? "Failed to load enrollments.");
+    }
     setLoadingLive(false);
   };
 
   useEffect(() => {
     let active = true;
-    void tryFetchLiveCourses().then((rows) => {
-      if (active) setLiveCourses(rows);
+    void fetchCourseReviews().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setLiveCourses(res.data ?? []);
+        setLoadError(null);
+      } else {
+        setLiveCourses([]);
+        setLoadError(res.error ?? "Failed to load live course reviews.");
+      }
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const allCourses = useMemo(
-    () => [...liveCourses, ...store.courses],
-    [liveCourses, store.courses]
-  );
+  useEffect(() => {
+    if (activeTab !== "enrollments") return;
+    let active = true;
+    void fetchAdminEnrollments().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setEnrollments(res.data ?? []);
+        setEnrError(null);
+      } else {
+        setEnrollments([]);
+        setEnrError(res.error ?? "Failed to load enrollments.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  const filteredEnrollments = useMemo(() => {
+    const q = enrSearch.trim().toLowerCase();
+    return enrollments.filter((e) => {
+      if (enrStatus !== "all" && e.status !== enrStatus) return false;
+      if (!q) return true;
+      return (
+        e.learnerName.toLowerCase().includes(q) ||
+        e.learnerEmail.toLowerCase().includes(q) ||
+        e.courseTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [enrollments, enrSearch, enrStatus]);
+
+  const handleEnrollmentStatus = async (
+    enr: SaLiveEnrollment,
+    nextStatus: "active" | "completed" | "cancelled"
+  ) => {
+    setUpdatingEnrId(enr.id);
+    const res = await updateAdminEnrollment(enr.id, {
+      status: nextStatus,
+      progress_percent: nextStatus === "completed" ? 100 : enr.progressPercent,
+    });
+    if (!res.ok) {
+      pushSaToast({ type: "error", title: "Enrollment update failed", message: res.error ?? "Error" });
+      setUpdatingEnrId(null);
+      return;
+    }
+    pushSaToast({
+      type: nextStatus === "cancelled" ? "warning" : "success",
+      title: `Enrollment ${nextStatus}`,
+      message: `${enr.learnerEmail} · ${enr.courseTitle}`,
+    });
+    const refreshed = await fetchAdminEnrollments();
+    if (refreshed.ok) {
+      setEnrollments(refreshed.data ?? []);
+      setEnrError(null);
+    }
+    setUpdatingEnrId(null);
+  };
+
+  const allCourses = liveCourses;
 
   const orgOptions = useMemo(() => Array.from(new Set(allCourses.map((c) => c.organizationName))), [allCourses]);
   const catOptions = useMemo(() => Array.from(new Set(allCourses.map((c) => c.category))), [allCourses]);
@@ -148,13 +233,8 @@ export function CoursesPage() {
   }, [allCourses, search, orgFilter, categoryFilter, instructorFilter, statusFilter, marketFilter, visibilityFilter]);
 
   const selected = useMemo(
-    () => selectedLive ?? store.courses.find((c) => c.id === selectedId) ?? null,
-    [selectedLive, selectedId, store.courses]
-  );
-
-  const selectedEnrollments = useMemo(
-    () => (selected && selected.source !== "live_api" ? store.enrollments.filter((e) => e.courseId === selected.id) : []),
-    [selected, store.enrollments]
+    () => (selectedId ? allCourses.find((c) => c.id === selectedId) ?? null : null),
+    [selectedId, allCourses]
   );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -162,38 +242,65 @@ export function CoursesPage() {
   const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const openCourse = (crs: SaCourseRecord) => {
-    if (crs.source === "live_api") {
-      setSelectedLive(crs);
-      setSelectedId(null);
-    } else {
-      setSelectedLive(null);
-      setSelectedId(crs.id);
-    }
+    setSelectedId(crs.id);
     setReviewNotes(crs.reviewNotes ?? "");
+    setEditMarket(crs.marketAvailability ?? "both");
+    setEditVisibility(crs.visibility ?? "public");
     setReviewError(null);
-    setMarketDraft(crs.marketAvailability ?? (crs.organizationId ? "organization_only" : "marketplace_only"));
-    setVisibilityDraft(crs.visibility ?? (crs.organizationId ? "restricted" : "public"));
-    setMarketError(null);
   };
 
-  const applyMarketSettings = () => {
-    if (!selected || selected.source === "live_api") return;
-    const res = saActions.updateCourseMarket(selected.id, marketDraft, visibilityDraft, actor);
-    if (!res.ok) {
-      setMarketError(res.error ?? "Could not update course market settings.");
-    } else {
-      setMarketError(null);
-    }
-    setConfirmMarketChange(false);
-  };
-
-  const handleReject = () => {
+  const handleSaveMarketSettings = async () => {
     if (!selected) return;
-    if (!reviewNotes.trim()) {
-      setReviewError("Please provide a rejection reason before rejecting.");
+    setSavingMarket(true);
+    setReviewError(null);
+    const res = await updateLiveCourse(selected.id, {
+      market_availability: editMarket,
+      visibility: editVisibility,
+    });
+    if (!res.ok) {
+      setReviewError(res.error ?? "Failed to update market & visibility settings.");
+      setSavingMarket(false);
       return;
     }
-    saActions.reviewCourse(selected.id, "rejected", reviewNotes, actor);
+    pushSaToast({
+      type: "success",
+      title: "Course availability updated",
+      message: `${selected.title} → ${MARKET_LABELS[editMarket]} / ${VISIBILITY_LABELS[editVisibility]}`,
+    });
+    const refreshed = await fetchCourseReviews();
+    if (refreshed.ok) {
+      setLiveCourses(refreshed.data ?? []);
+    }
+    setSavingMarket(false);
+  };
+
+  const handleReviewAction = async (action: SaCourseReviewAction) => {
+    if (!selected) return;
+    if (action === "reject" && reviewNotes.trim().length < 5) {
+      setReviewError("Please provide rejection feedback (at least 5 characters).");
+      return;
+    }
+    setSubmittingAction(action);
+    setReviewError(null);
+    const res = await reviewCourseAction(selected.id, action, reviewNotes);
+    if (!res.ok) {
+      setReviewError(res.error ?? "Failed to submit review action.");
+      setSubmittingAction(null);
+      return;
+    }
+    pushSaToast({
+      type: action === "reject" ? "warning" : "success",
+      title: `Course review: ${action.replace(/_/g, " ")}`,
+      message: selected.title,
+    });
+    const refreshed = await fetchCourseReviews();
+    if (refreshed.ok) {
+      setLiveCourses(refreshed.data ?? []);
+      setLoadError(null);
+    } else {
+      setLoadError(refreshed.error ?? "Review saved, but failed to refresh live queue.");
+    }
+    setSubmittingAction(null);
     setSelectedId(null);
   };
 
@@ -201,7 +308,7 @@ export function CoursesPage() {
     <div className="space-y-5">
       <SaPageHeader
         title="Course Governance"
-        description="Monitor courses across organizations, categories, and instructors with review history. Live backend courses remain strictly distinguished from demo courses."
+        description="Live backend course review queue backed by /api/v1/admin/course-reviews/. Actions persist directly to PostgreSQL and refetch live state."
         actions={
           <SaButton variant="outline" onClick={() => void loadLive()} disabled={loadingLive}>
             <RefreshCw className={`size-3.5 ${loadingLive ? "animate-spin" : ""}`} /> Sync Live Courses
@@ -209,12 +316,142 @@ export function CoursesPage() {
         }
       />
 
-      <SaNoticeBanner tone={liveCourses.length > 0 ? "success" : "info"} title={liveCourses.length > 0 ? "Live + Prototype Catalog" : "Prototype Catalog Active"}>
-        {liveCourses.length > 0
-          ? `Showing ${liveCourses.length} live Django course(s) alongside ${store.courses.length} prototype course(s). Local approvals only affect prototype courses.`
-          : "Approving or rejecting prototype courses updates Dashboard counts, Organization statistics, and Audit Logs locally without altering live Django records."}
-      </SaNoticeBanner>
+      {loadError ? (
+        <SaNoticeBanner tone="warning" title="Live Course Review API Unavailable">
+          {loadError}
+        </SaNoticeBanner>
+      ) : (
+        <SaNoticeBanner tone="success" title="Live Backend Course Reviews">
+          Showing {liveCourses.length} live Django course(s) from /api/v1/admin/course-reviews/. All review actions write directly to the backend and refresh from PostgreSQL.
+        </SaNoticeBanner>
+      )}
 
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("courses")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            activeTab === "courses"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Course Queue ({allCourses.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("enrollments")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            activeTab === "enrollments"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Enrollments & Access ({enrollments.length})
+        </button>
+      </div>
+
+      {activeTab === "enrollments" ? (
+        <div className="space-y-4">
+          {enrError && (
+            <SaNoticeBanner tone="warning" title="Live Enrollments API Unavailable">
+              {enrError}
+            </SaNoticeBanner>
+          )}
+          <div className="sa-surface grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
+            <div className="relative md:col-span-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                className="sa-input pl-9"
+                value={enrSearch}
+                onChange={(e) => setEnrSearch(e.target.value)}
+                placeholder="Search learner name, email, or course..."
+              />
+            </div>
+            <select
+              aria-label="Filter enrollments by status"
+              className="sa-select"
+              value={enrStatus}
+              onChange={(e) => setEnrStatus(e.target.value as "all" | "active" | "completed" | "cancelled")}
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Revoked / Cancelled</option>
+            </select>
+          </div>
+          {filteredEnrollments.length === 0 ? (
+            <SaEmptyState icon={BookOpen} title="No enrollments found" description="No live enrollment records match your filter." />
+          ) : (
+            <div className="sa-surface p-4">
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
+                      <th>Learner</th>
+                      <th>Course</th>
+                      <th>Progress</th>
+                      <th>Amount Paid</th>
+                      <th>Status</th>
+                      <th className="text-right">Access Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEnrollments.map((enr) => (
+                      <tr key={enr.id}>
+                        <td>
+                          <p className="font-semibold text-slate-900">{enr.learnerName}</p>
+                          <p className="text-[11px] text-slate-500">{enr.learnerEmail}</p>
+                        </td>
+                        <td className="font-medium text-slate-800">{enr.courseTitle}</td>
+                        <td>{enr.progressPercent}%</td>
+                        <td>{enr.amountPaid.toFixed(2)}</td>
+                        <td><SaStatusBadge status={enr.status} /></td>
+                        <td className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            {enr.status !== "active" && (
+                              <SaButton
+                                size="sm"
+                                variant="outline"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "active")}
+                              >
+                                Restore
+                              </SaButton>
+                            )}
+                            {enr.status === "active" && (
+                              <SaButton
+                                size="sm"
+                                variant="outline"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "completed")}
+                              >
+                                Complete
+                              </SaButton>
+                            )}
+                            {enr.status !== "cancelled" && (
+                              <SaButton
+                                size="sm"
+                                variant="danger"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "cancelled")}
+                              >
+                                Revoke
+                              </SaButton>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="sa-surface grid grid-cols-1 gap-3 p-4 md:grid-cols-4">
         <div className="relative md:col-span-2">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
@@ -312,30 +549,56 @@ export function CoursesPage() {
           <SaPagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onPageChange={setPage} />
         </div>
       )}
+      </>
+      )}
 
       <SaDrawer
         open={Boolean(selected)}
         title={selected?.title ?? ""}
         subtitle={`${selected?.courseCode ?? ""} · ${selected?.organizationName ?? ""}`}
-        onClose={() => { setSelectedId(null); setSelectedLive(null); }}
+        onClose={() => { setSelectedId(null); setReviewError(null); }}
         footer={
-          selected && selected.source !== "live_api" && canApprove ? (
+          selected && (canApprove || canEdit) ? (
             <>
-              <SaButton variant="danger" onClick={handleReject}>
-                <XCircle className="size-3.5" /> Reject
+              <SaButton variant="outline" onClick={() => { setSelectedId(null); setReviewError(null); }}>
+                Close
               </SaButton>
-              {selected.status === "published" ? (
-                <SaButton variant="outline" onClick={() => { saActions.reviewCourse(selected.id, "draft", reviewNotes || "Unpublished by Super Admin.", actor); setSelectedId(null); }}>
-                  Unpublish
+              <SaButton
+                variant="danger"
+                disabled={submittingAction !== null}
+                onClick={() => void handleReviewAction("reject")}
+              >
+                <XCircle className="size-3.5" /> {submittingAction === "reject" ? "Rejecting..." : "Reject"}
+              </SaButton>
+              {selected.status !== "under_review" && selected.status !== "published" && (
+                <SaButton
+                  variant="outline"
+                  disabled={submittingAction !== null}
+                  onClick={() => void handleReviewAction("start_review")}
+                >
+                  {submittingAction === "start_review" ? "Starting..." : "Start Review"}
                 </SaButton>
-              ) : (
-                <SaButton onClick={() => { saActions.reviewCourse(selected.id, "published", reviewNotes, actor); setSelectedId(null); }}>
-                  <CheckCircle2 className="size-3.5" /> Approve & Publish
+              )}
+              {selected.status !== "published" && (
+                <SaButton
+                  variant="outline"
+                  disabled={submittingAction !== null}
+                  onClick={() => void handleReviewAction("approve")}
+                >
+                  {submittingAction === "approve" ? "Approving..." : "Approve"}
+                </SaButton>
+              )}
+              {selected.status !== "published" && (
+                <SaButton
+                  disabled={submittingAction !== null}
+                  onClick={() => void handleReviewAction("publish")}
+                >
+                  <CheckCircle2 className="size-3.5" /> {submittingAction === "publish" ? "Publishing..." : "Publish"}
                 </SaButton>
               )}
             </>
           ) : (
-            <SaButton variant="outline" onClick={() => { setSelectedId(null); setSelectedLive(null); }}>Close</SaButton>
+            <SaButton variant="outline" onClick={() => { setSelectedId(null); setReviewError(null); }}>Close</SaButton>
           )
         }
       >
@@ -358,15 +621,9 @@ export function CoursesPage() {
               <SaSourceBadge source={selected.source} />
             </div>
             <p className="leading-relaxed text-slate-600">{selected.description}</p>
-            {selected.reportedReason && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
-                <p className="font-bold">Reported Issue</p>
-                <p className="mt-1">{selected.reportedReason}</p>
-              </div>
-            )}
             {selected.rejectionReason && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-                <p className="font-bold">Rejection Reason</p>
+                <p className="font-bold">Rejection / Review Feedback</p>
                 <p className="mt-1">{selected.rejectionReason}</p>
               </div>
             )}
@@ -379,160 +636,66 @@ export function CoursesPage() {
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Enrollments</dt><dd className="font-semibold text-slate-900">{selected.enrollmentCount.toLocaleString()}</dd></div>
               <div className="flex justify-between px-3.5 py-2.5"><dt className="text-slate-500">Publication</dt><dd className="capitalize font-medium text-slate-900">{selected.publicationStatus}</dd></div>
             </dl>
-            {selected.marketAvailability === "both" && (
-              <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] text-violet-900">
-                Single canonical course record shared across both Individual Marketplace and Organization Learning.
-              </p>
-            )}
-            {selected.source === "live_api" ? (
-              <SaNoticeBanner tone="info" title="Live Course Read-Only">
-                Use Classic Admin → Instructor Management to review live backend course submissions. Market availability and visibility are not reported by this live endpoint.
-              </SaNoticeBanner>
-            ) : (
-              <>
-                {(canEdit || canApprove) && (
-                  <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-bold text-slate-900">Market Availability & Visibility</h3>
-                      <SaBadge tone={getDiscoverabilityLabel({ ...selected, marketAvailability: marketDraft, visibility: visibilityDraft }).tone}>
-                        {getDiscoverabilityLabel({ ...selected, marketAvailability: marketDraft, visibility: visibilityDraft }).label}
-                      </SaBadge>
-                    </div>
-                    {marketError && (
-                      <div className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">{marketError}</div>
-                    )}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="sa-course-market" className="mb-1 block font-semibold text-slate-700">Market Availability</label>
-                        <select
-                          id="sa-course-market"
-                          className="sa-select"
-                          value={marketDraft}
-                          onChange={(e) => { setMarketDraft(e.target.value as SaMarketAvailability); setMarketError(null); }}
-                        >
-                          <option value="marketplace_only">Marketplace Only</option>
-                          <option value="organization_only">Organization Only</option>
-                          <option value="both">Both Markets</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="sa-course-visibility" className="mb-1 block font-semibold text-slate-700">Visibility</label>
-                        <select
-                          id="sa-course-visibility"
-                          className="sa-select"
-                          value={visibilityDraft}
-                          onChange={(e) => { setVisibilityDraft(e.target.value as SaCourseVisibility); setMarketError(null); }}
-                        >
-                          <option value="public">Public</option>
-                          <option value="restricted">Restricted</option>
-                          <option value="hidden">Hidden</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-1.5">
-                      <SaButton
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          marketDraft === selected.marketAvailability &&
-                          visibilityDraft === selected.visibility
-                        }
-                        onClick={() => {
-                          setMarketDraft(selected.marketAvailability ?? "organization_only");
-                          setVisibilityDraft(selected.visibility ?? "restricted");
-                          setMarketError(null);
-                        }}
-                      >
-                        Cancel
-                      </SaButton>
-                      <SaButton
-                        size="sm"
-                        disabled={
-                          marketDraft === selected.marketAvailability &&
-                          visibilityDraft === selected.visibility
-                        }
-                        onClick={() => {
-                          if (marketDraft !== selected.marketAvailability) {
-                            setConfirmMarketChange(true);
-                          } else {
-                            applyMarketSettings();
-                          }
-                        }}
-                      >
-                        Save Market Settings
-                      </SaButton>
-                    </div>
+            <div>
+              <label htmlFor="sa-course-review-notes" className="mb-1 block font-semibold text-slate-700">Review Notes (minimum 5 characters when rejecting)</label>
+              <textarea
+                id="sa-course-review-notes"
+                rows={3}
+                className="sa-textarea"
+                value={reviewNotes}
+                onChange={(e) => { setReviewNotes(e.target.value); setReviewError(null); }}
+                placeholder="Explain start_review, approval, publish, or rejection decision..."
+              />
+              {reviewError && <p role="alert" className="mt-1 font-medium text-red-600">{reviewError}</p>}
+            </div>
+            {(canEdit || canApprove) && (
+              <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
+                <p className="font-bold text-slate-900">Dual-Market Availability & Visibility (Live)</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sa-course-market-select" className="mb-1 block font-semibold text-slate-700">Market Availability</label>
+                    <select
+                      id="sa-course-market-select"
+                      className="sa-select"
+                      value={editMarket}
+                      onChange={(e) => setEditMarket(e.target.value as SaMarketAvailability)}
+                    >
+                      <option value="marketplace_only">Marketplace Only</option>
+                      <option value="organization_only">Organization Only</option>
+                      <option value="both">Both Markets</option>
+                    </select>
                   </div>
-                )}
-                <div>
-                  <h3 className="mb-2 font-bold text-slate-900">Linked Enrollment Records (Read-Only)</h3>
-                  {selectedEnrollments.length === 0 ? (
-                    <p className="text-slate-500">No linked prototype enrollment records for this course.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {selectedEnrollments.map((enr) => {
-                        const effectiveAccess = saSelectors.getEffectiveEnrollmentAccessStatus(enr);
-                        return (
-                          <div key={enr.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                            <div className="flex flex-wrap items-center justify-between gap-1.5">
-                              <span className="font-semibold text-slate-900">{enr.studentName}</span>
-                              <SaBadge tone={effectiveAccess === "active" ? "success" : effectiveAccess === "expired" ? "warning" : "danger"}>
-                                Access: {effectiveAccess}
-                              </SaBadge>
-                            </div>
-                            <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-600">
-                              <SaBadge tone={enr.source === "individual_marketplace" ? "success" : "info"}>
-                                {enr.source === "individual_marketplace" ? "Individual Marketplace" : "Organization Assigned"}
-                              </SaBadge>
-                              <span>Status: <strong className="capitalize">{enr.status}</strong></span>
-                              <span>Progress: <strong>{enr.progressPct}%</strong></span>
-                              {enr.accessExpiresAt && <span>Expires: <strong>{enr.accessExpiresAt}</strong></span>}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <div>
+                    <label htmlFor="sa-course-visibility-select" className="mb-1 block font-semibold text-slate-700">Catalog Visibility</label>
+                    <select
+                      id="sa-course-visibility-select"
+                      className="sa-select"
+                      value={editVisibility}
+                      onChange={(e) => setEditVisibility(e.target.value as SaCourseVisibility)}
+                    >
+                      <option value="public">Public</option>
+                      <option value="restricted">Restricted</option>
+                      <option value="hidden">Hidden</option>
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700">Review Notes (required when rejecting)</label>
-                  <textarea rows={3} className="sa-textarea" value={reviewNotes} onChange={(e) => { setReviewNotes(e.target.value); setReviewError(null); }} placeholder="Explain approval or rejection decision..." />
-                  {reviewError && <p className="mt-1 font-medium text-red-600">{reviewError}</p>}
-                </div>
-                <div>
-                  <h3 className="mb-2 font-bold text-slate-900">Review History</h3>
-                  {(selected.reviewHistory ?? []).length === 0 ? (
-                    <p className="text-slate-500">No review actions recorded yet.</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {selected.reviewHistory.map((h) => (
-                        <div key={h.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-slate-900">{h.reviewer}</span>
-                            <SaStatusBadge status={h.decision} />
-                          </div>
-                          <p className="mt-1 text-slate-600">{h.notes}</p>
-                          <p className="mt-0.5 text-[10px] text-slate-400">{h.timestamp}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
+                <SaButton
+                  size="sm"
+                  variant="outline"
+                  disabled={savingMarket}
+                  onClick={() => void handleSaveMarketSettings()}
+                >
+                  {savingMarket ? "Saving..." : "Save Market & Visibility"}
+                </SaButton>
+              </div>
             )}
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              Review actions persist to PostgreSQL via <code>/api/v1/admin/course-reviews/</code> and market/visibility settings persist via <code>PATCH /api/v1/admin/lms/courses/&lt;id&gt;/</code> with backend audit logs.
+            </p>
           </div>
           );
         })()}
       </SaDrawer>
-
-      <SaConfirmDialog
-        open={confirmMarketChange && Boolean(selected)}
-        title="Confirm Market Availability Change"
-        message={`Change "${selected?.title ?? ""}" market availability from "${selected?.marketAvailability?.replace(/_/g, " ") ?? "unspecified"}" to "${marketDraft.replace(/_/g, " ")}"? Existing enrollments and assignments will be preserved without duplication.`}
-        confirmLabel="Confirm Change"
-        onCancel={() => setConfirmMarketChange(false)}
-        onConfirm={applyMarketSettings}
-      />
     </div>
   );
 }

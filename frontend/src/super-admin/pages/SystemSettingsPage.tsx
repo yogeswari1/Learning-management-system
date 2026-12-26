@@ -8,6 +8,7 @@ import {
   SaNoticeBanner,
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLivePlatformSettingsPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
 import { createDefaultSettings } from "@/super-admin/data/demoData";
 import { saActions, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaSystemSettings } from "@/super-admin/types";
@@ -85,6 +86,8 @@ export function SystemSettingsPage() {
           </>
         }
       />
+
+      <SaLivePlatformSettingsPanel />
 
       <SaNoticeBanner tone="info" title="Portal Theme Isolation & Simulated Policies">
         These settings affect ONLY the Super Admin Console (local prototype preferences). Student Portal and Instructor Portal themes, colors, UI layouts, and live Django authentication policies are strictly unaffected.

@@ -25,6 +25,7 @@ import {
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveOrganizationsPanel } from "@/super-admin/components/SaLiveDirectoryPanels";
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import {
   saActions,
@@ -388,6 +389,8 @@ export function OrganizationsPage() {
           </>
         }
       />
+
+      <SaLiveOrganizationsPanel />
 
       <SaNoticeBanner tone="info" title="Derived Relational Statistics">
         Instructor, student, and course counts below are dynamically computed from actual prototype User and Course records. Deactivating an organization preserves all linked users and courses.

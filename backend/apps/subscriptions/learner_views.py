@@ -9,13 +9,16 @@ from apps.accounts.permissions import IsLearner
 from apps.enrollments.models import Enrollment as LegacyEnrollment
 from apps.lms.models import CourseEnrollment
 
+from .services import get_valid_organization_assignments
+
 
 class LearnerMyLearningView(APIView):
     """
-    Returns the logged-in learner's real LMS and legacy enrollments.
+    Returns the logged-in learner's real LMS, legacy, and valid
+    organization-assigned enrollments.
 
     Duplicate courses are merged using the shared course UUID.
-    Cancelled enrollments are excluded.
+    Cancelled enrollments and expired/suspended/inactive org assignments are excluded.
     """
 
     permission_classes = [IsAuthenticated, IsLearner]
@@ -172,6 +175,45 @@ class LearnerMyLearningView(APIView):
                 "updated_at": enrollment.updated_at,
                 "source": "legacy",
                 "is_subscription_eligible": False,
+            }
+
+        # Merge valid organization-assigned courses (EmployeeCourseAssignment /
+        # BusinessCourseAssignment) without duplicating courses or overwriting
+        # individual enrollment ownership/source.
+        for grant in get_valid_organization_assignments(user):
+            course = grant["course"]
+            course_id = str(course.id)
+            if course_id in records:
+                continue
+
+            instructor = course.instructor
+            instructor_name = (
+                getattr(instructor, "full_name", "")
+                if instructor else ""
+            )
+
+            records[course_id] = {
+                "id": grant["id"],
+                "course_id": course_id,
+                "course_title": course.title,
+                "course_category": course.category or "General",
+                "course_status": course.status,
+                "description": course.description,
+                "subtitle": course.subtitle,
+                "thumbnail_url": course.thumbnail_url or None,
+                "instructor_name": instructor_name,
+                "price": str(course.price),
+                "currency": course.currency,
+                "level": course.level,
+                "duration_label": course.duration_label,
+                "progress_percent": 0,
+                "status": "active",
+                "enrolled_at": grant["created_at"],
+                "updated_at": grant["updated_at"],
+                "source": "organization_assignment",
+                "organization_id": grant["organization_id"],
+                "organization_name": grant["organization_name"],
+                "is_subscription_eligible": course.is_subscription_eligible,
             }
 
         results = sorted(

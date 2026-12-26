@@ -10,6 +10,7 @@ import {
   SaNoticeBanner,
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLivePlatformRolesPanel } from "@/super-admin/components/SaLiveDirectoryPanels";
 import { PERMISSION_CATEGORIES } from "@/super-admin/data/demoData";
 import { saActions, saSelectors, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import type { SaPermissionActionSet, SaPermissionCategory } from "@/super-admin/types";
@@ -88,6 +89,8 @@ export function RolesPermissionsPage() {
       <SaNoticeBanner tone="warning" title="Prototype Authorization Simulation (Not Production Security)">
         Super Admin, Instructor, and Student baseline roles are locked against weakening or deletion. Switching the <strong>Active Prototype Role</strong> below updates visible action buttons across modules to demonstrate client-side RBAC behavior.
       </SaNoticeBanner>
+
+      <SaLivePlatformRolesPanel />
 
       {/* Active Prototype Role Preview Selector */}
       <div className="sa-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
