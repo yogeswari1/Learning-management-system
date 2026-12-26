@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowUpDown,
   Building2,
@@ -25,6 +25,7 @@ import {
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveOrganizationsPanel } from "@/super-admin/components/SaLiveDirectoryPanels";
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import {
   saActions,
@@ -60,6 +61,10 @@ export function OrganizationsPage() {
   const canEdit = useSaPermission("organizations", "edit");
   const canApprove = useSaPermission("organizations", "approve");
   const pageSize = store.settings.preferences.rowsPerPage || 6;
+
+  useEffect(() => {
+    void saActions.syncLiveOrganizations();
+  }, []);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | SaOrganizationStatus>("all");
@@ -384,6 +389,8 @@ export function OrganizationsPage() {
           </>
         }
       />
+
+      <SaLiveOrganizationsPanel />
 
       <SaNoticeBanner tone="info" title="Derived Relational Statistics">
         Instructor, student, and course counts below are dynamically computed from actual prototype User and Course records. Deactivating an organization preserves all linked users and courses.

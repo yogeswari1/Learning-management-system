@@ -80,12 +80,18 @@ export function PublicLayout() {
               Explore Courses
             </Link>
             <Link
-                to="/pricing"
-                onClick={() => setMobileMenuOpen(false)}
-                className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
-              >
-                Pricing
-              </Link>
+              to="/business"
+              className="whitespace-nowrap font-semibold text-[#171717] transition-colors hover:text-[#6D28D9]"
+            >
+              HRX Business
+            </Link>
+            <Link
+              to="/pricing"
+              onClick={() => setMobileMenuOpen(false)}
+              className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
+            >
+              Pricing
+            </Link>
             <a
               href="/welcome#categories"
               className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
@@ -138,11 +144,13 @@ export function PublicLayout() {
           </button>
         </div>
 
-        {/* Secondary Domain-Based Category Navigation Row */}
-        <DomainCategoryBar
-          exploreBasePath="/explore"
-          onNavigate={() => setMobileMenuOpen(false)}
-        />
+        {/* Secondary Domain-Based Category Navigation Row (hidden on Landing Page) */}
+        {location.pathname !== "/" && location.pathname !== "/welcome" && (
+          <DomainCategoryBar
+            exploreBasePath="/explore"
+            onNavigate={() => setMobileMenuOpen(false)}
+          />
+        )}
 
         {mobileMenuOpen && (
           <div className="border-t border-[#E2E8F0] bg-white px-4 py-4 lg:hidden">
@@ -175,6 +183,13 @@ export function PublicLayout() {
                 className="rounded-md px-3 py-2 hover:bg-[#F5F3FF] hover:text-[#6D28D9]"
               >
                 Explore Courses
+              </Link>
+              <Link
+                to="/business"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-3 py-2 font-semibold text-[#6D28D9] hover:bg-[#F5F3FF]"
+              >
+                HRX Business
               </Link>
               <a
                 href="/welcome#categories"

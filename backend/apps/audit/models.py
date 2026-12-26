@@ -11,6 +11,7 @@ class AuditLog(UUIDTimeStampedModel):
 
     class Portal(models.TextChoices):
         SUPER_ADMIN = "super_admin", "Super Admin"
+        BUSINESS_ADMIN = "business_admin", "Business Admin"
         INSTRUCTOR = "instructor", "Instructor"
         LEARNER = "learner", "Learner"
 

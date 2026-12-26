@@ -1,4 +1,4 @@
-﻿"""Root URL configuration for the Enterprise LMS."""
+"""Root URL configuration for the Enterprise LMS."""
 
 from django.contrib import admin
 from django.urls import include, path
@@ -18,6 +18,10 @@ urlpatterns = [
     path("api/v1/instructor/", include("apps.lms.instructor_urls")),
     path("api/v1/admin/instructors/", include("apps.instructors.admin_urls")),
     path("api/v1/admin/course-reviews/", include("apps.lms.admin_urls")),
+    path(
+        "api/v1/admin/lms/",
+        include(("apps.lms.superadmin_urls", "superadmin_lms"), namespace="admin_lms"),
+    ),
     path("api/v1/public/lms/", include("apps.lms.public_urls")),
     path("api/v1/organizations/", include("apps.organizations.urls")),
     path("api/v1/audit/", include("apps.audit.urls")),

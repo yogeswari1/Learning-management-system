@@ -199,6 +199,11 @@ describe("Udemy-Style Coding Exercises Integration", () => {
     // Initially opens video lesson, NOT coding editor
     expect(screen.queryByTestId("mock-monaco-editor")).not.toBeInTheDocument();
 
+    const codingTabBtn = await screen.findByRole("button", {
+      name: /Coding Exercises \(1\)/i,
+    });
+    await user.click(codingTabBtn);
+
     const codingLessonBtn = await screen.findByRole("button", {
       name: /Coding Exercise: Two Sum Pair Finder/i,
     });
@@ -216,6 +221,52 @@ describe("Udemy-Style Coding Exercises Integration", () => {
       expect(screen.getByText(/2\/2 Passed/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/Hidden Test #1/i)).toBeInTheDocument();
+  });
+
+  it("hides Coding Exercises tab and compiler for courses without coding exercises", async () => {
+    setTokens({
+      access: "test-learner-access",
+      refresh: "test-learner-refresh",
+      role: "learner",
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ results: [], count: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    render(
+      <AuthContext.Provider value={makeAuthValue("learner")}>
+        <LearnerDemoProvider>
+          <MemoryRouter
+            initialEntries={[
+              "/learn/courses/sample-crs-aws/play",
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/learn/courses/:courseId/play"
+                element={<LearnerCoursePlayerPage />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </LearnerDemoProvider>
+      </AuthContext.Provider>
+    );
+
+    const enrollBtn = screen.queryByRole("button", { name: /Enroll Now/i });
+    if (enrollBtn) {
+      await userEvent.setup().click(enrollBtn);
+    }
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: /Coding Exercises/i })
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("mock-monaco-editor")).not.toBeInTheDocument();
   });
 
   it("renders Super Admin Coding Exercises management page", async () => {

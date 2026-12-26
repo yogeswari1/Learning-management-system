@@ -12,6 +12,7 @@ import {
   SaPageHeader,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveAnnouncementsPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
 import {
   saActions,
   saSelectors,
@@ -155,6 +156,8 @@ export function AnnouncementsPage() {
           )
         }
       />
+
+      <SaLiveAnnouncementsPanel />
 
       <SaNoticeBanner tone="warning" title="Simulated In-App Delivery Only">
         Publishing matches prototype users against your selected audience and creates deduplicated notification records inside the <strong>Delivery Records</strong> tab. Zero real emails or SMS messages are sent.

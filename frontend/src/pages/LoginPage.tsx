@@ -80,7 +80,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<
-    "super_admin" | "learner" | null
+    "super_admin" | "learner" | "employee" | null
   >(null);
 
   const locationState = location.state as LocationState | null;
@@ -204,12 +204,14 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     }
   };
 
-  const handleMissingDemoConfig = (role: "super_admin" | "learner") => {
+  const handleMissingDemoConfig = (role: "super_admin" | "learner" | "employee") => {
     clearSessionNotice();
     setSubmitError(
       role === "learner"
         ? "Demo Learner account is not configured in this environment."
-        : "Demo Super Admin account is not configured in this environment."
+        : role === "employee"
+          ? "Demo Employee account is not configured in this environment."
+          : "Demo Super Admin account is not configured in this environment."
     );
   };
 
@@ -429,6 +431,23 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
             }
             onMissingConfig={handleMissingDemoConfig}
           />
+
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-center shadow-2xs">
+            <p className="mb-2 text-xs font-medium text-[#64748B]">
+              Enterprise Employee Demo Session (HRX Technologies)
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() =>
+                void handleDemoLogin("learner", "demo.employee@hrxlms.com", "Employee@123")
+              }
+              className="w-full border-[#6D28D9]/40 text-[#6D28D9] hover:bg-[#F5F3FF]"
+            >
+              Demo Employee
+            </Button>
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-[#64748B]">
             <span>Super Admin Scope</span>

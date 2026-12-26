@@ -13,6 +13,7 @@ import {
   SaPagination,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveSupportPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
 import {
   saActions,
   useSaPermission,
@@ -135,6 +136,8 @@ export function SupportPage() {
           )
         }
       />
+
+      <SaLiveSupportPanel />
 
       <SaNoticeBanner tone="info" title="Separate From Academic Doubts">
         Platform tickets here track complaints, account access, and org escalations. Resolving a ticket updates Dashboard open-ticket counts and Analytics automatically.

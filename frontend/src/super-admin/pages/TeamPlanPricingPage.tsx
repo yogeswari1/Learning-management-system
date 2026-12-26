@@ -1,4 +1,4 @@
-
+﻿
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
@@ -290,7 +290,7 @@ export function TeamPlanPricingPage() {
           </div>
 
           <p className="mt-3 text-xs text-slate-500">
-            Team Plan · 2–50 members
+            Team Plan Â· 2â€“50 members
           </p>
 
           <div className="mt-4">
@@ -334,6 +334,290 @@ export function TeamPlanPricingPage() {
           </div>
         </div>
       </div>
+      <PendingTeamQuotations />
     </div>
+  );
+}
+
+interface PendingTeamQuotation {
+  id: string;
+  organization_name: string;
+  organization_email: string;
+  contact_name: string;
+  owner_email: string;
+  seat_count: number;
+  billing_interval: string;
+  currency: string;
+  status: string;
+  created_at: string;
+}
+
+function PendingTeamQuotations() {
+  const [requests, setRequests] = useState<PendingTeamQuotation[]>([]);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const loadRequests = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await authenticatedFetch(
+        "/api/v1/organizations/admin/team-subscriptions/pending-pricing/"
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to load quotation requests.");
+      }
+
+      const data = await response.json();
+
+      setRequests(Array.isArray(data) ? data : data.results ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load quotation requests."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
+  const confirmQuotation = async (
+    request: PendingTeamQuotation
+  ) => {
+    const price = Number(prices[request.id]);
+
+    setError("");
+    setSuccess("");
+
+    if (
+      !Number.isFinite(price) ||
+      price < 0.01 ||
+      price > 99999999.99
+    ) {
+      setError("Enter a valid annual price per seat.");
+      return;
+    }
+
+    setSavingId(request.id);
+
+    try {
+      const response = await authenticatedFetch(
+        `/api/v1/organizations/admin/team-subscriptions/${request.id}/set-price/`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            price_per_seat: price.toFixed(2),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail ||
+          data.price_per_seat?.[0] ||
+          "Unable to confirm quotation."
+        );
+      }
+
+      setSuccess(
+        `Quotation confirmed for ${request.organization_name}. The organization can now submit payment.`
+      );
+
+      setPrices((previous) => {
+        const updated = { ...previous };
+        delete updated[request.id];
+        return updated;
+      });
+
+      await loadRequests();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to confirm quotation."
+      );
+    } finally {
+      setSavingId("");
+    }
+  };
+
+  return (
+    <section className="space-y-4 pt-4">
+      <SaPageHeader
+        title="Pending Organization Quotations"
+        description="Confirm annual per-seat pricing for registered organizations."
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+        >
+          {success}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-5 text-sm text-slate-500">
+          <Loader2 className="size-4 animate-spin" />
+          Loading quotation requests...
+        </div>
+      ) : requests.length === 0 ? (
+        <div className="sa-surface p-5 text-sm text-slate-500">
+          No organizations are currently waiting for a quotation.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {requests.map((request) => {
+            const price = prices[request.id] ?? "";
+            const amount = Number(price);
+            const validPrice =
+              price.trim() !== "" &&
+              Number.isFinite(amount) &&
+              amount >= 0.01;
+
+            return (
+              <div
+                key={request.id}
+                className="sa-surface space-y-4 p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900">
+                      {request.organization_name}
+                    </h3>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      {request.organization_email}
+                    </p>
+                  </div>
+
+                  <SaBadge tone="warning">
+                    Pending pricing
+                  </SaBadge>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      Contact person
+                    </p>
+                    <p className="font-medium">
+                      {request.contact_name}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      Requested seats
+                    </p>
+                    <p className="font-medium">
+                      {request.seat_count}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      Billing interval
+                    </p>
+                    <p className="font-medium capitalize">
+                      {request.billing_interval}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      Currency
+                    </p>
+                    <p className="font-medium">
+                      {request.currency}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`quotation-${request.id}`}
+                    className="mb-1.5 block text-xs font-semibold text-slate-700"
+                  >
+                    Annual price per seat
+                  </label>
+
+                  <input
+                    id={`quotation-${request.id}`}
+                    type="number"
+                    min="0.01"
+                    max="99999999.99"
+                    step="0.01"
+                    value={price}
+                    onChange={(event) =>
+                      setPrices((previous) => ({
+                        ...previous,
+                        [request.id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Enter annual price"
+                    className="sa-input"
+                  />
+                </div>
+
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">
+                    Total quotation
+                  </p>
+
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {request.currency}{" "}
+                    {validPrice
+                      ? (amount * request.seat_count).toLocaleString(
+                          "en-IN",
+                          {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          }
+                        )
+                      : "0.00"}
+                  </p>
+                </div>
+
+                <SaButton
+                  type="button"
+                  disabled={!validPrice || savingId !== ""}
+                  onClick={() => void confirmQuotation(request)}
+                >
+                  {savingId === request.id
+                    ? "Confirming..."
+                    : "Confirm Quotation"}
+                </SaButton>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

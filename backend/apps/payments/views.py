@@ -1,5 +1,6 @@
 
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from uuid import UUID
 
 from django.db import transaction
@@ -20,15 +21,44 @@ from apps.lms.models import Course as LMSCourse, CourseEnrollment
 from apps.payments.models import Payment
 from apps.payments.serializers import PaymentSerializer
 
-ALLOWED_PROOF_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
-ALLOWED_PROOF_CONTENT_TYPES = {
-    "image/jpeg",
-    "image/jpg",
-    "image/png",
-    "image/webp",
+ALLOWED_PROOF_EXT_TO_MIME = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
 }
+ALLOWED_PROOF_EXTENSIONS = tuple(ALLOWED_PROOF_EXT_TO_MIME.keys())
 MAX_PROOF_SIZE_BYTES = 5 * 1024 * 1024
 VALID_COURSE_TYPES = {"legacy", "lms"}
+
+
+def detect_proof_content_type(file_obj) -> str | None:
+    """Detect real image/PDF MIME type from binary file signature bytes."""
+    pos = None
+    try:
+        pos = file_obj.tell()
+    except (AttributeError, OSError, ValueError):
+        pos = None
+    try:
+        file_obj.seek(0)
+        header = file_obj.read(16) or b""
+    except (AttributeError, OSError, ValueError):
+        return None
+    finally:
+        try:
+            file_obj.seek(pos if pos is not None else 0)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    if header.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "image/webp"
+    if header.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
 
 
 def _parse_uuid(raw_id, field_name: str = "course_id") -> UUID:
@@ -115,21 +145,36 @@ class SubmitManualPaymentView(APIView):
                 "proof_image": "Payment screenshot is required."
             })
 
-        if not proof_image.name.lower().endswith(ALLOWED_PROOF_EXTENSIONS):
+        proof_size = getattr(proof_image, "size", 0) or 0
+        if proof_size <= 0:
+            raise ValidationError({
+                "proof_image": "Payment screenshot cannot be empty."
+            })
+
+        if proof_size > MAX_PROOF_SIZE_BYTES:
+            raise ValidationError({
+                "proof_image": "Maximum screenshot size is 5 MB."
+            })
+
+        ext = Path(str(getattr(proof_image, "name", ""))).suffix.lower()
+        expected_mime = ALLOWED_PROOF_EXT_TO_MIME.get(ext)
+        if not expected_mime:
             raise ValidationError({
                 "proof_image": "Upload a JPG, JPEG, PNG, or WEBP image."
             })
 
-        content_type = str(getattr(proof_image, "content_type", "") or "").lower()
-        if content_type and content_type not in ALLOWED_PROOF_CONTENT_TYPES:
+        # Verify actual file signature bytes rather than trusting browser MIME headers.
+        detected_mime = detect_proof_content_type(proof_image)
+        if detected_mime != expected_mime:
             raise ValidationError({
-                "proof_image": "Upload a valid JPG, PNG, or WEBP image."
+                "proof_image": (
+                    "File content does not match a valid JPG, PNG, or WEBP image."
+                )
             })
-
-        if proof_image.size > MAX_PROOF_SIZE_BYTES:
-            raise ValidationError({
-                "proof_image": "Maximum screenshot size is 5 MB."
-            })
+        try:
+            proof_image.seek(0)
+        except (AttributeError, OSError, ValueError):
+            pass
 
         course, resolved_type = _resolve_published_course(
             course_uuid,

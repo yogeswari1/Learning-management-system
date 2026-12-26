@@ -9,6 +9,7 @@ import {
   SaNoticeBanner,
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveAnalyticsFunnelPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import { saSelectors, useSaPermission, useSaStore } from "@/super-admin/store/superAdminStore";
 import { computeSubscriptionStatus } from "@/super-admin/utils/validation";
@@ -364,6 +365,8 @@ export function AnalyticsReportsPage() {
           </>
         }
       />
+
+      <SaLiveAnalyticsFunnelPanel />
 
       <SaNoticeBanner tone="info" title="Computed From Prototype Store (No Fabricated Metrics)">
         Distinct learners, memberships, enrollments, course assignments, and access entitlements are counted separately without double-counting. Live engagement events, payment transactions, and historical trend snapshots are unavailable in this local prototype dataset.

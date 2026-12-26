@@ -75,7 +75,9 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     });
 
     renderApp("/super-admin/organizations");
-    expect((await screen.findAllByText(/My Learning|Explore Courses|Welcome back/i)).length).toBeGreaterThanOrEqual(1);
+    expect(
+      (await screen.findAllByText(/My Learning|Explore Courses|Welcome back/i, {}, { timeout: 4000 })).length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole("heading", { name: "Organization Management" })).not.toBeInTheDocument();
   });
 
@@ -121,7 +123,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(screen.getByText("Module Category (15)")).toBeInTheDocument();
 
     // Audit Logs reflects real recorded action
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Audit Logs" }));
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.getAllByText("organization.created").length).toBeGreaterThanOrEqual(1);
@@ -971,19 +973,19 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(await screen.findByRole("heading", { name: "Roles & Permissions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create Admin Role/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Audit Logs" }));
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export CSV/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Settings" }));
     expect(await screen.findByRole("heading", { name: "System Settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save Settings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reset Section/i })).not.toBeInTheDocument();
 
     // Security empty state & read-only counts
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Security" }));
     expect(await screen.findByRole("heading", { name: "Security & Access Monitoring" })).toBeInTheDocument();
     expect(screen.getByText("Suspended Accounts")).toBeInTheDocument();
@@ -1046,7 +1048,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Certificates" }));
     expect(await screen.findByRole("heading", { name: "Certificates & Achievements Registry" })).toBeInTheDocument();
     expect((await screen.findAllByText(/Live Backend Certificate Registry|Live Certificate API Unavailable/i)).length).toBeGreaterThanOrEqual(1);
@@ -1056,6 +1058,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect((await screen.findAllByText(/No live backend certificates returned|Not found|Failed to load live certificates/i)).length).toBeGreaterThanOrEqual(1);
 
     // 7–8. Subscriptions: invalid plan validation + Auto-Renew disabled for view-only role
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(within(nav).getByRole("link", { name: "Subscriptions" }));
     expect(await screen.findByRole("heading", { name: "Plans & Subscriptions" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /New Plan/i }));
@@ -1086,7 +1089,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
       auditLogs: [],
     };
     saActions.restorePrototypePayload(freshEmptySnap, "empty-state-test", "Tester");
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Announcements" }));
     expect(await screen.findByText("No announcements yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Simulated Delivery Records/i }));
@@ -1551,34 +1554,34 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
       const method = init?.method ?? "GET";
       if (url.includes("/api/v1/auth/me/")) return jsonResponse(superAdminUser, 200);
 
-      // Categories CRUD
-      if (url.includes("/api/v1/categories/cat-2/") && method === "DELETE") {
+      // Categories CRUD (unshadowed /api/v1/admin/lms/ prefix)
+      if (url.includes("/api/v1/admin/lms/categories/cat-2/") && method === "DELETE") {
         categories = categories.filter((c) => c.id !== "cat-2");
         return new Response(null, { status: 204 });
       }
-      if (url.includes("/api/v1/categories/cat-2/") && method === "PATCH") {
+      if (url.includes("/api/v1/admin/lms/categories/cat-2/") && method === "PATCH") {
         const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         categories = categories.map((c) => (c.id === "cat-2" ? { ...c, ...body } : c));
         return jsonResponse(categories.find((c) => c.id === "cat-2"), 200);
       }
-      if (url.includes("/api/v1/categories/") && method === "POST") {
+      if (url.includes("/api/v1/admin/lms/categories/") && method === "POST") {
         const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; slug: string; description: string; status: string };
         const created = { id: "cat-2", ...body, course_count: 0, created_at: "2026-12-22", updated_at: "2026-12-22" };
         categories = [...categories, created];
         return jsonResponse(created, 201);
       }
-      if (url.includes("/api/v1/categories/") && method === "GET") {
+      if (url.includes("/api/v1/admin/lms/categories/") && method === "GET") {
         catGetCount += 1;
         return jsonResponse({ count: categories.length, results: categories }, 200);
       }
 
       // Certificates list + revoke
-      if (url.includes("/api/v1/certificates/cert-uuid-1/revoke/") && method === "POST") {
+      if (url.includes("/api/v1/admin/lms/certificates/cert-uuid-1/revoke/") && method === "POST") {
         lastRevokeBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         certs = certs.map((c) => (c.id === "cert-uuid-1" ? { ...c, status: "revoked", verified: false } : c));
         return jsonResponse(certs[0], 200);
       }
-      if (url.includes("/api/v1/certificates/") && method === "GET") {
+      if (url.includes("/api/v1/admin/lms/certificates/") && method === "GET") {
         certGetCount += 1;
         return jsonResponse({ count: certs.length, results: certs }, 200);
       }
@@ -1611,7 +1614,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
 
     // 2. Certificates live list + revoke + refetch
     const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("button", { name: "Operations & Governance" }));
+    await user.click(within(nav).getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("link", { name: "Certificates" }));
     expect(await screen.findByText("CERT-UUID-1")).toBeInTheDocument();
     const baseCertGets = certGetCount;

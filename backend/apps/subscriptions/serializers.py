@@ -151,3 +151,17 @@ class RejectSubscriptionPaymentSerializer(serializers.Serializer):
         allow_blank=False,
         trim_whitespace=True,
     )
+
+class AdminSubscriptionPaymentSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SubscriptionPaymentSettings
+        fields = (
+            "upi_id",
+            "account_holder_name",
+            "bank_name",
+            "account_number",
+            "ifsc_code",
+            "branch_name",
+            "instructions",
+            "is_active",
+        )

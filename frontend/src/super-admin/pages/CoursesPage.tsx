@@ -13,9 +13,13 @@ import {
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import {
+  fetchAdminEnrollments,
   fetchCourseReviews,
   reviewCourseAction,
+  updateAdminEnrollment,
+  updateLiveCourse,
   type SaCourseReviewAction,
+  type SaLiveEnrollment,
 } from "@/super-admin/services/superAdminApi";
 import {
   pushSaToast,
@@ -78,10 +82,20 @@ export function CoursesPage() {
   const canEdit = useSaPermission("courses", "edit");
   const pageSize = store.settings.preferences.rowsPerPage || 8;
 
+  const [activeTab, setActiveTab] = useState<"courses" | "enrollments">("courses");
   const [liveCourses, setLiveCourses] = useState<SaCourseRecord[]>([]);
   const [loadingLive, setLoadingLive] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<SaCourseReviewAction | null>(null);
+  const [savingMarket, setSavingMarket] = useState(false);
+  const [editMarket, setEditMarket] = useState<SaMarketAvailability>("both");
+  const [editVisibility, setEditVisibility] = useState<SaCourseVisibility>("public");
+
+  const [enrollments, setEnrollments] = useState<SaLiveEnrollment[]>([]);
+  const [enrError, setEnrError] = useState<string | null>(null);
+  const [enrSearch, setEnrSearch] = useState("");
+  const [enrStatus, setEnrStatus] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [updatingEnrId, setUpdatingEnrId] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [orgFilter, setOrgFilter] = useState("all");
@@ -99,12 +113,19 @@ export function CoursesPage() {
   const loadLive = async () => {
     setLoadingLive(true);
     setLoadError(null);
-    const res = await fetchCourseReviews();
+    const [res, enrRes] = await Promise.all([fetchCourseReviews(), fetchAdminEnrollments()]);
     if (res.ok) {
       setLiveCourses(res.data ?? []);
     } else {
       setLiveCourses([]);
       setLoadError(res.error ?? "Failed to load live course reviews.");
+    }
+    if (enrRes.ok) {
+      setEnrollments(enrRes.data ?? []);
+      setEnrError(null);
+    } else {
+      setEnrollments([]);
+      setEnrError(enrRes.error ?? "Failed to load enrollments.");
     }
     setLoadingLive(false);
   };
@@ -125,6 +146,64 @@ export function CoursesPage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "enrollments") return;
+    let active = true;
+    void fetchAdminEnrollments().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setEnrollments(res.data ?? []);
+        setEnrError(null);
+      } else {
+        setEnrollments([]);
+        setEnrError(res.error ?? "Failed to load enrollments.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
+
+  const filteredEnrollments = useMemo(() => {
+    const q = enrSearch.trim().toLowerCase();
+    return enrollments.filter((e) => {
+      if (enrStatus !== "all" && e.status !== enrStatus) return false;
+      if (!q) return true;
+      return (
+        e.learnerName.toLowerCase().includes(q) ||
+        e.learnerEmail.toLowerCase().includes(q) ||
+        e.courseTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [enrollments, enrSearch, enrStatus]);
+
+  const handleEnrollmentStatus = async (
+    enr: SaLiveEnrollment,
+    nextStatus: "active" | "completed" | "cancelled"
+  ) => {
+    setUpdatingEnrId(enr.id);
+    const res = await updateAdminEnrollment(enr.id, {
+      status: nextStatus,
+      progress_percent: nextStatus === "completed" ? 100 : enr.progressPercent,
+    });
+    if (!res.ok) {
+      pushSaToast({ type: "error", title: "Enrollment update failed", message: res.error ?? "Error" });
+      setUpdatingEnrId(null);
+      return;
+    }
+    pushSaToast({
+      type: nextStatus === "cancelled" ? "warning" : "success",
+      title: `Enrollment ${nextStatus}`,
+      message: `${enr.learnerEmail} · ${enr.courseTitle}`,
+    });
+    const refreshed = await fetchAdminEnrollments();
+    if (refreshed.ok) {
+      setEnrollments(refreshed.data ?? []);
+      setEnrError(null);
+    }
+    setUpdatingEnrId(null);
+  };
 
   const allCourses = liveCourses;
 
@@ -165,7 +244,34 @@ export function CoursesPage() {
   const openCourse = (crs: SaCourseRecord) => {
     setSelectedId(crs.id);
     setReviewNotes(crs.reviewNotes ?? "");
+    setEditMarket(crs.marketAvailability ?? "both");
+    setEditVisibility(crs.visibility ?? "public");
     setReviewError(null);
+  };
+
+  const handleSaveMarketSettings = async () => {
+    if (!selected) return;
+    setSavingMarket(true);
+    setReviewError(null);
+    const res = await updateLiveCourse(selected.id, {
+      market_availability: editMarket,
+      visibility: editVisibility,
+    });
+    if (!res.ok) {
+      setReviewError(res.error ?? "Failed to update market & visibility settings.");
+      setSavingMarket(false);
+      return;
+    }
+    pushSaToast({
+      type: "success",
+      title: "Course availability updated",
+      message: `${selected.title} → ${MARKET_LABELS[editMarket]} / ${VISIBILITY_LABELS[editVisibility]}`,
+    });
+    const refreshed = await fetchCourseReviews();
+    if (refreshed.ok) {
+      setLiveCourses(refreshed.data ?? []);
+    }
+    setSavingMarket(false);
   };
 
   const handleReviewAction = async (action: SaCourseReviewAction) => {
@@ -220,6 +326,132 @@ export function CoursesPage() {
         </SaNoticeBanner>
       )}
 
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("courses")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            activeTab === "courses"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Course Queue ({allCourses.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("enrollments")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            activeTab === "enrollments"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Enrollments & Access ({enrollments.length})
+        </button>
+      </div>
+
+      {activeTab === "enrollments" ? (
+        <div className="space-y-4">
+          {enrError && (
+            <SaNoticeBanner tone="warning" title="Live Enrollments API Unavailable">
+              {enrError}
+            </SaNoticeBanner>
+          )}
+          <div className="sa-surface grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
+            <div className="relative md:col-span-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                className="sa-input pl-9"
+                value={enrSearch}
+                onChange={(e) => setEnrSearch(e.target.value)}
+                placeholder="Search learner name, email, or course..."
+              />
+            </div>
+            <select
+              aria-label="Filter enrollments by status"
+              className="sa-select"
+              value={enrStatus}
+              onChange={(e) => setEnrStatus(e.target.value as "all" | "active" | "completed" | "cancelled")}
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Revoked / Cancelled</option>
+            </select>
+          </div>
+          {filteredEnrollments.length === 0 ? (
+            <SaEmptyState icon={BookOpen} title="No enrollments found" description="No live enrollment records match your filter." />
+          ) : (
+            <div className="sa-surface p-4">
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
+                      <th>Learner</th>
+                      <th>Course</th>
+                      <th>Progress</th>
+                      <th>Amount Paid</th>
+                      <th>Status</th>
+                      <th className="text-right">Access Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEnrollments.map((enr) => (
+                      <tr key={enr.id}>
+                        <td>
+                          <p className="font-semibold text-slate-900">{enr.learnerName}</p>
+                          <p className="text-[11px] text-slate-500">{enr.learnerEmail}</p>
+                        </td>
+                        <td className="font-medium text-slate-800">{enr.courseTitle}</td>
+                        <td>{enr.progressPercent}%</td>
+                        <td>{enr.amountPaid.toFixed(2)}</td>
+                        <td><SaStatusBadge status={enr.status} /></td>
+                        <td className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            {enr.status !== "active" && (
+                              <SaButton
+                                size="sm"
+                                variant="outline"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "active")}
+                              >
+                                Restore
+                              </SaButton>
+                            )}
+                            {enr.status === "active" && (
+                              <SaButton
+                                size="sm"
+                                variant="outline"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "completed")}
+                              >
+                                Complete
+                              </SaButton>
+                            )}
+                            {enr.status !== "cancelled" && (
+                              <SaButton
+                                size="sm"
+                                variant="danger"
+                                disabled={updatingEnrId === enr.id}
+                                onClick={() => void handleEnrollmentStatus(enr, "cancelled")}
+                              >
+                                Revoke
+                              </SaButton>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="sa-surface grid grid-cols-1 gap-3 p-4 md:grid-cols-4">
         <div className="relative md:col-span-2">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
@@ -316,6 +548,8 @@ export function CoursesPage() {
           </div>
           <SaPagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onPageChange={setPage} />
         </div>
+      )}
+      </>
       )}
 
       <SaDrawer
@@ -414,8 +648,49 @@ export function CoursesPage() {
               />
               {reviewError && <p role="alert" className="mt-1 font-medium text-red-600">{reviewError}</p>}
             </div>
+            {(canEdit || canApprove) && (
+              <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
+                <p className="font-bold text-slate-900">Dual-Market Availability & Visibility (Live)</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sa-course-market-select" className="mb-1 block font-semibold text-slate-700">Market Availability</label>
+                    <select
+                      id="sa-course-market-select"
+                      className="sa-select"
+                      value={editMarket}
+                      onChange={(e) => setEditMarket(e.target.value as SaMarketAvailability)}
+                    >
+                      <option value="marketplace_only">Marketplace Only</option>
+                      <option value="organization_only">Organization Only</option>
+                      <option value="both">Both Markets</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="sa-course-visibility-select" className="mb-1 block font-semibold text-slate-700">Catalog Visibility</label>
+                    <select
+                      id="sa-course-visibility-select"
+                      className="sa-select"
+                      value={editVisibility}
+                      onChange={(e) => setEditVisibility(e.target.value as SaCourseVisibility)}
+                    >
+                      <option value="public">Public</option>
+                      <option value="restricted">Restricted</option>
+                      <option value="hidden">Hidden</option>
+                    </select>
+                  </div>
+                </div>
+                <SaButton
+                  size="sm"
+                  variant="outline"
+                  disabled={savingMarket}
+                  onClick={() => void handleSaveMarketSettings()}
+                >
+                  {savingMarket ? "Saving..." : "Save Market & Visibility"}
+                </SaButton>
+              </div>
+            )}
             <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-              Review actions persist to PostgreSQL via <code>/api/v1/admin/course-reviews/</code> and automatically write backend audit logs. Market availability and visibility editing are not yet exposed on this live endpoint.
+              Review actions persist to PostgreSQL via <code>/api/v1/admin/course-reviews/</code> and market/visibility settings persist via <code>PATCH /api/v1/admin/lms/courses/&lt;id&gt;/</code> with backend audit logs.
             </p>
           </div>
           );

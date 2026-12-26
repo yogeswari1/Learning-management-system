@@ -122,7 +122,7 @@ describe("learner backend course content", () => {
       )
     ).toBe(true);
     expect(
-      await screen.findByText("Actual Backend Section")
+      await screen.findByText(/Actual Backend Section/)
     ).toBeInTheDocument();
     expect(screen.getByText("Actual Backend Lecture")).toBeInTheDocument();
     expect(

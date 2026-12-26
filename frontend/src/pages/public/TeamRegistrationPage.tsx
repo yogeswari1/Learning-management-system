@@ -243,10 +243,10 @@ export function TeamRegistrationPage() {
           </p>
 
           <Link
-            to="/pricing"
+            to="/learn/team-plan"
             className="mt-7 inline-block text-sm font-semibold text-[#6D28D9] hover:underline"
           >
-            Return to pricing
+            View My Team Plan
           </Link>
         </div>
       </main>

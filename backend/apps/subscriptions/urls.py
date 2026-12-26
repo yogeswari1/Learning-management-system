@@ -1,3 +1,4 @@
+from .views import AdminSubscriptionPaymentSettingsView
 
 from django.urls import path
 
@@ -19,6 +20,7 @@ from .views import (
 app_name = "subscriptions"
 
 urlpatterns = [
+    path("admin/payment-settings/", AdminSubscriptionPaymentSettingsView.as_view(), name="admin-payment-settings"),
     path(
         "plans/",
         SubscriptionPlanListView.as_view(),

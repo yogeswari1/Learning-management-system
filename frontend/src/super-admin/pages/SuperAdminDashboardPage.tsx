@@ -28,11 +28,15 @@ import {
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import {
+  exportRowsToCsv,
+  fetchLiveDashboardSummary,
   tryFetchLiveDashboardOverview,
   type LiveDashboardSummary,
+  type LiveDashboardSummaryPayload,
 } from "@/super-admin/services/superAdminApi";
 import {
   consumeStorageRecoveryNotice,
+  saActions,
   saSelectors,
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
@@ -41,25 +45,84 @@ export function SuperAdminDashboardPage() {
   const store = useSaStore();
   const navigate = useNavigate();
   const [live, setLive] = useState<LiveDashboardSummary>({ isLive: false });
+  const [liveSummary, setLiveSummary] = useState<LiveDashboardSummaryPayload | null>(null);
+  const [liveSummaryError, setLiveSummaryError] = useState<string | null>(null);
+  const [liveRange, setLiveRange] = useState<"7d" | "30d" | "90d" | "year" | "all">("30d");
+  const [liveMarket, setLiveMarket] = useState<"all" | "individual" | "organization">("all");
   const [checking, setChecking] = useState(false);
   const [recoveryMsg] = useState<string | null>(() => consumeStorageRecoveryNotice());
 
+  const loadLiveSummary = async (
+    range: "7d" | "30d" | "90d" | "year" | "all",
+    market: "all" | "individual" | "organization"
+  ) => {
+    const res = await fetchLiveDashboardSummary({ range, market });
+    if (res.ok && res.data) {
+      setLiveSummary(res.data);
+      setLiveSummaryError(null);
+    } else {
+      setLiveSummary(null);
+      setLiveSummaryError(res.error ?? "Live backend summary unavailable.");
+    }
+  };
+
   const checkLive = async () => {
     setChecking(true);
-    const data = await tryFetchLiveDashboardOverview();
+    const [data] = await Promise.all([
+      tryFetchLiveDashboardOverview(),
+      loadLiveSummary(liveRange, liveMarket),
+    ]);
     setLive(data);
     setChecking(false);
   };
 
   useEffect(() => {
     let active = true;
-    void tryFetchLiveDashboardOverview().then((data) => {
-      if (active) setLive(data);
+    void Promise.all([
+      tryFetchLiveDashboardOverview(),
+      fetchLiveDashboardSummary({ range: liveRange, market: liveMarket }),
+    ]).then(([overview, summaryRes]) => {
+      if (!active) return;
+      setLive(overview);
+      if (summaryRes.ok && summaryRes.data) {
+        setLiveSummary(summaryRes.data);
+        setLiveSummaryError(null);
+      } else {
+        setLiveSummary(null);
+        setLiveSummaryError(summaryRes.error ?? null);
+      }
     });
+    void saActions.syncLiveOrganizations();
     return () => {
       active = false;
     };
-  }, []);
+  }, [liveRange, liveMarket]);
+
+  const handleExportLiveSummary = () => {
+    if (!liveSummary) return;
+    exportRowsToCsv(
+      `hrx-dashboard-summary-${liveRange}-${liveMarket}.csv`,
+      ["Section", "Metric", "Value"],
+      [
+        ["Platform", "Total Users", liveSummary.platform.total_users],
+        ["Platform", "Active Users", liveSummary.platform.active_users],
+        ["Platform", "Total Learners", liveSummary.platform.total_learners],
+        ["Platform", "Total Instructors", liveSummary.platform.total_instructors],
+        ["Platform", "Published Courses", liveSummary.platform.published_courses],
+        ["Platform", "Completion Rate (%)", liveSummary.platform.completion_rate],
+        ["Individual Marketplace", "Individual Learners", liveSummary.individual_marketplace.individual_learners],
+        ["Individual Marketplace", "Gross Course Sales", liveSummary.individual_marketplace.gross_course_sales],
+        ["Individual Marketplace", "Gross Subscription Sales", liveSummary.individual_marketplace.gross_subscription_sales],
+        ["Organization Learning", "Active Organizations", liveSummary.organization_learning.active_organizations],
+        ["Organization Learning", "Purchased Seats", liveSummary.organization_learning.purchased_seats],
+        ["Organization Learning", "Used Seats", liveSummary.organization_learning.used_seats],
+        ["Organization Learning", "Gross Team Sales", liveSummary.organization_learning.gross_team_sales],
+        ["Financial", "Gross Transaction Value", liveSummary.financial.gross_transaction_value],
+        ["Financial", "Pending Payments Value", liveSummary.financial.pending_payments_value],
+        ["Financial", "Currency", liveSummary.financial.currency],
+      ]
+    );
+  };
 
   // ALL statistics derived dynamically from current prototype store via centralized selector
   const metrics = saSelectors.getDashboardMetrics(store);
@@ -207,9 +270,82 @@ export function SuperAdminDashboardPage() {
         title={live.isLive ? "Hybrid Data Mode (Live API + Prototype Store)" : "Prototype Store Active"}
       >
         {live.isLive
-          ? `Connected to live Django API (/api/v1/dashboard/overview/): ${live.totalLearners ?? 0} live learners and ${live.totalCourses ?? 0} live courses detected. Interactive counters below reflect your shared prototype store.`
+          ? `Connected to live Django API (/api/v1/admin/lms/dashboard/overview/): ${live.totalLearners ?? 0} live learners and ${live.totalCourses ?? 0} live courses detected. Live financial and dual-market metrics appear in the Live Platform Summary panel below.`
           : "All KPI cards, Action Center items, and charts below are computed from the centralized localStorage prototype store. No live backend metrics are fabricated."}
       </SaNoticeBanner>
+
+      {/* Live Backend Dual-Market & Financial Summary (Strictly Real PostgreSQL Data) */}
+      <section aria-label="Live Backend Platform Summary" className="sa-surface space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-900">Live Platform, Market & Financial Summary</h2>
+              <SaBadge tone={liveSummary ? "success" : "neutral"}>
+                {liveSummary ? "PostgreSQL Live" : "Unavailable"}
+              </SaBadge>
+            </div>
+            <p className="text-xs text-slate-500">
+              Separates Individual Marketplace from Organization Learning and keeps GTV, pending, failed, rejected, and refunded totals distinct.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Live dashboard date range"
+              value={liveRange}
+              onChange={(e) => setLiveRange(e.target.value as "7d" | "30d" | "90d" | "year" | "all")}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+            >
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="year">Last 12 months</option>
+              <option value="all">All time</option>
+            </select>
+            <select
+              aria-label="Live dashboard market filter"
+              value={liveMarket}
+              onChange={(e) => setLiveMarket(e.target.value as "all" | "individual" | "organization")}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+            >
+              <option value="all">All Markets</option>
+              <option value="individual">Individual Marketplace</option>
+              <option value="organization">Organization Learning</option>
+            </select>
+            <SaButton variant="outline" onClick={handleExportLiveSummary} disabled={!liveSummary}>
+              Export CSV
+            </SaButton>
+          </div>
+        </div>
+        {liveSummaryError && !liveSummary && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+            Live backend summary could not be loaded: {liveSummaryError}
+          </div>
+        )}
+        {liveSummary && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Platform Users & Courses</p>
+              <p className="mt-1 text-xl font-extrabold text-slate-900">{liveSummary.platform.total_users} users</p>
+              <p className="mt-1 text-[11px] text-slate-600">{liveSummary.platform.published_courses}/{liveSummary.platform.total_courses} published · {liveSummary.platform.completion_rate}% completion</p>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">Individual Marketplace</p>
+              <p className="mt-1 text-xl font-extrabold text-slate-900">{liveSummary.individual_marketplace.individual_learners} learners</p>
+              <p className="mt-1 text-[11px] text-emerald-900">Courses: {liveSummary.financial.currency} {liveSummary.individual_marketplace.gross_course_sales}</p>
+            </div>
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-800">Organization Learning</p>
+              <p className="mt-1 text-xl font-extrabold text-slate-900">{liveSummary.organization_learning.active_organizations}/{liveSummary.organization_learning.total_organizations} orgs</p>
+              <p className="mt-1 text-[11px] text-indigo-900">Seats: {liveSummary.organization_learning.used_seats}/{liveSummary.organization_learning.purchased_seats}</p>
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">Financial Overview</p>
+              <p className="mt-1 text-xl font-extrabold text-slate-900">{liveSummary.financial.currency} {liveSummary.financial.gross_transaction_value}</p>
+              <p className="mt-1 text-[11px] text-amber-900">Pending: {liveSummary.financial.currency} {liveSummary.financial.pending_payments_value}</p>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 2. Compact Action Center (Prioritized Above Analytics) */}
       <section aria-label="Action Center" className="sa-surface p-5">

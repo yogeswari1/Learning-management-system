@@ -15,6 +15,7 @@ import {
   SaSourceBadge,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveUsersPanel } from "@/super-admin/components/SaLiveDirectoryPanels";
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import {
   saActions,
@@ -258,6 +259,8 @@ export function UsersPage() {
           </>
         }
       />
+
+      <SaLiveUsersPanel />
 
       <SaNoticeBanner tone="info" title="Prototype Directory Isolation">
         Changes here persist locally and automatically update Dashboard counts, Organization statistics, Subscription seat counts, and Audit Logs. Live Django authentication accounts are never mutated.

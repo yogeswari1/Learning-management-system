@@ -12,6 +12,8 @@ import {
   SaPageHeader,
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
+import { SaLiveCommercialPanel } from "@/super-admin/components/SaLiveOpsAndCommercialPanels";
+import { SaTeamReviewsPanel } from "@/super-admin/components/SaTeamReviewsPanel";
 import { exportRowsToCsv } from "@/super-admin/services/superAdminApi";
 import {
   saActions,
@@ -165,6 +167,10 @@ export function SubscriptionsPage() {
           </>
         }
       />
+
+      <SaLiveCommercialPanel />
+
+      <SaTeamReviewsPanel />
 
       <SaNoticeBanner tone="warning" title="Simulated Subscription Workflows">
         Prices, renewals, and plan assignments are strictly demonstration workflows. No real billing or payment gateway transactions occur.

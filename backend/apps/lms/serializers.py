@@ -186,6 +186,8 @@ class CourseSerializer(serializers.ModelSerializer):
             "thumbnail_url",
             "price",
             "is_subscription_eligible",
+            "market_availability",
+            "visibility",
             "currency",
             "duration_label",
             "learning_outcomes",
