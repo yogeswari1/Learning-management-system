@@ -1,3 +1,5 @@
+import { PaymentSettingsPage } from "@/super-admin/pages/PaymentSettingsPage";
+import { TeamPaymentsPage } from "@/super-admin/pages/TeamPaymentsPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import {
@@ -13,8 +15,28 @@ import { InstructorCoursesPage } from "@/pages/instructor/InstructorCoursesPage"
 import { InstructorCourseWizardPage } from "@/pages/instructor/InstructorCourseWizardPage";
 import { InstructorCurriculumPage } from "@/pages/instructor/InstructorCurriculumPage";
 import { InstructorDashboardPage } from "@/pages/instructor/InstructorDashboardPage";
+import { InstructorCommunityPage } from "@/pages/instructor/InstructorCommunityPage";
+import { InstructorCommunityTopicPage } from "@/pages/instructor/InstructorCommunityTopicPage";
+import { InstructorHelpSupportPage } from "@/pages/instructor/InstructorHelpSupportPage";
+import { HelpCourseManagementPage } from "@/pages/instructor/help/HelpCourseManagementPage";
+import { HelpSellingPromotionPage } from "@/pages/instructor/help/HelpSellingPromotionPage";
+import { HelpInstructorPaymentsPage } from "@/pages/instructor/help/HelpInstructorPaymentsPage";
+import { HelpCourseBuildingPage } from "@/pages/instructor/help/HelpCourseBuildingPage";
+import { HelpTrustSafetyPage } from "@/pages/instructor/help/HelpTrustSafetyPage";
+import { HelpAccountProfilePage } from "@/pages/instructor/help/HelpAccountProfilePage";
 import { InstructorMarketInsightsPage } from "@/pages/instructor/InstructorMarketInsightsPage";
+import { InstructorTeachingCenterArticlePage } from "@/pages/instructor/InstructorTeachingCenterArticlePage";
+import { InstructorTeachingCenterPage } from "@/pages/instructor/InstructorTeachingCenterPage";
+import { InstructorTeachingCenterTopicPage } from "@/pages/instructor/InstructorTeachingCenterTopicPage";
 import { InstructorTestVideoPage } from "@/pages/instructor/InstructorTestVideoPage";
+import { InstructorEquipmentAdvicePage } from "@/pages/instructor/InstructorEquipmentAdvicePage";
+import { InstructorProductionLearnPage } from "@/pages/instructor/InstructorProductionLearnPage";
+import { InstructorProductionCreatePage } from "@/pages/instructor/InstructorProductionCreatePage";
+import { InstructorProductionToolsPage } from "@/pages/instructor/InstructorProductionToolsPage";
+import { InstructorProductionTutorialsPage } from "@/pages/instructor/InstructorProductionTutorialsPage";
+import { InstructorProductionTutorialDetailPage } from "@/pages/instructor/InstructorProductionTutorialDetailPage";
+import { InstructorProductionReportsPage } from "@/pages/instructor/InstructorProductionReportsPage";
+import { PricingPage } from "@/pages/public/PricingPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -49,6 +71,15 @@ import { LearnerCoursePlayerPage } from "@/pages/learner/LearnerCoursePlayerPage
 import { LearnerDashboardPage } from "@/pages/learner/LearnerDashboardPage";
 import { LearnerExploreCoursesPage } from "@/pages/learner/LearnerExploreCoursesPage";
 import { LearnerMyLearningPage } from "@/pages/learner/LearnerMyLearningPage";
+import { EmployeeAssignedCoursesPage } from "@/pages/learner/EmployeeAssignedCoursesPage";
+import { EmployeeMandatoryTrainingPage } from "@/pages/learner/EmployeeMandatoryTrainingPage";
+import { EmployeeLearningPathsPage } from "@/pages/learner/EmployeeLearningPathsPage";
+import { EmployeeSkillsAssessmentPage } from "@/pages/learner/EmployeeSkillsAssessmentPage";
+import { EmployeeLearningGoalsPage } from "@/pages/learner/EmployeeLearningGoalsPage";
+import { EmployeeLearningCalendarPage } from "@/pages/learner/EmployeeLearningCalendarPage";
+import { EmployeeLearningCommunityPage } from "@/pages/learner/EmployeeLearningCommunityPage";
+import { EmployeeLearningTranscriptPage } from "@/pages/learner/EmployeeLearningTranscriptPage";
+import { EmployeeCourseFeedbackPage } from "@/pages/learner/EmployeeCourseFeedbackPage";
 import { LearnerNotificationsPage } from "@/pages/learner/LearnerNotificationsPage";
 import { LearnerProfilePage } from "@/pages/learner/LearnerProfilePage";
 import { LearnerProgressPage } from "@/pages/learner/LearnerProgressPage";
@@ -109,6 +140,9 @@ import { ModulesListPage } from "@/pages/modules/ModulesListPage";
 import { OrdersPaymentsPage } from "@/pages/orders/OrdersPaymentsPage";
 import { ExploreCoursesPage } from "@/pages/public/ExploreCoursesPage";
 import { LearnerCheckoutPage } from "@/pages/learner/LearnerCheckoutPage";
+import { LearnerSubscriptionsPage } from "@/pages/learner/LearnerSubscriptionsPage";
+import { TeamRegistrationPage } from "@/pages/public/TeamRegistrationPage";
+import { LearnerTeamPlanPage } from "@/pages/learner/LearnerTeamPlanPage";
 import {
   AboutPage,
   ContactPage,
@@ -138,6 +172,7 @@ import {
   SupportPage as SaSupportPage,
   SystemSettingsPage as SaSystemSettingsPage,
   UsersPage as SaUsersPage,
+  TeamPlanPricingPage as SaTeamPlanPricingPage,
 } from "@/super-admin";
 
 function HomeRouteShell() {
@@ -179,6 +214,7 @@ export function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route path="/welcome" element={<LandingPage />} />
         <Route path="/explore" element={<ExploreCoursesPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
         <Route path="/learn/register" element={<LearnerRegisterPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
@@ -251,6 +287,10 @@ export function AppRoutes() {
 
       {/* Protected Learner Portal Routes */}
       <Route element={<ProtectedRoute allowedRole="learner" />}>
+      <Route element={<PublicLayout />}>
+          <Route path="/team/register" element={<TeamRegistrationPage />}/>
+          <Route path="/learn/team-plan" element={<LearnerTeamPlanPage />} />
+      </Route>
         <Route element={<LearnerLayout />}>
           <Route path="/learn" element={<LearnerDashboardPage />} />
           <Route path="/learn/explore" element={<LearnerExploreCoursesPage />} />
@@ -264,6 +304,15 @@ export function AppRoutes() {
             element={<LearnerCoursePlayerPage />}
           />
           <Route path="/learn/my-learning" element={<LearnerMyLearningPage />} />
+          <Route path="/learn/assigned-courses" element={<EmployeeAssignedCoursesPage />} />
+          <Route path="/learn/mandatory-training" element={<EmployeeMandatoryTrainingPage />} />
+          <Route path="/learn/learning-paths" element={<EmployeeLearningPathsPage />} />
+          <Route path="/learn/skills-assessment" element={<EmployeeSkillsAssessmentPage />} />
+          <Route path="/learn/learning-goals" element={<EmployeeLearningGoalsPage />} />
+          <Route path="/learn/learning-calendar" element={<EmployeeLearningCalendarPage />} />
+          <Route path="/learn/learning-community" element={<EmployeeLearningCommunityPage />} />
+          <Route path="/learn/learning-transcript" element={<EmployeeLearningTranscriptPage />} />
+          <Route path="/learn/course-feedback" element={<EmployeeCourseFeedbackPage />} />
           <Route path="/learn/wishlist" element={<LearnerWishlistPage />} />
           <Route path="/learn/assessments" element={<LearnerAssessmentsPage />} />
           <Route path="/learn/assignments" element={<LearnerAssignmentsPage />} />
@@ -271,6 +320,7 @@ export function AppRoutes() {
           <Route path="/learn/activity" element={<LearnerAttendancePage />} />
           <Route path="/learn/certificates" element={<LearnerCertificatesPage />} />
           <Route path="/learn/orders" element={<LearnerPurchaseHistoryPage />} />
+          <Route path="/learn/subscriptions" element={<LearnerSubscriptionsPage />} />
           <Route path="/learn/notifications" element={<LearnerNotificationsPage />} />
           <Route path="/learn/profile" element={<LearnerProfilePage />} />
           <Route path="/learn/cart" element={<LearnerCartPage />} />
@@ -284,6 +334,82 @@ export function AppRoutes() {
         <Route
           path="/instructor/tools/test-video"
           element={<InstructorTestVideoPage />}
+        />
+        <Route
+          path="/instructor/tools/equipment-advice"
+          element={<InstructorEquipmentAdvicePage />}
+        />
+        <Route
+          path="/instructor/production-hub/learn"
+          element={<InstructorProductionLearnPage />}
+        />
+        <Route
+          path="/instructor/production-hub/create"
+          element={<InstructorProductionCreatePage />}
+        />
+        <Route
+          path="/instructor/production-hub/tools"
+          element={<InstructorProductionToolsPage />}
+        />
+        <Route
+          path="/instructor/production-hub/tutorials"
+          element={<InstructorProductionTutorialsPage />}
+        />
+        <Route
+          path="/instructor/production-hub/tutorials/:slug"
+          element={<InstructorProductionTutorialDetailPage />}
+        />
+        <Route
+          path="/instructor/production-hub/reports"
+          element={<InstructorProductionReportsPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center"
+          element={<InstructorTeachingCenterPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center/topic/:slug"
+          element={<InstructorTeachingCenterTopicPage />}
+        />
+        <Route
+          path="/instructor/resources/teaching-center/:slug"
+          element={<InstructorTeachingCenterArticlePage />}
+        />
+        <Route
+          path="/instructor/resources/community"
+          element={<InstructorCommunityPage />}
+        />
+        <Route
+          path="/instructor/resources/community/topic/:slug"
+          element={<InstructorCommunityTopicPage />}
+        />
+        <Route
+          path="/instructor/resources/help"
+          element={<InstructorHelpSupportPage />}
+        />
+        <Route
+          path="/instructor/resources/help/course-management"
+          element={<HelpCourseManagementPage />}
+        />
+        <Route
+          path="/instructor/resources/help/selling-promotion"
+          element={<HelpSellingPromotionPage />}
+        />
+        <Route
+          path="/instructor/resources/help/instructor-payments"
+          element={<HelpInstructorPaymentsPage />}
+        />
+        <Route
+          path="/instructor/resources/help/course-building"
+          element={<HelpCourseBuildingPage />}
+        />
+        <Route
+          path="/instructor/resources/help/trust-safety"
+          element={<HelpTrustSafetyPage />}
+        />
+        <Route
+          path="/instructor/resources/help/account-profile"
+          element={<HelpAccountProfilePage />}
         />
         <Route element={<InstructorLayout />}>
           <Route path="/instructor" element={<InstructorDashboardPage />} />
@@ -413,6 +539,9 @@ export function AppRoutes() {
           <Route path="courses" element={<SaCoursesPage />} />
           <Route path="academic" element={<SaAcademicManagementPage />} />
           <Route path="subscriptions" element={<SaSubscriptionsPage />} />
+          <Route path="team-payments" element={<TeamPaymentsPage />} />
+          <Route path="payment-settings" element={<PaymentSettingsPage />} />
+          <Route path="team-pricing" element={<SaTeamPlanPricingPage />} />
           <Route path="analytics" element={<SaAnalyticsReportsPage />} />
           <Route path="support" element={<SaSupportPage />} />
           <Route path="announcements" element={<SaAnnouncementsPage />} />

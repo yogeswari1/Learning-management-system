@@ -2,6 +2,8 @@ import {
   Award,
   Bell,
   BookOpen,
+  BadgeCheck,
+  Briefcase,
   CalendarCheck2,
   ClipboardList,
   Compass,
@@ -9,7 +11,9 @@ import {
   FileCheck2,
   Heart,
   LayoutDashboard,
+  Map,
   Settings,
+  ShieldAlert,
   TrendingUp,
   User,
 } from "lucide-react";
@@ -95,6 +99,13 @@ export const LEARNER_MORE_NAV_ITEMS: readonly NavItem[] = [
     description: "Enrollment invoices and payment records.",
   },
   {
+    id: "learner-subscriptions",
+    label: "Subscriptions",
+    path: "/learn/subscriptions",
+    icon: BadgeCheck,
+    description:"Explore subscription plans and manage your learning subscription.",
+  },
+  {
     id: "learner-notifications",
     label: "Notifications",
     path: "/learn/notifications",
@@ -136,6 +147,89 @@ export const LEARNER_NAV_GROUPS: readonly NavGroup[] = [
   },
 ] as const;
 
+export const EMPLOYEE_PRIMARY_NAV_ITEMS: readonly NavItem[] = [
+  {
+    id: "employee-my-learning",
+    label: "My Learning",
+    path: "/learn/my-learning",
+    icon: BookOpen,
+    description: "Company-assigned and self-enrolled courses.",
+  },
+  {
+    id: "employee-assigned-courses",
+    label: "Assigned Courses",
+    path: "/learn/assigned-courses",
+    icon: Briefcase,
+    description: "Courses assigned by your organization with due dates.",
+  },
+  {
+    id: "employee-mandatory-training",
+    label: "Mandatory Training",
+    path: "/learn/mandatory-training",
+    icon: ShieldAlert,
+    description: "Compulsory compliance and role-required training.",
+  },
+  {
+    id: "employee-learning-paths",
+    label: "Learning Paths",
+    path: "/learn/learning-paths",
+    icon: Map,
+    description: "Role-based enterprise skill tracks.",
+  },
+] as const;
+
+export const EMPLOYEE_MORE_NAV_ITEMS: readonly NavItem[] = [
+  {
+    id: "employee-dashboard",
+    label: "Home",
+    path: "/learn",
+    icon: LayoutDashboard,
+    description: "Enterprise learning overview, deadlines, and progress.",
+  },
+  {
+    id: "employee-explore",
+    label: "Explore Courses",
+    path: "/learn/explore",
+    icon: Compass,
+    description: "Browse and self-enroll in HRX marketplace courses.",
+  },
+  {
+    id: "employee-assessments",
+    label: "Assessments",
+    path: "/learn/assessments",
+    icon: FileCheck2,
+    description: "Company-assigned and course assessments.",
+  },
+  {
+    id: "employee-progress",
+    label: "My Progress",
+    path: "/learn/progress",
+    icon: TrendingUp,
+    description: "Overall training and mandatory completion progress.",
+  },
+  {
+    id: "employee-certificates",
+    label: "Certificates",
+    path: "/learn/certificates",
+    icon: Award,
+    description: "Earned course and training certificates.",
+  },
+  {
+    id: "employee-notifications",
+    label: "Notifications",
+    path: "/learn/notifications",
+    icon: Bell,
+    description: "Assignment, deadline, and training reminders.",
+  },
+  {
+    id: "employee-profile",
+    label: "My Profile",
+    path: "/learn/profile",
+    icon: User,
+    description: "Employee profile and organization details.",
+  },
+] as const;
+
 export function resolveLearnerBreadcrumbs(
   pathname: string
 ): BreadcrumbSegment[] {
@@ -165,12 +259,18 @@ export function resolveLearnerBreadcrumbs(
     ];
   }
 
-  const exact = LEARNER_NAV_ITEMS.find((item) => item.path === pathname);
+  const allItems = [
+    ...LEARNER_NAV_ITEMS,
+    ...EMPLOYEE_PRIMARY_NAV_ITEMS,
+    ...EMPLOYEE_MORE_NAV_ITEMS,
+  ];
+
+  const exact = allItems.find((item) => item.path === pathname);
   if (exact) {
     return [root, { label: exact.label }];
   }
 
-  const matched = LEARNER_NAV_ITEMS.find(
+  const matched = allItems.find(
     (item) => item.path !== "/learn" && pathname.startsWith(item.path)
   );
   if (matched) {

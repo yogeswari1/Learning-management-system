@@ -1,0 +1,287 @@
+import {
+  ApiError,
+  authenticatedFetch,
+  publicFetch,
+  parseErrorMessage,
+} from "@/lib/api";
+
+const BASE = "/api/v1/subscriptions";
+
+export type BillingInterval = "monthly" | "yearly";
+export type SubscriptionStatus = "active" | "cancelled" | "expired";
+export type SubscriptionPaymentStatus = "pending" | "approved" | "rejected";
+export type SubscriptionPaymentMethod = "upi" | "bank_transfer";
+
+export interface TeamPlanPricing {
+  price_per_seat: string | number | null;
+  currency: string;
+  is_active: boolean;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  description: string;
+  billing_interval: BillingInterval;
+  price: string | number;
+  currency: string;
+  features: string[];
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  started_at: string;
+  current_period_start: string;
+  current_period_end: string;
+  cancel_at_period_end: boolean;
+  cancelled_at: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionPaymentRecord {
+  id: string;
+  learner_email: string;
+  plan: SubscriptionPlan;
+  amount: string | number;
+  currency: string;
+  payment_method: SubscriptionPaymentMethod;
+  utr_number: string;
+  proof_image: string | null;
+  proof_image_url: string | null;
+  status: SubscriptionPaymentStatus;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionPaymentInstructions {
+  upi_id: string;
+  account_holder_name: string;
+  bank_name: string;
+  account_number: string;
+  ifsc_code: string;
+  branch_name: string;
+  instructions: string;
+}
+
+export interface CurrentSubscriptionResponse {
+  subscription: SubscriptionRecord | null;
+  has_active_subscription: boolean;
+}
+
+export interface CancelSubscriptionResponse {
+  message: string;
+  subscription: SubscriptionRecord;
+}
+
+export interface SubmitSubscriptionPaymentResponse {
+  detail: string;
+  payment: SubscriptionPaymentRecord;
+}
+
+interface ListResponse<T> {
+  results?: T[];
+}
+
+async function requestJson<T>(
+  endpoint: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const response = await authenticatedFetch(endpoint, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to complete the subscription request."
+    );
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as T;
+}
+
+function normalizeList<T>(data: T[] | ListResponse<T>): T[] {
+  return Array.isArray(data) ? data : data.results ?? [];
+}
+
+/**
+ * Fetches the global Team Plan annual per-seat price.
+ * Public endpoint; does not require authentication.
+ */
+export async function fetchPublicTeamPlanPricing(): Promise<TeamPlanPricing> {
+  const response = await publicFetch(
+    "/api/v1/organizations/team-pricing/"
+  );
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to load Team Plan pricing."
+    );
+
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as TeamPlanPricing;
+}
+
+/**
+ * Fetches subscription plans for the public pricing page.
+ * Does not require learner authentication.
+ */
+export async function fetchPublicSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  const response = await publicFetch(`${BASE}/plans/`);
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to load subscription plans. Please try again later."
+    );
+    throw new ApiError(response.status, message);
+  }
+
+  const data = (await response.json()) as {
+    plans: SubscriptionPlan[];
+  };
+
+  return Array.isArray(data.plans) ? data.plans : [];
+}
+
+export async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  const data = await requestJson<{ plans: SubscriptionPlan[] }>(
+    `${BASE}/plans/`
+  );
+  return data.plans;
+}
+
+export async function fetchCurrentSubscription(): Promise<CurrentSubscriptionResponse> {
+  return requestJson(`${BASE}/current/`);
+}
+
+export async function fetchSubscriptionPaymentInstructions(): Promise<SubscriptionPaymentInstructions> {
+  return requestJson(`${BASE}/payment-instructions/`);
+}
+
+export async function submitSubscriptionPayment(input: {
+  planId: string;
+  paymentMethod: SubscriptionPaymentMethod;
+  utrNumber: string;
+  proofImage: File;
+}): Promise<SubscriptionPaymentRecord> {
+  const formData = new FormData();
+  formData.append("plan_id", input.planId);
+  formData.append("payment_method", input.paymentMethod);
+  formData.append("utr_number", input.utrNumber.trim());
+  formData.append("proof_image", input.proofImage);
+
+  const data = await requestJson<SubmitSubscriptionPaymentResponse>(
+    `${BASE}/payments/submit/`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
+  return data.payment;
+}
+
+export async function fetchMySubscriptionPayments(): Promise<SubscriptionPaymentRecord[]> {
+  const data = await requestJson<
+    SubscriptionPaymentRecord[] | ListResponse<SubscriptionPaymentRecord>
+  >(`${BASE}/payments/my/`);
+
+  return normalizeList(data);
+}
+
+export async function fetchPendingSubscriptionPayments(): Promise<SubscriptionPaymentRecord[]> {
+  const data = await requestJson<
+    SubscriptionPaymentRecord[] | ListResponse<SubscriptionPaymentRecord>
+  >(`${BASE}/admin/payments/pending/`);
+
+  return normalizeList(data);
+}
+
+export async function approveSubscriptionPayment(
+  paymentId: string
+): Promise<unknown> {
+  return requestJson(
+    `${BASE}/admin/payments/${paymentId}/approve/`,
+    { method: "POST" }
+  );
+}
+
+export async function rejectSubscriptionPayment(
+  paymentId: string,
+  reason: string
+): Promise<unknown> {
+  return requestJson(
+    `${BASE}/admin/payments/${paymentId}/reject/`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    }
+  );
+}
+
+export async function cancelSubscription(): Promise<CancelSubscriptionResponse> {
+  return requestJson(`${BASE}/cancel/`, { method: "POST" });
+}
+
+export async function fetchSubscriptionHistory(): Promise<SubscriptionRecord[]> {
+  const data = await requestJson<{ history: SubscriptionRecord[] }>(
+    `${BASE}/history/`
+  );
+  return data.history;
+}
+
+export interface LearnerCourseContentResponse {
+  course: {
+    id: string;
+    title: string;
+    subtitle: string;
+    description: string;
+    thumbnail_url: string;
+    price: string | number;
+    currency: string;
+    is_subscription_eligible: boolean;
+  };
+  has_full_access: boolean;
+  access_source:
+    | "individual_enrollment"
+    | "subscription"
+    | "preview_only";
+  sections: Array<{
+    id: string;
+    title: string;
+    order_index: number;
+    lectures: Array<{
+      id: string;
+      title: string;
+      lecture_type: string;
+      video_url: string;
+      duration_minutes: number;
+      resource_title: string;
+      resource_url: string;
+      content_summary: string;
+      is_free_preview: boolean;
+      order_index: number;
+    }>;
+  }>;
+}
+
+export async function fetchLearnerCourseContent(
+  courseId: string
+): Promise<LearnerCourseContentResponse> {
+  return requestJson(
+    `${BASE}/courses/${courseId}/content/`
+  );
+}

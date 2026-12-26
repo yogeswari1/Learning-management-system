@@ -69,11 +69,22 @@ export const DEMO_COURSE_BACKEND_IDS: Record<string, string> = {
   "sample-crs-devops": "d8d5f801-1fe1-4f6c-999b-4cedf01a3af1",
 };
 
+const PREFERRED_DEMO_COURSE_IDS: Record<string, string> = {
+  "8f30760c-8ab1-4c5e-a3be-54cbcff55bcc": "demo-crs-aws-architect",
+  "d8d5f801-1fe1-4f6c-999b-4cedf01a3af1": "demo-crs-devops-cicd",
+};
+
 export function getBackendCourseId(demoCourseId: string): string | null {
   return DEMO_COURSE_BACKEND_IDS[demoCourseId] ?? null;
 }
 
 export function getDemoCourseId(backendCourseId: string): string | null {
+  const preferredId = PREFERRED_DEMO_COURSE_IDS[backendCourseId];
+
+  if (preferredId) {
+    return preferredId;
+  }
+
   return (
     Object.entries(DEMO_COURSE_BACKEND_IDS).find(
       ([, backendId]) => backendId === backendCourseId

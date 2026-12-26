@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useLearnerDemo } from "@/context/useLearnerDemo";
+import { useEmployeeDashboard } from "@/hooks/useEmployeeDashboard";
 import {
   doesCourseMatchDomainSelection,
   findDomainBySlug,
@@ -100,6 +101,7 @@ function LearnerExploreCoursesInner({
   urlTopic: string;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isEmployee } = useEmployeeDashboard();
   const navigate = useNavigate();
 
   const {
@@ -203,6 +205,10 @@ function LearnerExploreCoursesInner({
 
     const demoCourses = demoStoreCourses
       .filter((course) => course.status === "published")
+      .filter((course) => {
+        const backendId = getBackendCourseId(course.id);
+        return !backendId || getDemoCourseId(backendId) === course.id;
+      })
       .map((course) => {
         const backendId = getBackendCourseId(course.id);
         const backendCourse = backendId
@@ -450,7 +456,7 @@ function LearnerExploreCoursesInner({
       const checkoutCourseId = mappedBackendId ?? course.id;
 
       navigate(
-        `/learn/checkout/${encodeURIComponent(checkoutCourseId)}`
+        `/learn/checkout/${encodeURIComponent(checkoutCourseId)}?type=lms`
       );
       return;
     }
@@ -807,6 +813,7 @@ function LearnerExploreCoursesInner({
 
       {/* Category Pills and Filter Bar */}
       <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 sm:p-4">
+        {!isEmployee && (
         <div
           role="group"
           aria-label="Category filter pills"
@@ -841,6 +848,7 @@ function LearnerExploreCoursesInner({
             </button>
           ))}
         </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12">
           <div className="relative col-span-2 md:col-span-6">

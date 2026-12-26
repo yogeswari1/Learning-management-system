@@ -16,3 +16,4 @@ export { DataManagementPage } from "@/super-admin/pages/DataManagementPage";
 export { SystemSettingsPage } from "@/super-admin/pages/SystemSettingsPage";
 export { AdminProfilePage } from "@/super-admin/pages/AdminProfilePage";
 export { AboutPlatformPage } from "@/super-admin/pages/AboutPlatformPage";
+export { TeamPlanPricingPage } from "@/super-admin/pages/TeamPlanPricingPage";

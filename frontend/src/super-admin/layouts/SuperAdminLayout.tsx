@@ -47,6 +47,10 @@ const PRIMARY_NAV: readonly SaNavItem[] = [
   { label: "Courses", to: "/super-admin/courses", icon: BookOpen },
   { label: "Academic", to: "/super-admin/academic", icon: GraduationCap },
   { label: "Subscriptions", to: "/super-admin/subscriptions", icon: CreditCard },
+  { label: "Team Pricing", to: "/super-admin/team-pricing", icon: CreditCard},
+  { label: "Team Payments", to: "/super-admin/team-payments", icon: CreditCard },
+
+  { label: "Payment Settings", to: "/super-admin/payment-settings", icon: CreditCard },
   { label: "Analytics", to: "/super-admin/analytics", icon: BarChart3 },
 ];
 
@@ -104,7 +108,7 @@ export function SuperAdminLayout() {
   const displayName = user?.full_name?.trim() || store.adminPreferences.displayName || "Super Admin";
   const initial = (displayName[0] || "S").toUpperCase();
 
-  const isSecondaryActive = [...OPERATIONS_NAV, ...GOVERNANCE_NAV].some((item) =>
+  const isSecondaryActive = [...PRIMARY_NAV.slice(5), ...OPERATIONS_NAV, ...GOVERNANCE_NAV].some((item) =>
     location.pathname.startsWith(item.to)
   );
 
@@ -163,7 +167,7 @@ export function SuperAdminLayout() {
               aria-label="Super Admin Console Navigation"
               className="hidden items-center gap-0.5 lg:flex"
             >
-              {PRIMARY_NAV.map((item, idx) => (
+              {PRIMARY_NAV.slice(0, 5).map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -171,7 +175,7 @@ export function SuperAdminLayout() {
                   className={({ isActive }) =>
                     saCn(
                       "rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
-                      idx >= 5 ? "hidden xl:inline-flex" : "inline-flex",
+                      "inline-flex",
                       isActive
                         ? "bg-indigo-50 font-semibold text-indigo-700"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -182,7 +186,7 @@ export function SuperAdminLayout() {
                 </NavLink>
               ))}
 
-              {/* Operations & Governance Dropdown */}
+              {/* More Dropdown */}
               <div className="relative" ref={moreRef}>
                 <button
                   type="button"
@@ -199,12 +203,12 @@ export function SuperAdminLayout() {
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   )}
                 >
-                  Operations & Governance
+                  More
                   <ChevronDown className="size-3.5" />
                 </button>
                 {moreOpen && (
                   <div className="absolute top-full left-0 mt-2 w-[360px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
-                    <div className="xl:hidden mb-2 border-b border-slate-100 pb-2">
+                    <div className="mb-2 border-b border-slate-100 pb-2">
                       <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Core Modules
                       </p>

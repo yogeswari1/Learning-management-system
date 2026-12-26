@@ -1,8 +1,16 @@
-import { useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, Circle, PlayCircle, Search, TrendingUp } from "lucide-react";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  BookOpen,
+  CheckCircle2,
+  Circle,
+  PlayCircle,
+  Search,
+  TrendingUp,
+} from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { CourseCard } from "@/components/shared/CourseCard";
+import { CourseCard, type UnifiedCourseCardData } from "@/components/shared/CourseCard";
 import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -12,69 +20,267 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCardGrid, type KpiMetricItem } from "@/components/ui/kpi-card";
+
 import { useLearnerDemo } from "@/context/useLearnerDemo";
 import { useDemoPlatformStore } from "@/data/demoPlatformStore";
 import {
   computeEnrollmentStats,
   type EnrollmentProgressStatus,
 } from "@/data/learnerDemoData";
+
+import {
+  fetchLearnerMyLearning,
+  type MyLearningRecord,
+} from "@/lib/my-learning-api";
+import { authenticatedFetch } from "@/lib/api";
+import { getBackendCourseId } from "@/data/demoCourseBackendMap";
 import { cn } from "@/lib/utils";
 
 type TabFilter = "all" | EnrollmentProgressStatus;
 
+const EMPLOYEE_CARD_PALETTE = [
+  "bg-gradient-to-br from-[#7F1D1D] via-[#581C87] to-[#1E1B4B] border-[#991B1B]/60 hover:border-[#F87171]/60", // Crimson to deep plum
+  "bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#78350F] border-[#334155] hover:border-[#FBBF24]/50", // Obsidian to warm amber
+  "bg-gradient-to-br from-[#6D28D9] via-[#4338CA] to-[#1E1B4B] border-[#7C3AED]/60 hover:border-[#A78BFA]/70", // Royal violet to indigo
+  "bg-gradient-to-br from-[#1D4ED8] via-[#1E40AF] to-[#0F172A] border-[#2563EB]/60 hover:border-[#60A5FA]/70", // Cobalt to deep navy
+] as const;
+
+interface DemoLearningEntry {
+  source: "demo";
+  course: UnifiedCourseCardData;
+  stats: {
+    status: EnrollmentProgressStatus;
+    progressPct: number;
+    completedModules: number;
+    totalModules: number;
+  };
+  enrollment: ReturnType<typeof useLearnerDemo>["enrollments"][number];
+}
+
+interface BackendLearningEntry {
+  source: "backend";
+  course: UnifiedCourseCardData;
+  stats: {
+    status: EnrollmentProgressStatus;
+    progressPct: number;
+    completedModules: number;
+    totalModules: number;
+  };
+  record: MyLearningRecord;
+}
+
+type LearningEntry = DemoLearningEntry | BackendLearningEntry;
+
+function getBackendProgressStatus(
+  record: MyLearningRecord
+): EnrollmentProgressStatus {
+  if (record.status === "completed") {
+    return "completed";
+  }
+
+  return record.progress_percent > 0 ? "in_progress" : "not_started";
+}
+
+function mapBackendCourse(
+  record: MyLearningRecord,
+  fallbackThumbnail?: string | null
+): UnifiedCourseCardData {
+  return {
+    id: record.course_id,
+    title: record.course_title,
+    category: record.course_category || "General",
+    description: record.subtitle || record.description || undefined,
+    thumbnail_url: record.thumbnail_url || fallbackThumbnail || null,
+    instructor_name: record.instructor_name || null,
+    price: Number(record.price) || 0,
+    currency: record.currency || "INR",
+    level: record.level as UnifiedCourseCardData["level"],
+    duration_label: record.duration_label || "Self-paced",
+  };
+}
+
 export function LearnerMyLearningPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+
   const { enrollments, toggleModuleComplete } = useLearnerDemo();
   const { courses: demoStoreCourses } = useDemoPlatformStore();
 
   const [tab, setTab] = useState<TabFilter>("all");
   const [search, setSearch] = useState("");
+
+  const [backendEnrollments, setBackendEnrollments] = useState<
+    MyLearningRecord[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [isEmployee, setIsEmployee] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authenticatedFetch("/api/v1/organizations/employee/dashboard/")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.is_employee) {
+          setIsEmployee(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeCourseParam = searchParams.get("course");
 
-  const enriched = useMemo(() => {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadMyLearning() {
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const records = await fetchLearnerMyLearning(controller.signal);
+        setBackendEnrollments(records);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load your enrolled courses."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadMyLearning();
+
+    return () => controller.abort();
+  }, []);
+
+  const backendCourseIds = useMemo(
+    () => new Set(backendEnrollments.map((record) => record.course_id)),
+    [backendEnrollments]
+  );
+
+  const demoEntries = useMemo<DemoLearningEntry[]>(() => {
     return enrollments
       .map((enrollment) => {
-        const course = demoStoreCourses.find((c) => c.id === enrollment.courseId);
-        const stats = computeEnrollmentStats(enrollment);
-        return course ? { enrollment, course, stats } : null;
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  }, [demoStoreCourses, enrollments]);
+        const demoCourse = demoStoreCourses.find(
+          (course) => course.id === enrollment.courseId
+        );
 
-  const counts = useMemo(() => {
+        if (!demoCourse) {
+          return null;
+        }
+
+        const mappedBackendId = getBackendCourseId(demoCourse.id);
+
+        // If the same course is available from the real backend,
+        // show its database record instead of the demo duplicate.
+        if (mappedBackendId && backendCourseIds.has(mappedBackendId)) {
+          return null;
+        }
+
+        return {
+          source: "demo" as const,
+          course: demoCourse as UnifiedCourseCardData,
+          enrollment,
+          stats: computeEnrollmentStats(enrollment),
+        };
+      })
+      .filter(
+        (entry): entry is DemoLearningEntry => entry !== null
+      );
+  }, [enrollments, demoStoreCourses, backendCourseIds]);
+
+  const backendEntries = useMemo<BackendLearningEntry[]>(() => {
+  return backendEnrollments.map((record) => {
+    const matchingDemoCourse = demoStoreCourses.find(
+      (course) => getBackendCourseId(course.id) === record.course_id
+    );
+
     return {
-      all: enriched.length,
-      in_progress: enriched.filter((e) => e.stats.status === "in_progress").length,
-      completed: enriched.filter((e) => e.stats.status === "completed").length,
-      not_started: enriched.filter((e) => e.stats.status === "not_started").length,
+      source: "backend",
+      course: mapBackendCourse(
+        record,
+        matchingDemoCourse?.thumbnail_url
+      ),
+      record,
+      stats: {
+        status: getBackendProgressStatus(record),
+        progressPct: Math.max(
+          0,
+          Math.min(100, Math.round(record.progress_percent || 0))
+        ),
+        completedModules: 0,
+        totalModules: 0,
+      },
     };
-  }, [enriched]);
+  });
+}, [backendEnrollments, demoStoreCourses]);
+
+  const enriched = useMemo<LearningEntry[]>(
+    () => [...backendEntries, ...demoEntries],
+    [backendEntries, demoEntries]
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: enriched.length,
+      in_progress: enriched.filter(
+        (entry) => entry.stats.status === "in_progress"
+      ).length,
+      completed: enriched.filter(
+        (entry) => entry.stats.status === "completed"
+      ).length,
+      not_started: enriched.filter(
+        (entry) => entry.stats.status === "not_started"
+      ).length,
+    }),
+    [enriched]
+  );
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
+
     return enriched.filter((item) => {
       if (tab !== "all" && item.stats.status !== tab) {
         return false;
       }
-      if (needle) {
-        return (
-          item.course.title.toLowerCase().includes(needle) ||
-          item.course.category.toLowerCase().includes(needle)
-        );
+
+      if (!needle) {
+        return true;
       }
-      return true;
+
+      return (
+        item.course.title.toLowerCase().includes(needle) ||
+        item.course.category.toLowerCase().includes(needle)
+      );
     });
   }, [enriched, tab, search]);
 
+  // The demo drawer is retained only for demo enrollments.
+  // Real backend courses open the actual course player.
   const selectedEntry = activeCourseParam
-    ? (enriched.find((e) => e.course.id === activeCourseParam) ?? null)
+    ? demoEntries.find(
+        (entry) => entry.course.id === activeCourseParam
+      ) ?? null
     : null;
 
   const avgProgress =
     enriched.length > 0
       ? Math.round(
-          enriched.reduce((sum, item) => sum + item.stats.progressPct, 0) /
-            enriched.length
+          enriched.reduce(
+            (sum, item) => sum + item.stats.progressPct,
+            0
+          ) / enriched.length
         )
       : 0;
 
@@ -83,7 +289,7 @@ export function LearnerMyLearningPage() {
       id: "ml-enrolled",
       label: "Enrolled Courses",
       value: String(counts.all),
-      caption: "Active learning library",
+      caption: "Your learning library",
       icon: BookOpen,
       isAvailable: true,
       tone: "brand",
@@ -101,7 +307,7 @@ export function LearnerMyLearningPage() {
       id: "ml-completed",
       label: "Completed",
       value: String(counts.completed),
-      caption: "Finished all modules",
+      caption: "Finished courses",
       icon: CheckCircle2,
       isAvailable: true,
       tone: "success",
@@ -128,11 +334,13 @@ export function LearnerMyLearningPage() {
       <PageHeader
         eyebrow="Learner Portal · Courses"
         title="My Learning"
-        description="Track all enrolled courses, launch active modules, and mark module lessons complete."
+        description="Access your enrolled courses, continue lessons, and track your learning progress."
         actions={
           <Link
             to="/learn/explore"
-            className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+            className={cn(
+              buttonVariants({ variant: "default", size: "sm" })
+            )}
           >
             Browse More Courses
           </Link>
@@ -145,6 +353,19 @@ export function LearnerMyLearningPage() {
         ariaLabel="My Learning summary metrics"
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+        >
+          Unable to refresh your real enrolled courses: {loadError}
+          <p className="mt-1 text-xs">
+            Demo learning data is still available. Refresh the page after
+            checking your connection.
+          </p>
+        </div>
+      )}
+
       <SlideOverDrawer
         open={Boolean(selectedEntry)}
         onClose={closeCoursePlayer}
@@ -152,7 +373,9 @@ export function LearnerMyLearningPage() {
         subtitle={selectedEntry?.course.category}
         headerBadge={
           selectedEntry ? (
-            <Badge variant="brand">{selectedEntry.stats.progressPct}% Complete</Badge>
+            <Badge variant="brand">
+              {selectedEntry.stats.progressPct}% Complete
+            </Badge>
           ) : undefined
         }
       >
@@ -163,6 +386,7 @@ export function LearnerMyLearningPage() {
               alt={selectedEntry.course.title}
               className="aspect-video w-full rounded-xl border border-[#E2E8F0]"
             />
+
             <div className="space-y-1">
               <p className="text-xs font-medium text-[#64748B]">
                 {selectedEntry.stats.completedModules} of{" "}
@@ -170,16 +394,21 @@ export function LearnerMyLearningPage() {
               </p>
               <ProgressBar value={selectedEntry.stats.progressPct} />
             </div>
+
             <div className="space-y-2">
               <p className="text-xs font-bold tracking-wide text-[#64748B] uppercase">
-                Course Modules (Click to toggle completion in Demo Mode)
+                Demo Course Modules
               </p>
+
               {selectedEntry.enrollment.modules.map((mod, index) => (
                 <button
                   key={mod.id}
                   type="button"
                   onClick={() =>
-                    toggleModuleComplete(selectedEntry.course.id, mod.id)
+                    toggleModuleComplete(
+                      selectedEntry.course.id,
+                      mod.id
+                    )
                   }
                   className={cn(
                     "flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left text-xs transition-colors",
@@ -194,6 +423,7 @@ export function LearnerMyLearningPage() {
                     ) : (
                       <Circle className="size-4 shrink-0 text-[#94A3B8]" />
                     )}
+
                     <div className="min-w-0">
                       <p className="truncate font-bold text-[#171717]">
                         {index + 1}. {mod.title}
@@ -203,6 +433,7 @@ export function LearnerMyLearningPage() {
                       </p>
                     </div>
                   </div>
+
                   <Badge variant={mod.completed ? "success" : "outline"}>
                     {mod.completed ? "Completed" : "Pending"}
                   </Badge>
@@ -213,7 +444,6 @@ export function LearnerMyLearningPage() {
         )}
       </SlideOverDrawer>
 
-      {/* Filter Tabs + Search */}
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2" role="tablist">
           {(
@@ -247,57 +477,150 @@ export function LearnerMyLearningPage() {
           <Input
             type="search"
             aria-label="Search enrolled courses"
-            placeholder="Filter my courses..."
+            placeholder="Search my courses..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             className="pl-9"
           />
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {loading && (
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm text-[#64748B]">
+          Loading your enrolled courses...
+        </div>
+      )}
+
+      {!loading && visible.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="No courses in this learning filter"
-          description="Try another learning tab or explore new courses from the catalog."
+          description="Try another learning tab or explore courses from the catalog."
           action={
             <Link
               to="/learn/explore"
-              className={cn(buttonVariants({ variant: "outline", size: "xs" }))}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "xs" })
+              )}
             >
-              Explore Demo Catalog
+              Explore Courses
             </Link>
           }
         />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map(({ course, stats }) => (
-            <CourseCard
-              key={course.id}
-              variant="enrolled"
-              course={course}
-              to={`/learn/courses/${encodeURIComponent(course.id)}/play`}
-              secondaryTo={`/learn/courses/${encodeURIComponent(course.id)}`}
-              secondaryLabel="Details"
-              badgeText={
-                stats.status === "completed"
-                  ? "Completed"
-                  : stats.status === "in_progress"
-                    ? "In Progress"
-                    : "Not Started"
-              }
-              progressPct={stats.progressPct}
-              completedLessons={stats.completedModules}
-              totalLessons={stats.totalModules}
-              ctaLabel={
-                stats.status === "completed"
-                  ? "Review Course"
-                  : stats.status === "not_started"
-                    ? "Start Learning"
-                    : "Continue Learning"
-              }
-            />
-          ))}
+          {visible.map((item, idx) => {
+            const statusLabel =
+              item.stats.status === "completed"
+                ? "Completed"
+                : item.stats.status === "in_progress"
+                  ? "In Progress"
+                  : "Not Started";
+            const ctaLabel =
+              item.stats.status === "completed"
+                ? "Review Course"
+                : item.stats.status === "not_started"
+                  ? "Start Learning"
+                  : "Continue Learning";
+            const playTo = `/learn/courses/${encodeURIComponent(item.course.id)}/play`;
+            const detailsTo = `/learn/courses/${encodeURIComponent(item.course.id)}`;
+
+            if (isEmployee) {
+              const cardTheme =
+                EMPLOYEE_CARD_PALETTE[idx % EMPLOYEE_CARD_PALETTE.length];
+              return (
+                <div
+                  key={`${item.source}-${item.course.id}`}
+                  data-testid="employee-my-learning-card"
+                  className={cn(
+                    "flex flex-col justify-between rounded-2xl border p-5 text-white shadow-sm transition-all hover:shadow-md",
+                    cardTheme
+                  )}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11px] font-semibold tracking-wide text-white/80 uppercase">
+                        {item.course.category || "Course"}
+                        {item.course.level ? ` · ${item.course.level}` : ""}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="border-white/30 bg-white/95 text-[#171717]"
+                      >
+                        {statusLabel}
+                      </Badge>
+                    </div>
+
+                    <div>
+                      <h3 className="line-clamp-2 text-base font-bold text-white">
+                        {item.course.title}
+                      </h3>
+                      <p className="mt-1 text-xs font-medium text-white/80">
+                        Instructor: {item.course.instructor_name || "HRX Instructor"}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-white/80">
+                          {item.source === "demo"
+                            ? `${item.stats.completedModules}/${item.stats.totalModules} lessons`
+                            : "Course Progress"}
+                        </span>
+                        <span className="font-bold text-white">
+                          {item.stats.progressPct}%
+                        </span>
+                      </div>
+                      <ProgressBar value={item.stats.progressPct} />
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/15 pt-3.5">
+                    <Link
+                      to={detailsTo}
+                      className="text-xs font-semibold text-white/85 hover:text-white"
+                    >
+                      Details
+                    </Link>
+                    <Link
+                      to={playTo}
+                      className={cn(
+                        buttonVariants({ variant: "secondary", size: "xs" }),
+                        "gap-1.5 bg-white text-[#171717] hover:bg-white/90"
+                      )}
+                    >
+                      <PlayCircle className="size-3.5" />
+                      {ctaLabel}
+                    </Link>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <CourseCard
+                key={`${item.source}-${item.course.id}`}
+                variant="enrolled"
+                course={item.course}
+                to={playTo}
+                secondaryTo={detailsTo}
+                secondaryLabel="Details"
+                badgeText={statusLabel}
+                progressPct={item.stats.progressPct}
+                completedLessons={
+                  item.source === "demo"
+                    ? item.stats.completedModules
+                    : undefined
+                }
+                totalLessons={
+                  item.source === "demo"
+                    ? item.stats.totalModules
+                    : undefined
+                }
+                ctaLabel={ctaLabel}
+              />
+            );
+          })}
         </div>
       )}
     </div>

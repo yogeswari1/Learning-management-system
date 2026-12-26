@@ -80,21 +80,27 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<
-    "super_admin" | "learner" | null
+    "super_admin" | "learner" | "employee" | null
   >(null);
 
   const locationState = location.state as LocationState | null;
   const fromPath = locationState?.from?.pathname;
+  const learnerRedirectTo =
+    fromPath &&
+    (fromPath.startsWith("/learn") || fromPath === "/team/register")
+      ? fromPath
+      : "/learn";
+
   const redirectTo =
     portalRole === "learner"
-      ? fromPath && fromPath.startsWith("/learn")
-        ? fromPath
-        : "/learn"
+      ? learnerRedirectTo
       : portalRole === "instructor"
         ? fromPath && fromPath.startsWith("/instructor")
           ? fromPath
           : "/instructor"
-        : fromPath && !fromPath.startsWith("/learn") && !fromPath.startsWith("/instructor")
+        : fromPath &&
+            !fromPath.startsWith("/learn") &&
+            !fromPath.startsWith("/instructor")
           ? fromPath
           : "/";
 
@@ -141,9 +147,13 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
 
     setIsSubmitting(true);
     try {
-      if(loginRole==="learner"){  await loginLearner(email.trim(), password);
-  navigate("/learn", { replace: true });} else{  await login(email.trim(), password);
-  navigate("/", { replace: true });}
+      if (loginRole === "learner") {
+        await loginLearner(email.trim(), password);
+        navigate(learnerRedirectTo, { replace: true });
+      } else {
+          await login(email.trim(), password);
+          navigate("/", { replace: true });
+    }
 
     } catch (err) {
       if (err instanceof ApiError) {
@@ -175,7 +185,7 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     try {
       if (role === "learner") {
         await loginLearner(demoEmail.trim(), demoPassword);
-        navigate("/learn", { replace: true });
+        navigate(learnerRedirectTo, { replace: true });
       } else {
         await login(demoEmail.trim(), demoPassword);
         navigate("/", { replace: true });
@@ -194,12 +204,14 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
     }
   };
 
-  const handleMissingDemoConfig = (role: "super_admin" | "learner") => {
+  const handleMissingDemoConfig = (role: "super_admin" | "learner" | "employee") => {
     clearSessionNotice();
     setSubmitError(
       role === "learner"
         ? "Demo Learner account is not configured in this environment."
-        : "Demo Super Admin account is not configured in this environment."
+        : role === "employee"
+          ? "Demo Employee account is not configured in this environment."
+          : "Demo Super Admin account is not configured in this environment."
     );
   };
 
@@ -419,6 +431,23 @@ export function LoginPage({ demoCredentialsOverride }: LoginPageProps = {}) {
             }
             onMissingConfig={handleMissingDemoConfig}
           />
+
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-center shadow-2xs">
+            <p className="mb-2 text-xs font-medium text-[#64748B]">
+              Enterprise Employee Demo Session (HRX Technologies)
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() =>
+                void handleDemoLogin("learner", "demo.employee@hrxlms.com", "Employee@123")
+              }
+              className="w-full border-[#6D28D9]/40 text-[#6D28D9] hover:bg-[#F5F3FF]"
+            >
+              Demo Employee
+            </Button>
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-[#64748B]">
             <span>Super Admin Scope</span>

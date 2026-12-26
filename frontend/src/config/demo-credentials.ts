@@ -8,6 +8,7 @@ export interface DemoCredentialEntry {
 export interface DemoCredentialsConfig {
   superAdmin: DemoCredentialEntry | null;
   learner: DemoCredentialEntry | null;
+  employee?: DemoCredentialEntry | null;
 }
 
 function readEnvValue(key: string): string {
@@ -24,6 +25,8 @@ export function getConfiguredDemoCredentials(): DemoCredentialsConfig {
   const adminPassword = readEnvValue("VITE_DEMO_SUPER_ADMIN_PASSWORD");
   const learnerEmail = readEnvValue("VITE_DEMO_LEARNER_EMAIL");
   const learnerPassword = readEnvValue("VITE_DEMO_LEARNER_PASSWORD");
+  const employeeEmail = readEnvValue("VITE_DEMO_EMPLOYEE_EMAIL") || "demo.employee@hrxlms.com";
+  const employeePassword = readEnvValue("VITE_DEMO_EMPLOYEE_PASSWORD") || "Employee@123";
 
   return {
     superAdmin:
@@ -44,5 +47,11 @@ export function getConfiguredDemoCredentials(): DemoCredentialsConfig {
             password: learnerPassword,
           }
         : null,
+    employee: {
+      role: "learner",
+      label: "Employee Demo",
+      email: employeeEmail,
+      password: employeePassword,
+    },
   };
 }

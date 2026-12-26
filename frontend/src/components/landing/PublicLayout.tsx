@@ -85,6 +85,13 @@ export function PublicLayout() {
             >
               HRX Business
             </Link>
+            <Link
+              to="/pricing"
+              onClick={() => setMobileMenuOpen(false)}
+              className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
+            >
+              Pricing
+            </Link>
             <a
               href="/welcome#categories"
               className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
@@ -137,11 +144,13 @@ export function PublicLayout() {
           </button>
         </div>
 
-        {/* Secondary Domain-Based Category Navigation Row */}
-        <DomainCategoryBar
-          exploreBasePath="/explore"
-          onNavigate={() => setMobileMenuOpen(false)}
-        />
+        {/* Secondary Domain-Based Category Navigation Row (hidden on Landing Page) */}
+        {location.pathname !== "/" && location.pathname !== "/welcome" && (
+          <DomainCategoryBar
+            exploreBasePath="/explore"
+            onNavigate={() => setMobileMenuOpen(false)}
+          />
+        )}
 
         {mobileMenuOpen && (
           <div className="border-t border-[#E2E8F0] bg-white px-4 py-4 lg:hidden">

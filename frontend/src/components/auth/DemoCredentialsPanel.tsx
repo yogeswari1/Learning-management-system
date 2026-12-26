@@ -6,10 +6,11 @@ import type { DemoCredentialsConfig } from "@/config/demo-credentials";
 interface DemoCredentialsPanelProps {
   config: DemoCredentialsConfig;
   isSubmitting: boolean;
-  loadingRole?: "super_admin" | "learner" | null;
+  loadingRole?: "super_admin" | "learner" | "employee" | null;
   onLoginAsSuperAdmin: (email: string, password: string) => void;
   onLoginAsLearner?: (email: string, password: string) => void;
-  onMissingConfig?: (role: "super_admin" | "learner") => void;
+  onLoginAsEmployee?: (email: string, password: string) => void;
+  onMissingConfig?: (role: "super_admin" | "learner" | "employee") => void;
 }
 
 /**

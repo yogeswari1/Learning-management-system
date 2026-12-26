@@ -29,10 +29,26 @@ class Payment(UUIDTimeStampedModel):
     course = models.ForeignKey(
         "courses.Course",
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="payments",
+    )
+    lms_course = models.ForeignKey(
+        "lms.Course",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="payments",
     )
     enrollment = models.ForeignKey(
         "enrollments.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payments",
+    )
+    lms_enrollment = models.ForeignKey(
+        "lms.CourseEnrollment",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -60,7 +76,7 @@ class Payment(UUIDTimeStampedModel):
     )
 
     amount = models.DecimalField(max_digits=10, decimal_places=2)
-    currency = models.CharField(max_length=3, default="INR")
+    currency = models.CharField(max_length=8, default="INR")
 
     status = models.CharField(
         max_length=12,
@@ -97,13 +113,39 @@ class Payment(UUIDTimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (
+                        models.Q(course__isnull=False)
+                        & models.Q(lms_course__isnull=True)
+                    )
+                    | (
+                        models.Q(course__isnull=True)
+                        & models.Q(lms_course__isnull=False)
+                    )
+                ),
+                name="payment_exactly_one_course",
+            ),
+        ]
         indexes = [
             models.Index(fields=["learner", "status"]),
             models.Index(fields=["course", "status"]),
+            models.Index(fields=["lms_course", "status"]),
         ]
 
+    @property
+    def course_type(self) -> str:
+        return "lms" if self.lms_course_id else "legacy"
+
+    @property
+    def target_course(self):
+        return self.lms_course if self.lms_course_id else self.course
+
     def __str__(self):
-        return f"{self.course.title} - {self.status}"
+        target = self.target_course
+        title = target.title if target else "Unknown Course"
+        return f"{title} - {self.status}"
 
 
 class PaymentWebhookEvent(UUIDTimeStampedModel):
