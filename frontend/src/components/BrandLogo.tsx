@@ -7,11 +7,10 @@ interface BrandLogoProps {
   className?: string;
 }
 
-/** HRX LMS emblem styled with Deep Violet anchor tile and bold wordmark. */
+/** HRX emblem styled with Deep Violet anchor tile and bold wordmark. */
 export function BrandLogo({
   tone = "light",
   compact = false,
-  subtitle = "Super Admin",
   className,
 }: BrandLogoProps) {
   const isDark = tone === "dark";
@@ -53,15 +52,15 @@ export function BrandLogo({
               isDark ? "text-white" : "text-[#171717]"
             )}
           >
-            HRX LMS
+            HRX
           </span>
           <span
             className={cn(
-              "block text-[10px] font-bold tracking-wider uppercase",
+              "block text-[10px] font-semibold tracking-wide",
               isDark ? "text-[#DDD6FE]" : "text-[#6D28D9]"
             )}
           >
-            {subtitle}
+            Online Course Marketplace
           </span>
         </div>
       )}

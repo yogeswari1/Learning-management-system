@@ -1143,3 +1143,36 @@ class EmployeeCommunityPost(UUIDTimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class EmployeeLearningSession(UUIDTimeStampedModel):
+    """Tracks active learning time for an organization employee in a course."""
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="learning_sessions",
+    )
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="employee_learning_sessions",
+    )
+    course = models.ForeignKey(
+        "lms.Course",
+        on_delete=models.CASCADE,
+        related_name="employee_learning_sessions",
+    )
+    lesson_id = models.CharField(max_length=120, blank=True)
+    started_at = models.DateTimeField(auto_now_add=True)
+    last_heartbeat_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    active_seconds = models.PositiveIntegerField(default=0)
+    activity_date = models.DateField(db_index=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+
+    def __str__(self):
+        return f"{self.employee.email} - {self.course.title} ({self.active_seconds}s)"

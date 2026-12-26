@@ -13,6 +13,7 @@ export interface MyLearningRecord {
   id: string;
   course_id: string;
   course_title: string;
+  enrollment_type?: "company_assigned" | "self_enrolled";
   course_category: string | null;
   course_status: string | null;
   description: string;

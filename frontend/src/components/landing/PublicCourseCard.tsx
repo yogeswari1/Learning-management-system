@@ -38,6 +38,7 @@ interface PublicCourseCardProps {
   showNewBadge?: boolean;
   showDemoEngagement?: boolean;
   isInCart?: boolean;
+  compact?: boolean;
   onAddToCart?: (course: PublicCourseCardCourse) => void;
   onSelectCourse?: (course: PublicCourseCardCourse) => void;
 }
@@ -57,6 +58,7 @@ export const PublicCourseCard = memo(function PublicCourseCard({
   showNewBadge = false,
   showDemoEngagement = false,
   isInCart = false,
+  compact = false,
   onAddToCart,
   onSelectCourse,
 }: PublicCourseCardProps) {
@@ -84,8 +86,12 @@ export const PublicCourseCard = memo(function PublicCourseCard({
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-[#171717] hover:shadow-[0_4px_0_#171717]">
-      <div className="p-3 pb-0">
-        <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-[#E2E8F0] bg-[#F5F3FF]">
+      <div className={compact ? "p-2.5 pb-0" : "p-3 pb-0"}>
+        <div
+          className={`relative w-full overflow-hidden rounded-lg border border-[#E2E8F0] bg-[#F5F3FF] ${
+            compact ? "h-32" : "aspect-video"
+          }`}
+        >
           <CourseThumbnail
             src={course.thumbnail_url}
             alt={course.title}

@@ -1,4 +1,4 @@
-import { Briefcase, Calendar, PlayCircle, ShieldAlert } from "lucide-react";
+import { Briefcase, Calendar, CheckCircle2, PlayCircle, ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { CourseThumbnail } from "@/components/shared/CourseThumbnail";
@@ -25,6 +25,31 @@ export function EmployeeAssignedCoursesPage() {
         }
         badge={organization ? organization.name : "Enterprise"}
       />
+
+      {!loading && assignedCourses.length > 0 && (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            { label: "Total Assigned", value: assignedCourses.length, icon: Briefcase, tone: "text-[#6D28D9]" },
+            { label: "Mandatory", value: assignedCourses.filter((c) => c.is_mandatory).length, icon: ShieldAlert, tone: "text-red-600" },
+            { label: "Optional", value: assignedCourses.filter((c) => !c.is_mandatory).length, icon: Briefcase, tone: "text-blue-600" },
+            { label: "Completed", value: assignedCourses.filter((c) => c.status === "Completed").length, icon: CheckCircle2, tone: "text-emerald-600" },
+          ].map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <div
+                key={kpi.label}
+                className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate text-[10px] font-semibold text-[#64748B]">{kpi.label}</span>
+                  <Icon className={cn("size-3.5 shrink-0", kpi.tone)} />
+                </div>
+                <p className="mt-1 text-base font-bold text-[#171717] dark:text-white">{kpi.value}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

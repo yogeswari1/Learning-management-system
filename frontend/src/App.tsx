@@ -71,6 +71,7 @@ import { LearnerCoursePlayerPage } from "@/pages/learner/LearnerCoursePlayerPage
 import { LearnerDashboardPage } from "@/pages/learner/LearnerDashboardPage";
 import { LearnerExploreCoursesPage } from "@/pages/learner/LearnerExploreCoursesPage";
 import { LearnerMyLearningPage } from "@/pages/learner/LearnerMyLearningPage";
+import { EmployeeMyCoursesPage } from "@/pages/learner/EmployeeMyCoursesPage";
 import { EmployeeAssignedCoursesPage } from "@/pages/learner/EmployeeAssignedCoursesPage";
 import { EmployeeMandatoryTrainingPage } from "@/pages/learner/EmployeeMandatoryTrainingPage";
 import { EmployeeLearningPathsPage } from "@/pages/learner/EmployeeLearningPathsPage";
@@ -304,6 +305,7 @@ export function AppRoutes() {
             element={<LearnerCoursePlayerPage />}
           />
           <Route path="/learn/my-learning" element={<LearnerMyLearningPage />} />
+          <Route path="/learn/my-courses" element={<EmployeeMyCoursesPage />} />
           <Route path="/learn/assigned-courses" element={<EmployeeAssignedCoursesPage />} />
           <Route path="/learn/mandatory-training" element={<EmployeeMandatoryTrainingPage />} />
           <Route path="/learn/learning-paths" element={<EmployeeLearningPathsPage />} />

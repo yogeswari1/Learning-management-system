@@ -16,6 +16,7 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { useEmployeeLearningTracker } from "@/hooks/useEmployeeLearningTracker";
 
 import { CodingExerciseWorkspace } from "@/components/courses/CodingExerciseWorkspace";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -45,6 +46,7 @@ import { cn } from "@/lib/utils";
 /** Focused Course Player with theater stage, expandable curriculum modules, and circular mobile play button. */
 export function LearnerCoursePlayerPage() {
   const { courseId = "" } = useParams();
+  useEmployeeLearningTracker(courseId);
   const backendCourseId =
     getBackendCourseId(courseId) ??
     (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(courseId)

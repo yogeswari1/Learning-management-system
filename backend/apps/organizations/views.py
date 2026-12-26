@@ -3239,13 +3239,56 @@ class EmployeeLearningHubView(APIView):
         })
 
 
+def _compute_employee_streaks(user):
+    """Compute current and longest consecutive-day streaks from qualifying sessions (>=60s)."""
+    from datetime import timedelta
+    from django.db.models import Sum
+    from django.utils import timezone
+    from apps.organizations.models import EmployeeLearningSession
+
+    today = timezone.localdate()
+    qualifying_dates = sorted(
+        EmployeeLearningSession.objects.filter(employee=user)
+        .values("activity_date")
+        .annotate(total_sec=Sum("active_seconds"))
+        .filter(total_sec__gte=60)
+        .values_list("activity_date", flat=True)
+    )
+    if not qualifying_dates:
+        return 0, 0
+
+    longest = 1
+    run = 1
+    for i in range(1, len(qualifying_dates)):
+        if qualifying_dates[i] == qualifying_dates[i - 1] + timedelta(days=1):
+            run += 1
+            longest = max(longest, run)
+        else:
+            run = 1
+
+    date_set = set(qualifying_dates)
+    anchor = today if today in date_set else (today - timedelta(days=1))
+    current = 0
+    while anchor in date_set:
+        current += 1
+        anchor -= timedelta(days=1)
+
+    return current, longest
+
+
 class EmployeeLearningGoalView(APIView):
     """List and create weekly/monthly learning goals for an employee."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from apps.organizations.models import EmployeeLearningGoal
+        from datetime import timedelta
+        from django.db.models import Sum
+        from django.utils import timezone
+        from apps.organizations.models import (
+            EmployeeLearningGoal,
+            EmployeeLearningSession,
+        )
 
         membership = _get_active_employee_membership(request.user)
         if not membership:
@@ -3255,18 +3298,49 @@ class EmployeeLearningGoalView(APIView):
             organization=membership.organization,
             employee=request.user,
         )
+        today = timezone.localdate()
+        week_start = today - timedelta(days=today.weekday())
+        week_seconds = (
+            EmployeeLearningSession.objects.filter(
+                organization=membership.organization,
+                employee=request.user,
+                activity_date__gte=week_start,
+                activity_date__lte=today,
+            ).aggregate(total=Sum("active_seconds"))["total"]
+            or 0
+        )
+        completed_hours = round(week_seconds / 3600, 2)
+        weekly_goal = goals.filter(period=EmployeeLearningGoal.Period.WEEKLY).first()
+        target_hours = weekly_goal.target_hours if weekly_goal else 0
+        remaining_hours = max(0, round(target_hours - completed_hours, 2)) if target_hours else 0
+        completion_pct = (
+            min(100, round((completed_hours / target_hours) * 100))
+            if target_hours > 0
+            else 0
+        )
+        current_streak, longest_streak = _compute_employee_streaks(request.user)
+
         return Response({
+            "weekly_summary": {
+                "target_hours": target_hours,
+                "completed_hours": completed_hours,
+                "remaining_hours": remaining_hours,
+                "completion_pct": completion_pct,
+                "current_streak": current_streak,
+                "longest_streak": longest_streak,
+                "week_start": week_start.isoformat(),
+            },
             "results": [
                 {
                     "id": str(g.id),
                     "title": g.title,
                     "period": g.period,
                     "target_hours": g.target_hours,
-                    "completed_hours": g.completed_hours,
+                    "completed_hours": completed_hours if g.period == "weekly" else g.completed_hours,
                     "due_date": g.due_date.isoformat() if g.due_date else None,
                 }
                 for g in goals
-            ]
+            ],
         })
 
     def post(self, request):
@@ -3280,15 +3354,31 @@ class EmployeeLearningGoalView(APIView):
         if not title:
             return Response({"detail": "Goal title is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        goal = EmployeeLearningGoal.objects.create(
-            organization=membership.organization,
-            employee=request.user,
-            title=title,
-            period=request.data.get("period", "weekly"),
-            target_hours=int(request.data.get("target_hours", 5) or 5),
-            completed_hours=int(request.data.get("completed_hours", 0) or 0),
-            due_date=request.data.get("due_date") or None,
-        )
+        period = request.data.get("period", "weekly")
+        target_hours = max(1, min(100, int(request.data.get("target_hours", 5) or 5)))
+
+        if period == EmployeeLearningGoal.Period.WEEKLY:
+            goal, created = EmployeeLearningGoal.objects.update_or_create(
+                organization=membership.organization,
+                employee=request.user,
+                period=EmployeeLearningGoal.Period.WEEKLY,
+                defaults={
+                    "title": title,
+                    "target_hours": target_hours,
+                },
+            )
+        else:
+            goal = EmployeeLearningGoal.objects.create(
+                organization=membership.organization,
+                employee=request.user,
+                title=title,
+                period=period,
+                target_hours=target_hours,
+                completed_hours=int(request.data.get("completed_hours", 0) or 0),
+                due_date=request.data.get("due_date") or None,
+            )
+            created = True
+
         return Response(
             {
                 "id": str(goal.id),
@@ -3298,8 +3388,120 @@ class EmployeeLearningGoalView(APIView):
                 "completed_hours": goal.completed_hours,
                 "due_date": goal.due_date.isoformat() if goal.due_date else None,
             },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class EmployeeLearningSessionView(APIView):
+    """Start or list active learning sessions for an authenticated employee."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.organizations.models import EmployeeLearningSession
+
+        membership = _get_active_employee_membership(request.user)
+        if not membership:
+            return Response({"detail": "Organization membership required."}, status=status.HTTP_403_FORBIDDEN)
+
+        sessions = EmployeeLearningSession.objects.filter(
+            organization=membership.organization,
+            employee=request.user,
+        ).select_related("course")[:50]
+        return Response({
+            "results": [
+                {
+                    "id": str(s.id),
+                    "course_id": str(s.course_id),
+                    "course_title": s.course.title,
+                    "lesson_id": s.lesson_id,
+                    "active_seconds": s.active_seconds,
+                    "activity_date": s.activity_date.isoformat(),
+                    "is_active": s.is_active,
+                }
+                for s in sessions
+            ]
+        })
+
+    def post(self, request):
+        from django.utils import timezone
+        from apps.lms.models import Course
+        from apps.organizations.models import EmployeeLearningSession
+
+        membership = _get_active_employee_membership(request.user)
+        if not membership:
+            return Response({"detail": "Organization membership required."}, status=status.HTTP_403_FORBIDDEN)
+
+        course = Course.objects.filter(id=request.data.get("course_id")).first()
+        if not course:
+            return Response({"detail": "Valid course_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        now = timezone.now()
+        # Close any prior active session for this employee to prevent overlapping sessions
+        EmployeeLearningSession.objects.filter(
+            employee=request.user,
+            is_active=True,
+        ).update(is_active=False, ended_at=now)
+
+        session = EmployeeLearningSession.objects.create(
+            organization=membership.organization,
+            employee=request.user,
+            course=course,
+            lesson_id=(request.data.get("lesson_id") or "")[:120],
+            last_heartbeat_at=now,
+            activity_date=timezone.localdate(),
+            is_active=True,
+        )
+        return Response(
+            {
+                "id": str(session.id),
+                "course_id": str(course.id),
+                "active_seconds": session.active_seconds,
+                "is_active": session.is_active,
+            },
             status=status.HTTP_201_CREATED,
         )
+
+
+class EmployeeLearningSessionDetailView(APIView):
+    """Update heartbeat, pause, or end an employee's learning session."""
+
+    permission_classes = [IsAuthenticated]
+    MAX_HEARTBEAT_GAP_SECONDS = 120
+
+    def patch(self, request, pk):
+        from django.utils import timezone
+        from apps.organizations.models import EmployeeLearningSession
+
+        session = EmployeeLearningSession.objects.filter(
+            id=pk,
+            employee=request.user,
+        ).first()
+        if not session:
+            return Response(
+                {"detail": "Learning session not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        action = request.data.get("action", "heartbeat")
+        now = timezone.now()
+
+        if session.is_active:
+            elapsed = max(0, int((now - session.last_heartbeat_at).total_seconds()))
+            capped = min(elapsed, self.MAX_HEARTBEAT_GAP_SECONDS)
+            session.active_seconds += capped
+            session.last_heartbeat_at = now
+
+        if action in ("pause", "end"):
+            session.is_active = False
+            session.ended_at = now
+
+        session.save(update_fields=["active_seconds", "last_heartbeat_at", "is_active", "ended_at", "updated_at"])
+        return Response({
+            "id": str(session.id),
+            "active_seconds": session.active_seconds,
+            "is_active": session.is_active,
+        })
 
 
 class MyTeamSubscriptionPaymentsView(ListAPIView):

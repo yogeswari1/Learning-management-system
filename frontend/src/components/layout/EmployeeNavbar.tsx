@@ -19,8 +19,8 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { DomainCategoryBar } from "@/components/navigation/DomainCategoryBar";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/useAuth";
-import { useLearnerDemo } from "@/context/useLearnerDemo";
 import { useEmployeeDashboard } from "@/hooks/useEmployeeDashboard";
+import { authenticatedFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TOP_LINKS = [
@@ -58,13 +58,75 @@ function getInitials(fullName?: string, email?: string): string {
 }
 
 /** Top horizontal navigation bar exclusively for Enterprise Employees (no left sidebar, no Cart/Wishlist). */
+interface EmployeeReminderNotification {
+  id: string;
+  course_id: string;
+  title: string;
+  due_date: string;
+  is_mandatory: boolean;
+  overdue: boolean;
+  days_left: number;
+}
+
+const READ_NOTIF_KEY = "hrx_employee_read_reminders";
+
 export function EmployeeNavbar() {
   const { user, logout } = useAuth();
   const { organization } = useEmployeeDashboard();
-  const { notifications, unreadNotificationsCount, markNotificationRead, markAllNotificationsRead } =
-    useLearnerDemo();
+  const [reminders, setReminders] = useState<EmployeeReminderNotification[]>([]);
+  const [notifLoading, setNotifLoading] = useState(true);
+  const [notifError, setNotifError] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(READ_NOTIF_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    setNotifLoading(true);
+    setNotifError(false);
+    authenticatedFetch("/api/v1/organizations/employee/hub/")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Failed"))))
+      .then((data) => {
+        if (active) setReminders(data?.reminders ?? []);
+      })
+      .catch(() => {
+        if (active) setNotifError(true);
+      })
+      .finally(() => {
+        if (active) setNotifLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const unreadNotificationsCount = reminders.filter((r) => !readIds.includes(r.id)).length;
+
+  const markNotificationRead = (id: string) => {
+    setReadIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        localStorage.setItem(READ_NOTIF_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const markAllNotificationsRead = () => {
+    const all = reminders.map((r) => r.id);
+    setReadIds(all);
+    try {
+      localStorage.setItem(READ_NOTIF_KEY, JSON.stringify(all));
+    } catch {}
+  };
 
   const [devOpen, setDevOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -289,24 +351,45 @@ export function EmployeeNavbar() {
                   </button>
                 </div>
                 <div className="max-h-60 space-y-1.5 overflow-y-auto">
-                  {notifications.slice(0, 5).map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => markNotificationRead(n.id)}
-                      className={cn(
-                        "w-full rounded-xl p-2 text-left text-xs transition-colors",
-                        n.read
-                          ? "bg-white hover:bg-[#F8FAFC] dark:bg-slate-900 dark:hover:bg-slate-800"
-                          : "bg-[#F5F3FF] dark:bg-violet-950/40"
-                      )}
-                    >
-                      <p className="font-semibold text-[#171717] dark:text-white">{n.title}</p>
-                      <p className="line-clamp-2 text-[11px] text-[#64748B] dark:text-slate-400">
-                        {n.message}
-                      </p>
-                    </button>
-                  ))}
+                  {notifLoading ? (
+                    <p className="py-3 text-center text-xs text-[#64748B]">Loading reminders...</p>
+                  ) : notifError ? (
+                    <p className="py-3 text-center text-xs text-red-600">Unable to load reminders.</p>
+                  ) : reminders.length === 0 ? (
+                    <p className="py-3 text-center text-xs text-[#64748B]">No pending training reminders.</p>
+                  ) : (
+                    reminders.slice(0, 6).map((r) => {
+                      const isRead = readIds.includes(r.id);
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(r.id);
+                            navigate(`/learn/courses/${encodeURIComponent(r.course_id)}/play`);
+                          }}
+                          className={cn(
+                            "w-full rounded-xl p-2 text-left text-xs transition-colors",
+                            isRead
+                              ? "bg-white hover:bg-[#F8FAFC] dark:bg-slate-900 dark:hover:bg-slate-800"
+                              : "bg-[#F5F3FF] dark:bg-violet-950/40"
+                          )}
+                        >
+                          <p className="font-semibold text-[#171717] dark:text-white">
+                            {r.is_mandatory ? "Mandatory Training: " : "Assigned: "}
+                            {r.title}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                            {r.overdue
+                              ? `Overdue by ${Math.abs(r.days_left)}d`
+                              : r.days_left === 0
+                                ? "Due today"
+                                : `Due in ${r.days_left}d (${r.due_date})`}
+                          </p>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
                 <Link
                   to="/learn/notifications"

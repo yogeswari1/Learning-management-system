@@ -33,6 +33,7 @@ import {
   type MyLearningRecord,
 } from "@/lib/my-learning-api";
 import { authenticatedFetch } from "@/lib/api";
+import { useEmployeeDashboard } from "@/hooks/useEmployeeDashboard";
 import { getBackendCourseId } from "@/data/demoCourseBackendMap";
 import { cn } from "@/lib/utils";
 
@@ -106,7 +107,17 @@ export function LearnerMyLearningPage() {
   const { courses: demoStoreCourses } = useDemoPlatformStore();
 
   const [tab, setTab] = useState<TabFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "assigned" | "self">("all");
   const [search, setSearch] = useState("");
+  const { assignedCourses } = useEmployeeDashboard();
+
+  const assignedByCourseId = useMemo(() => {
+    const map = new Map<string, (typeof assignedCourses)[number]>();
+    for (const c of assignedCourses) {
+      map.set(c.course_id || c.id, c);
+    }
+    return map;
+  }, [assignedCourses]);
 
   const [backendEnrollments, setBackendEnrollments] = useState<
     MyLearningRecord[]
@@ -253,6 +264,21 @@ export function LearnerMyLearningPage() {
     return enriched.filter((item) => {
       if (tab !== "all" && item.stats.status !== tab) {
         return false;
+      }
+
+      if (isEmployee && sourceFilter === "assigned") {
+        const isAssigned =
+          item.source === "backend"
+            ? item.record.enrollment_type === "company_assigned" || assignedByCourseId.has(item.course.id)
+            : assignedByCourseId.has(item.course.id);
+        if (!isAssigned) return false;
+      }
+      if (isEmployee && sourceFilter === "self") {
+        const isAssigned =
+          item.source === "backend"
+            ? item.record.enrollment_type === "company_assigned" || assignedByCourseId.has(item.course.id)
+            : assignedByCourseId.has(item.course.id);
+        if (isAssigned) return false;
       }
 
       if (!needle) {
@@ -508,7 +534,40 @@ export function LearnerMyLearningPage() {
           }
         />
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <>
+        {isEmployee && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Enrollment type filter">
+          {(
+            [
+              { id: "all", label: `All (${enriched.length})` },
+              {
+                id: "assigned",
+                label: `Company Assigned (${enriched.filter((e) => assignedByCourseId.has(e.course.id)).length})`,
+              },
+              {
+                id: "self",
+                label: `Self-Enrolled (${enriched.filter((e) => !assignedByCourseId.has(e.course.id)).length})`,
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSourceFilter(opt.id)}
+              className={cn(
+                "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                sourceFilter === opt.id
+                  ? "bg-[#6D28D9] text-white"
+                  : "border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#DDD6FE] hover:text-[#6D28D9]"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((item, idx) => {
             const statusLabel =
               item.stats.status === "completed"
@@ -622,6 +681,7 @@ export function LearnerMyLearningPage() {
             );
           })}
         </div>
+        </>
       )}
     </div>
   );

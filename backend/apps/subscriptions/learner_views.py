@@ -46,6 +46,23 @@ class LearnerMyLearningView(APIView):
             .order_by("-created_at")
         )
 
+        from apps.organizations.models import (
+            EmployeeCourseAssignment,
+            OrganizationMembership,
+        )
+
+        active_org_ids = OrganizationMembership.objects.filter(
+            user=user,
+            status=OrganizationMembership.Status.ACTIVE,
+        ).values_list("organization_id", flat=True)
+        assigned_course_ids = {
+            str(cid)
+            for cid in EmployeeCourseAssignment.objects.filter(
+                organization_id__in=active_org_ids,
+                employee=user,
+            ).values_list("course_id", flat=True)
+        }
+
         records = {}
 
         # LMS records are preferred when both systems contain the same course.
@@ -63,6 +80,11 @@ class LearnerMyLearningView(APIView):
                 "id": str(enrollment.id),
                 "course_id": course_id,
                 "course_title": course.title,
+                "enrollment_type": (
+                    "company_assigned"
+                    if course_id in assigned_course_ids
+                    else "self_enrolled"
+                ),
                 "course_category": course.category or "General",
                 "course_status": course.status,
                 "description": course.description,
@@ -125,6 +147,11 @@ class LearnerMyLearningView(APIView):
                 "id": str(enrollment.id),
                 "course_id": course_id,
                 "course_title": course.title,
+                "enrollment_type": (
+                    "company_assigned"
+                    if course_id in assigned_course_ids
+                    else "self_enrolled"
+                ),
                 "course_category": course.category.name,
                 "course_status": course.status,
                 "description": course.description,

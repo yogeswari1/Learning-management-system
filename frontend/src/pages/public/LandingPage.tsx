@@ -15,7 +15,6 @@ import {
   Cpu,
   Database,
   FileText,
-  Flame,
   Globe,
   GraduationCap,
   Layers,
@@ -24,8 +23,6 @@ import {
   Shield,
   Sparkles,
   Terminal,
-  TrendingUp,
-  Trophy,
   Video,
   Workflow,
   X,
@@ -44,7 +41,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useDemoPlatformStore } from "@/data/demoPlatformStore";
-import { DEMO_LEARNING_TRACKS } from "@/data/demoPublicCourses";
 import {
   fetchPublicCategories,
   type CategoryRecord,
@@ -441,39 +437,14 @@ export function LandingPage() {
     return sorted;
   }, [displayCourses, catalogSearch, selectedCategory, sortBy]);
 
-  const flaggedTrending = displayCourses.filter((c) => c.is_trending);
-  const trendingCourses =
-    flaggedTrending.length > 0
-      ? flaggedTrending.slice(0, 4)
-      : [...displayCourses]
-          .sort(
-            (a, b) => (b.enrollments_count ?? 0) - (a.enrollments_count ?? 0)
-          )
-          .slice(0, 3);
-
-  const flaggedTopRated = displayCourses.filter((c) => c.is_top_rated);
-  const topRatedSource =
-    flaggedTopRated.length > 0
-      ? flaggedTopRated
-      : displayCourses.filter(
-          (c) => typeof c.rating === "number" && Number.isFinite(c.rating)
-        );
-  const topRatedCourses = [...topRatedSource]
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+  const newlyAddedCourses = [...displayCourses]
+    .sort((a, b) => {
+      const aTime = a.created_at ? Date.parse(a.created_at) : 0;
+      const bTime = b.created_at ? Date.parse(b.created_at) : 0;
+      return bTime - aTime;
+    })
     .slice(0, 4);
 
-  const recommendedCourses = hasLiveCatalog ? courses.slice(0, 3) : [];
-
-  const flaggedNew = displayCourses.filter((c) => c.is_new);
-  const newlyAddedCourses = (
-    flaggedNew.length > 0
-      ? flaggedNew
-      : [...displayCourses].sort((a, b) => {
-          const aTime = Date.parse(a.created_at ?? a.updated_at ?? "") || 0;
-          const bTime = Date.parse(b.created_at ?? b.updated_at ?? "") || 0;
-          return bTime - aTime;
-        })
-  ).slice(0, 4);
 
   const hasActiveFilters =
     Boolean(catalogSearch.trim()) ||
@@ -1001,11 +972,12 @@ export function LandingPage() {
             />
           ) : (
             <>
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {visibleExploreCourses.map((course) => (
                   <PublicCourseCard
                     key={course.id}
                     course={course}
+                    compact
                     onSelectCourse={setSelectedCourse}
                   />
                 ))}
@@ -1177,110 +1149,7 @@ export function LandingPage() {
         className="border-b border-[#E2E8F0] bg-[#F8FAFC] py-14 sm:py-16"
       >
         <div className="mx-auto max-w-[1280px] space-y-14 px-4 sm:px-6 lg:px-8">
-          <div>
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
-                    <Flame className="size-3.5" />
-                    <span>Trending Courses</span>
-                  </span>
-                  {isDemoCatalog && (
-                    <Badge variant="outline">Demo Engagement Metrics</Badge>
-                  )}
-                </div>
-                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
-                  Trending Now Across Teams
-                </h2>
-                <p className="text-sm text-[#64748B]">
-                  {isDemoCatalog
-                    ? "High-momentum sample courses with clearly marked demo team engagement activity."
-                    : "Most active published courses across the organization."}
-                </p>
-              </div>
-              <Link
-                to="/explore?sort=popular"
-                className="inline-flex items-center gap-1 text-sm font-semibold text-[#6D28D9] hover:underline"
-              >
-                <span>View popular</span>
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
 
-            {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={3} />
-            ) : trendingCourses.length > 0 ? (
-              <CourseCarousel
-                title="Featured Trending Row"
-                ariaLabel="Trending courses carousel"
-              >
-                {trendingCourses.map((course) => (
-                  <PublicCourseCard
-                    key={course.id}
-                    course={course}
-                    showTrendingBadge
-                    showDemoEngagement={isDemoCatalog}
-                    onSelectCourse={setSelectedCourse}
-                  />
-                ))}
-              </CourseCarousel>
-            ) : (
-              <EmptySectionNotice
-                title="No trending courses available yet"
-                description="Trending courses populate directly from published course records returned by the backend API."
-              />
-            )}
-          </div>
-
-          <div id="top-rated">
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
-                    <Trophy className="size-3.5" />
-                    <span>Top-Rated Selection</span>
-                  </span>
-                  {isDemoCatalog && (
-                    <Badge variant="outline">Sample / Demo Ratings</Badge>
-                  )}
-                </div>
-                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
-                  Highest Rated by Verified Reviews
-                </h2>
-              </div>
-              <Link
-                to="/explore?sort=highest_rated"
-                className="inline-flex items-center gap-1 text-sm font-semibold text-[#6D28D9] hover:underline"
-              >
-                <span>Sort by rating</span>
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
-
-            {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={3} />
-            ) : topRatedCourses.length > 0 ? (
-              <CourseCarousel
-                title="Top-Rated Picks"
-                ariaLabel="Top-rated courses carousel"
-              >
-                {topRatedCourses.map((course, idx) => (
-                  <PublicCourseCard
-                    key={course.id}
-                    course={course}
-                    showRanking
-                    rankIndex={idx + 1}
-                    onSelectCourse={setSelectedCourse}
-                  />
-                ))}
-              </CourseCarousel>
-            ) : (
-              <EmptySectionNotice
-                title="No course ratings or reviews recorded yet"
-                description="Verified learner ratings and review counts appear here once course feedback data is returned by the backend."
-              />
-            )}
-          </div>
 
           <div id="newly-added">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -1341,118 +1210,6 @@ export function LandingPage() {
       {/* Section 9: Recommended Starting Tracks & Popular Learning Topics — Crisp Offset Editorial Cards */}
       <section className="bg-white py-14 sm:py-16">
         <div className="mx-auto max-w-[1280px] space-y-14 px-4 sm:px-6 lg:px-8">
-          <div id="recommended">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-0.5 text-xs font-semibold text-[#6D28D9]">
-                    <TrendingUp className="size-3.5" />
-                    <span>Structured Pathways</span>
-                  </span>
-                  {isDemoCatalog && (
-                    <Badge variant="brand">Demo Starting Tracks</Badge>
-                  )}
-                </div>
-                <h2 className="font-editorial text-2xl font-bold tracking-[-0.025em] text-[#171717]">
-                  Recommended Starting Tracks
-                </h2>
-                <p className="text-sm text-[#64748B]">
-                  {isDemoCatalog
-                    ? "Curated role-based sample learning tracks bundling foundational and applied courses. Personalized paths activate after learner sign-in."
-                    : "General public recommendations from available catalog offerings. Personalized tracks activate after learner sign-in."}
-                </p>
-              </div>
-            </div>
-
-            {coursesState === "loading" ? (
-              <CourseCardsSkeleton count={2} />
-            ) : hasLiveCatalog && recommendedCourses.length > 0 ? (
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {recommendedCourses.map((course) => (
-                  <PublicCourseCard
-                    key={course.id}
-                    course={course}
-                    onSelectCourse={setSelectedCourse}
-                  />
-                ))}
-              </div>
-            ) : isDemoCatalog ? (
-              <div className="grid gap-6 md:grid-cols-2">
-                {DEMO_LEARNING_TRACKS.map((track) => {
-                  const trackCourses = track.course_ids
-                    .map((id) => publishedDemoCourses.find((c) => c.id === id))
-                    .filter((c): c is NonNullable<typeof c> => Boolean(c));
-                  return (
-                    <div
-                      key={track.id}
-                      className="overflow-hidden rounded-xl border-[1.5px] border-[#171717] bg-white p-6 shadow-[0_4px_0_#171717] transition-all hover:-translate-y-0.5"
-                    >
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Badge variant="brand">Demo Starter Track</Badge>
-                          <span className="text-xs font-medium text-[#64748B]">
-                            {track.level_range} • {track.total_duration_label}
-                          </span>
-                        </div>
-
-                        <div className="space-y-1">
-                          <h3 className="font-editorial text-lg font-bold text-[#171717]">
-                            {track.title}
-                          </h3>
-                          <p className="text-xs leading-relaxed text-[#64748B]">
-                            {track.subtitle}
-                          </p>
-                        </div>
-
-                        <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                          <p className="text-[11px] font-bold text-[#6D28D9]">
-                            Included Courses ({trackCourses.length})
-                          </p>
-                          <ul className="space-y-2">
-                            {trackCourses.map((course, index) => (
-                              <li key={course.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedCourse(course)}
-                                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-left transition-colors hover:border-[#171717] hover:bg-[#F5F3FF]"
-                                >
-                                  <div className="flex min-w-0 items-center gap-2.5">
-                                    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#6D28D9] text-[11px] font-bold text-white">
-                                      {index + 1}
-                                    </span>
-                                    <div className="min-w-0">
-                                      <p className="truncate text-xs font-bold text-[#171717]">
-                                        {course.title}
-                                      </p>
-                                      <p className="text-[11px] text-[#64748B]">
-                                        {course.category} • {course.level} •{" "}
-                                        {course.duration_label}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <ArrowRight className="size-3.5 shrink-0 text-[#6D28D9]" />
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="flex items-start gap-2 text-xs text-[#64748B]">
-                          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                          <span>{track.target_outcome}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptySectionNotice
-                title="General course recommendations pending published catalog"
-                description="Published courses from PostgreSQL will populate general catalog recommendations automatically."
-              />
-            )}
-          </div>
 
           <div
             id="popular-topics"
