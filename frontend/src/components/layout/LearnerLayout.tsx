@@ -23,6 +23,7 @@ function LearnerPortalShell() {
           >
             {breadcrumbs.map((segment, index) => {
               const isLast = index === breadcrumbs.length - 1;
+
               return (
                 <span
                   key={`${segment.label}-${index}`}
@@ -31,6 +32,7 @@ function LearnerPortalShell() {
                   {index > 0 && (
                     <ChevronRight className="size-3.5 shrink-0 text-[#64748B]" />
                   )}
+
                   {segment.to && !isLast ? (
                     <Link
                       to={segment.to}
@@ -63,14 +65,34 @@ function LearnerPortalShell() {
   );
 }
 
-/** Dedicated full-width Learner Portal shell, routing Employees to EmployeeLayout. */
+/**
+ * Individual learners and organization owners use
+ * the normal learner portal.
+ *
+ * Organization employees use the dedicated
+ * Enterprise Employee Portal.
+ */
 export function LearnerLayout() {
-  const { isEmployee } = useEmployeeDashboard();
+  const { isEmployee, organization, loading } = useEmployeeDashboard();
 
-  if (isEmployee) {
+  const isOwner = organization?.role === "owner";
+
+  // Wait until the organization role is resolved
+  // to avoid displaying the wrong navbar temporarily.
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+        <div className="size-8 animate-spin rounded-full border-4 border-[#E2E8F0] border-t-[#6D28D9]" />
+      </div>
+    );
+  }
+
+  // Only actual employees use the enterprise layout.
+  if (isEmployee && !isOwner) {
     return <EmployeeLayout />;
   }
 
+  // Individual learners and organization owners.
   return (
     <LearnerDemoProvider>
       <LearnerPortalShell />

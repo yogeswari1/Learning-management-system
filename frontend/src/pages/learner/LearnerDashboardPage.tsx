@@ -358,6 +358,12 @@ export function LearnerDashboardPage() {
       })
       .catch(() => {});
   }, []);
+  // Organization owners use the normal learner dashboard.
+  // Organization employees continue using the enterprise dashboard.
+  const isEnterpriseEmployee =
+    employeeData?.is_employee === true &&
+    employeeData.organization?.role !== "owner";
+
   const initials = getInitials(displayName);
 
   const upcomingAssignments = assignments
@@ -460,7 +466,7 @@ export function LearnerDashboardPage() {
   const whatToLearnNext =
     recommendedCourses[0] ?? publishedCourses[0];
 
-  if (employeeData?.is_employee) {
+  if (isEnterpriseEmployee) {
     return <EmployeeDashboardPage />;
   }
 
@@ -617,7 +623,7 @@ export function LearnerDashboardPage() {
             course={course}
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
-            {...(!employeeData?.is_employee
+            {...(!isEnterpriseEmployee
               ? {
                   isWishlisted: wishlistSet.has(course.id),
                   isInCart: cartSet.has(course.id),
@@ -644,7 +650,7 @@ export function LearnerDashboardPage() {
             badgeText="Trending"
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
-            {...(!employeeData?.is_employee
+            {...(!isEnterpriseEmployee
               ? {
                   isWishlisted: wishlistSet.has(course.id),
                   isInCart: cartSet.has(course.id),
@@ -671,7 +677,7 @@ export function LearnerDashboardPage() {
             rankIndex={idx + 1}
             to={`/learn/courses/${encodeURIComponent(course.id)}`}
             isEnrolled={enrolledIds.has(course.id)}
-            {...(!employeeData?.is_employee
+            {...(!isEnterpriseEmployee
               ? {
                   isWishlisted: wishlistSet.has(course.id),
                   isInCart: cartSet.has(course.id),
@@ -722,7 +728,7 @@ export function LearnerDashboardPage() {
             </CardContent>
           </Card>
 
-      {employeeData?.is_employee && (
+      {employeeData && isEnterpriseEmployee && (
         <section aria-label="Enterprise Employee Learning" className="space-y-5">
           <EmployeeUpcomingDeadlines
             assignedCourses={employeeData.assigned_courses ?? []}
