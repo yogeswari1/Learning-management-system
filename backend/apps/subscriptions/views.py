@@ -1,8 +1,7 @@
-
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -14,9 +13,13 @@ from apps.accounts.permissions import IsLearner, IsSuperAdmin
 from apps.enrollments.models import Enrollment as LegacyEnrollment
 from apps.lms.models import (
     Course,
+    CourseAnnouncement,
     CourseEnrollment,
     CourseLecture,
+    CourseQuestion,
+    CourseReview,
     LearningActivityEvent,
+    LectureNote,
     LectureProgress,
 )
 from apps.lms.serializers import CourseLectureSerializer
@@ -603,6 +606,272 @@ class LearnerLectureActivityView(APIView):
         )
 
 
+class LectureNoteSerializer(serializers.ModelSerializer):
+    lecture_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = LectureNote
+        fields = ["id", "lecture_id", "timestamp_seconds", "content", "created_at", "updated_at"]
+        read_only_fields = ["id", "lecture_id", "created_at", "updated_at"]
+        extra_kwargs = {"content": {"max_length": 5000}}
+
+
+class CreateLectureNoteSerializer(serializers.Serializer):
+    lecture_id = serializers.UUIDField()
+    timestamp_seconds = serializers.IntegerField(min_value=0, max_value=2147483647)
+    content = serializers.CharField(max_length=5000, trim_whitespace=True)
+
+
+class UpdateLectureNoteSerializer(serializers.Serializer):
+    timestamp_seconds = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
+    content = serializers.CharField(max_length=5000, trim_whitespace=True, required=False)
+
+
+class CourseReviewView(APIView):
+    """Public marketplace feedback and enrolled learner review management."""
+    permission_classes = [AllowAny]
+
+    def get_course(self, course_id):
+        return get_object_or_404(Course, id=course_id, status=Course.Status.PUBLISHED)
+
+    def get(self, request, course_id):
+        course = self.get_course(course_id)
+        public = course.visibility == Course.Visibility.PUBLIC and course.market_availability in (
+            Course.MarketAvailability.MARKETPLACE_ONLY, Course.MarketAvailability.BOTH
+        )
+        user = request.user
+        if not public and not (user.is_authenticated and IsLearner().has_permission(request, self)
+                               and get_learner_course_access(user, course)[0]):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Course access is required.")
+        reviews = CourseReview.objects.filter(course=course).order_by("-created_at", "-id")
+        from django.db.models import Avg, Count
+        stats = reviews.aggregate(average=Avg("rating"), count=Count("id"))
+        distribution = {str(float(i)): reviews.filter(rating=i).count() for i in (
+            1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5
+        )}
+        results = [self.serialize(r, user) for r in reviews[:100]]
+        mine = reviews.filter(learner=user).first() if user.is_authenticated else None
+        return Response({"average_rating": round(float(stats["average"]), 2) if stats["average"] is not None else None,
+                         "reviews_count": stats["count"], "distribution": distribution, "results": results,
+                         "my_review": self.serialize(mine, user) if mine else None})
+
+    def require_access(self, request, course):
+        from rest_framework.exceptions import PermissionDenied
+        if not request.user.is_authenticated or not IsLearner().has_permission(request, self):
+            raise PermissionDenied("Learner authentication is required.")
+        if not get_learner_course_access(request.user, course)[0]:
+            raise PermissionDenied("Full course access is required.")
+
+    def serialize(self, review, user):
+        return {"id": str(review.id), "reviewer_name": review.reviewer_name,
+                "rating": float(review.rating), "comment": review.comment,
+                "created_at": review.created_at.isoformat(), "updated_at": review.updated_at.isoformat(),
+                "is_mine": bool(user.is_authenticated and review.learner_id == user.id)}
+
+    def validate_review(self, request, partial=False):
+        serializer = CourseReviewInput(data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        if not serializer.validated_data:
+            raise ValidationError({"detail": "Provide a rating or comment."})
+        return serializer.validated_data
+
+    def post(self, request, course_id):
+        data = self.validate_review(request)
+        with transaction.atomic():
+            course = get_object_or_404(Course.objects.select_for_update(), id=course_id, status=Course.Status.PUBLISHED)
+            self.require_access(request, course)
+            if CourseReview.objects.filter(course=course, learner=request.user).exists():
+                return Response({"detail": "You already reviewed this course."}, status=409)
+            review = CourseReview.objects.create(course=course, learner=request.user,
+                reviewer_name=(request.user.full_name or request.user.email)[:150], **data)
+        return Response(self.serialize(review, request.user), status=201)
+
+    def patch(self, request, course_id, review_id):
+        data = self.validate_review(request, partial=True)
+        with transaction.atomic():
+            course = get_object_or_404(Course.objects.select_for_update(), id=course_id, status=Course.Status.PUBLISHED)
+            self.require_access(request, course)
+            review = get_object_or_404(CourseReview, id=review_id, course=course, learner=request.user)
+            for key, value in data.items():
+                setattr(review, key, value)
+            review.save(update_fields=[*data.keys(), "updated_at"])
+        return Response(self.serialize(review, request.user))
+
+    def delete(self, request, course_id, review_id):
+        with transaction.atomic():
+            course = get_object_or_404(Course.objects.select_for_update(), id=course_id, status=Course.Status.PUBLISHED)
+            self.require_access(request, course)
+            review = get_object_or_404(CourseReview, id=review_id, course=course, learner=request.user)
+            review.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CourseReviewInput(serializers.Serializer):
+    rating = serializers.DecimalField(max_digits=2, decimal_places=1, min_value=1, max_value=5)
+    comment = serializers.CharField(max_length=5000, allow_blank=True, required=False)
+
+    def validate_rating(self, value):
+        if value * 2 != int(value * 2):
+            raise ValidationError("Choose a half-star increment.")
+        return value
+
+
+class LearnerCourseQuestionView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def course(self, request, course_id):
+        course = get_object_or_404(Course, id=course_id, status=Course.Status.PUBLISHED)
+        if not get_learner_course_access(request.user, course)[0]:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Full course access is required.")
+        return course
+
+    def serialize(self, question, request):
+        return {
+            "id": str(question.id), "lecture_id": str(question.lecture_id) if question.lecture_id else None,
+            "lecture_title": question.lecture.title if question.lecture else None,
+            "title": question.title, "question_text": question.question_text,
+            "timestamp_seconds": question.timestamp_seconds, "student_name": question.student_name,
+            "instructor_reply": question.instructor_reply, "status": question.status,
+            "created_at": question.created_at.isoformat(),
+            "is_mine": bool(question.student_email and question.student_email.lower() == request.user.email.lower()),
+        }
+
+    def get(self, request, course_id):
+        course = self.course(request, course_id)
+        questions = CourseQuestion.objects.filter(course=course).select_related("lecture")
+        return Response([self.serialize(q, request) for q in questions])
+
+    def post(self, request, course_id):
+        course = self.course(request, course_id)
+        serializer = LearnerQuestionInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lecture = get_object_or_404(CourseLecture, id=data["lecture_id"], section__course=course)
+        q = CourseQuestion.objects.create(course=course, lecture=lecture, title=data["title"],
+            question_text=data["question_text"], timestamp_seconds=data.get("timestamp_seconds", 0),
+            student_name=(request.user.full_name or request.user.email)[:150], student_email=request.user.email)
+        return Response(self.serialize(q, request), status=201)
+
+    def owned(self, request, course, question_id):
+        q = get_object_or_404(CourseQuestion.objects.select_related("lecture"), id=question_id, course=course,
+                              student_email__iexact=request.user.email)
+        if not q.student_email:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied()
+        return q
+
+    def patch(self, request, course_id, question_id):
+        course = self.course(request, course_id)
+        q = self.owned(request, course, question_id)
+        if q.instructor_reply:
+            return Response({"detail": "Answered questions cannot be edited."}, status=400)
+        serializer = LearnerQuestionInput(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        if "lecture_id" in serializer.validated_data:
+            return Response({"detail": "Lecture cannot be changed."}, status=400)
+        for key, value in serializer.validated_data.items():
+            setattr(q, key, value)
+        q.save()
+        return Response(self.serialize(q, request))
+
+    def delete(self, request, course_id, question_id):
+        course = self.course(request, course_id)
+        q = self.owned(request, course, question_id)
+        q.delete()
+        return Response(status=204)
+
+
+class LearnerQuestionInput(serializers.Serializer):
+    lecture_id = serializers.UUIDField()
+    title = serializers.CharField(max_length=200)
+    question_text = serializers.CharField(max_length=5000)
+    timestamp_seconds = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
+
+
+class LearnerCourseAnnouncementView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request, course_id):
+        course = get_object_or_404(
+            Course, id=course_id, status=Course.Status.PUBLISHED
+        )
+        if not get_learner_course_access(request.user, course)[0]:
+            return Response(
+                {"detail": "Full course access is required."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        announcements = CourseAnnouncement.objects.filter(
+            course=course
+        ).select_related("instructor").order_by("-created_at")
+        return Response([
+            {
+                "id": str(item.id),
+                "title": item.title,
+                "body": item.body,
+                "instructor_name": item.instructor.full_name or item.instructor.email,
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in announcements
+        ])
+
+
+class LearnerLectureNoteView(APIView):
+    """Course-scoped private notes; access is checked on every request."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get_course(self, request, course_id):
+        course = get_object_or_404(Course, id=course_id, status=Course.Status.PUBLISHED)
+        has_access, _, _ = get_learner_course_access(request.user, course)
+        return course if has_access else None
+
+    def get(self, request, course_id):
+        course = self.get_course(request, course_id)
+        if course is None:
+            return Response({"detail": "You do not have access to this course."}, status=status.HTTP_403_FORBIDDEN)
+        notes = LectureNote.objects.filter(learner=request.user, lecture__section__course=course).order_by(
+            "lecture__section__order_index", "lecture__order_index", "timestamp_seconds", "created_at"
+        )
+        return Response(LectureNoteSerializer(notes, many=True).data)
+
+    def post(self, request, course_id):
+        course = self.get_course(request, course_id)
+        if course is None:
+            return Response({"detail": "You do not have access to this course."}, status=status.HTTP_403_FORBIDDEN)
+        data = CreateLectureNoteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        lecture = get_object_or_404(CourseLecture, id=data.validated_data["lecture_id"], section__course=course)
+        note = LectureNote.objects.create(
+            learner=request.user, lecture=lecture,
+            timestamp_seconds=data.validated_data["timestamp_seconds"], content=data.validated_data["content"],
+        )
+        return Response(LectureNoteSerializer(note).data, status=status.HTTP_201_CREATED)
+
+    def patch(self, request, course_id, note_id):
+        course = self.get_course(request, course_id)
+        if course is None:
+            return Response({"detail": "You do not have access to this course."}, status=status.HTTP_403_FORBIDDEN)
+        note = get_object_or_404(LectureNote, id=note_id, learner=request.user, lecture__section__course=course)
+        data = UpdateLectureNoteSerializer(data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        if not data.validated_data:
+            return Response({"detail": "No note changes were provided."}, status=status.HTTP_400_BAD_REQUEST)
+        for field, value in data.validated_data.items():
+            setattr(note, field, value)
+        note.save(update_fields=[*data.validated_data.keys(), "updated_at"])
+        return Response(LectureNoteSerializer(note).data)
+
+    def delete(self, request, course_id, note_id):
+        course = self.get_course(request, course_id)
+        if course is None:
+            return Response({"detail": "You do not have access to this course."}, status=status.HTTP_403_FORBIDDEN)
+        note = get_object_or_404(LectureNote, id=note_id, learner=request.user, lecture__section__course=course)
+        note.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class LearnerSubscriptionCourseContentView(APIView):
     """
     Full access:
@@ -745,3 +1014,5 @@ class AdminSubscriptionPaymentSettingsView(APIView):
             "detail": "Payment settings saved successfully.",
             "settings": serializer.data,
         })
+
+

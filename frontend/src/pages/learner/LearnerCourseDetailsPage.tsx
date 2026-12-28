@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -33,9 +32,11 @@ import {
 import { createEnrollment, fetchEnrollments } from "@/lib/enrollments-api";
 import {
   fetchLearnerCourseContent,
+  fetchCourseReviews,
   type LearnerCourseContentResponse,
 } from "@/lib/subscriptions-api";
 import { cn } from "@/lib/utils";
+import { CourseRatingPanel } from "@/components/courses/CourseRatingPanel";
 
 /** Course Details, Learning Outcomes and Expandable Curriculum page. */
 export function LearnerCourseDetailsPage() {
@@ -86,6 +87,7 @@ export function LearnerCourseDetailsPage() {
   const [courseContent, setCourseContent] =
     useState<LearnerCourseContentResponse | null>(null);
   const [contentLoading, setContentLoading] = useState(false);
+  const [reviewSummary, setReviewSummary] = useState<{average_rating: number | null; reviews_count: number} | null>(null);
   const [contentError, setContentError] = useState("");
 
   const [paymentRecords, setPaymentRecords] = useState<PaymentRecord[]>([]);
@@ -105,6 +107,15 @@ export function LearnerCourseDetailsPage() {
       ? courseId
       : null);
 
+  useEffect(() => {
+    let active = true;
+    setReviewSummary(null);
+    if (backendCourseId) fetchCourseReviews(backendCourseId).then(data => {
+      if (active) setReviewSummary(data);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [backendCourseId]);
+
   const course =
     demoCourse ??
     (courseContent
@@ -119,8 +130,8 @@ export function LearnerCourseDetailsPage() {
           price: Number(courseContent.course.price),
           currency: courseContent.course.currency,
           status: "published" as const,
-          rating: null,
-          reviews_count: null,
+          rating: reviewSummary?.average_rating ?? null,
+          reviews_count: reviewSummary?.reviews_count ?? null,
           learning_outcomes: [],
         }
       : undefined);
@@ -449,6 +460,8 @@ export function LearnerCourseDetailsPage() {
               {course.description}
             </p>
           </div>
+
+          {backendCourseId && <CourseRatingPanel courseId={backendCourseId} />}
 
           <Card className="border-[#E2E8F0] bg-white">
             <CardHeader className="border-b border-[#E2E8F0] pb-3">

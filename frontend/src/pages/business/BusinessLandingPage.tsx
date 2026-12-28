@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Award,
@@ -129,6 +129,10 @@ const FAQS = [
 ];
 
 export function BusinessLandingPage() {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [fullName, setFullName] = useState("");
   const [workEmail, setWorkEmail] = useState("");

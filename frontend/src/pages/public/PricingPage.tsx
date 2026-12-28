@@ -713,7 +713,7 @@ export function PricingPage() {
                   </div>
 
                   <Link
-                    to="/contact"
+                    to="/business"
                     className="mt-3 flex min-h-12 w-full items-center justify-center rounded-md border-2 border-[#6D28D9] bg-[#6D28D9] px-4 py-3 text-sm font-bold text-white transition hover:bg-purple-800"
                   >
                     Request a demo

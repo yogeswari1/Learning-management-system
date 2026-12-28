@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,9 +9,13 @@ import {
   Circle,
   ClipboardList,
   Clock,
+  Megaphone,
   Code2,
   FileCheck2,
   Pause,
+  Pencil,
+  Plus,
+  Trash2,
   Play,
   PlayCircle,
 } from "lucide-react";
@@ -19,6 +23,7 @@ import { Link, useParams } from "react-router-dom";
 import { useEmployeeLearningTracker } from "@/hooks/useEmployeeLearningTracker";
 
 import { CodingExerciseWorkspace } from "@/components/courses/CodingExerciseWorkspace";
+import { CourseRatingPanel } from "@/components/courses/CourseRatingPanel";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +39,14 @@ import { computeEnrollmentStats } from "@/data/learnerDemoData";
 
 import {
   fetchLearnerCourseContent,
+  fetchCourseAnnouncements, type LearnerCourseAnnouncement,
+  fetchCourseQuestions, createCourseQuestion, updateCourseQuestion, deleteCourseQuestion,
+  type LearnerCourseQuestion,
+  fetchCourseNotes,
+  createCourseNote,
+  updateCourseNote,
+  deleteCourseNote,
+  type LearnerLectureNote,
   markLessonComplete,
   markLessonIncomplete,
   recordLectureActivity,
@@ -82,6 +95,12 @@ function BackendCoursePlayer({
   const [savingLectureId, setSavingLectureId] =
     useState<string | null>(null);
   const [progressError, setProgressError] = useState("");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pendingNoteSeek = useRef<{ lectureId: string; seconds: number } | null>(null);
+  const [courseDetails, setCourseDetails] = useState<CourseRecord | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [detailsError, setDetailsError] = useState("");
+  const [learningTab, setLearningTab] = useState<"overview" | "notes" | "qa" | "announcements">("overview");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -131,6 +150,28 @@ function BackendCoursePlayer({
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  useEffect(() => {
+    let active = true;
+    setCourseDetails(null);
+    setDetailsLoading(true);
+    setDetailsError("");
+
+    fetchCourseById(courseId)
+      .then((result) => {
+        if (active) setCourseDetails(result);
+      })
+      .catch(() => {
+        if (active) setDetailsError("Course overview is currently unavailable.");
+      })
+      .finally(() => {
+        if (active) setDetailsLoading(false);
       });
 
     return () => {
@@ -257,6 +298,30 @@ function BackendCoursePlayer({
     }
   }
 
+  function applyPendingNoteSeek(lectureId: string, video: HTMLVideoElement) {
+    const pending = pendingNoteSeek.current;
+    if (!pending || pending.lectureId !== lectureId || video.readyState < 1) return;
+    const seconds = Number.isFinite(video.duration)
+      ? Math.min(pending.seconds, Math.max(0, video.duration))
+      : pending.seconds;
+    video.currentTime = seconds;
+    pendingNoteSeek.current = null;
+  }
+
+  function navigateToNote(note: Pick<LearnerLectureNote, "lecture_id" | "timestamp_seconds">) {
+    const lecture = lectures.find((item) => item.id === note.lecture_id);
+    if (!lecture) return;
+    pendingNoteSeek.current = null;
+    if (lecture.lecture_type === "video" && lecture.video_url) {
+      pendingNoteSeek.current = { lectureId: lecture.id, seconds: note.timestamp_seconds };
+    }
+    if (lecture.id !== activeLecture?.id) {
+      handleSelectLecture(lecture);
+    } else if (videoRef.current) {
+      applyPendingNoteSeek(lecture.id, videoRef.current);
+    }
+  }
+
   async function handleLessonCompletion(lectureId: string) {
     if (!content?.has_full_access || savingLectureId) return;
 
@@ -340,6 +405,8 @@ function BackendCoursePlayer({
         </div>
 
         {content.has_full_access && (
+          <div className="flex flex-col gap-2">
+            <button type="button" className="text-sm font-semibold text-white underline" onClick={() => document.getElementById("leave-rating-trigger")?.click()}>☆ Leave a rating</button>
           <div className="min-w-[180px] space-y-1">
             <p className="text-sm font-semibold">
               {content.progress_percent ?? 0}% complete
@@ -352,6 +419,7 @@ function BackendCoursePlayer({
               value={content.progress_percent ?? 0}
             />
           </div>
+          </div>
         )}
       </div>
 
@@ -362,6 +430,8 @@ function BackendCoursePlayer({
             activeLecture.video_url ? (
               <video
                 key={activeLecture.id}
+                ref={videoRef}
+                onLoadedMetadata={(event) => applyPendingNoteSeek(activeLecture.id, event.currentTarget)}
                 className="aspect-video w-full bg-black"
                 controls
                 preload="metadata"
@@ -453,6 +523,124 @@ function BackendCoursePlayer({
               </CardContent>
             )}
           </Card>
+
+          <div className="border-b border-[#D1D7DC] bg-white px-5" role="tablist" aria-label="Course information">
+            {(["overview", ...(content.has_full_access ? ["notes", "qa", "announcements"] : [])] as ("overview" | "notes" | "qa" | "announcements")[]).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={learningTab === tab}
+                onClick={() => setLearningTab(tab)}
+                className={cn(
+                  "border-b-2 px-4 py-4 text-sm font-bold capitalize transition-colors",
+                  learningTab === tab
+                    ? "border-[#6D28D9] text-[#6D28D9]"
+                    : "border-transparent text-[#64748B] hover:text-[#171717]"
+                )}
+              >
+                {tab === "overview" ? "Overview" : tab === "notes" ? "Notes" : tab === "qa" ? "Q&A" : "Announcements"}
+              </button>
+            ))}
+          </div>
+
+          {content.has_full_access && (
+            <div hidden={learningTab !== "notes"}>
+              {activeLecture ? (
+                <CourseNotesPanel
+                  key={courseId}
+                  courseId={courseId}
+                  activeLectureId={activeLecture.id}
+                  lectures={lectures}
+                  getCurrentTimestamp={() => Math.max(0, Math.floor(videoRef.current?.currentTime ?? 0))}
+                  onNavigate={navigateToNote}
+                />
+              ) : (
+                <p className="bg-white p-8 text-sm text-[#64748B]">Select a lecture to start taking notes.</p>
+              )}
+            </div>
+          )}
+
+          {content.has_full_access && learningTab === "overview" && (
+            <CourseRatingPanel key={courseId} courseId={courseId} editable />
+          )}
+          {content.has_full_access && learningTab === "qa" && (
+            <CourseQuestionsPanel key={courseId} courseId={courseId} activeLectureId={activeLecture?.id ?? null}
+              getTimestamp={() => Math.floor(videoRef.current?.currentTime ?? 0)} onNavigate={(lectureId, seconds) => navigateToNote({ lecture_id: lectureId, timestamp_seconds: seconds })} />
+          )}
+          {content.has_full_access && learningTab === "announcements" && (
+            <CourseAnnouncementsPanel key={courseId} courseId={courseId} />
+          )}
+          <div hidden={content.has_full_access && learningTab !== "overview"}>
+          <Card className="border-[#E2E8F0] bg-white">
+            <CardHeader className="border-b border-[#E2E8F0] pb-3">
+              <CardTitle className="text-base font-bold text-[#171717]">
+                Course Overview
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5 p-5">
+              {detailsLoading ? (
+                <p className="text-sm text-[#64748B]" role="status">
+                  Loading course overview…
+                </p>
+              ) : detailsError ? (
+                <p className="text-sm text-[#64748B]" role="status">
+                  {detailsError}
+                </p>
+              ) : courseDetails ? (
+                <>
+                  {courseDetails.instructor_name && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#171717]">
+                        Instructor
+                      </h3>
+                      <p className="mt-1 text-sm text-[#64748B]">
+                        {courseDetails.instructor_name}
+                      </p>
+                    </div>
+                  )}
+
+                  {courseDetails.description?.trim() && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#171717]">
+                        About this course
+                      </h3>
+                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-[#64748B]">
+                        {courseDetails.description}
+                      </p>
+                    </div>
+                  )}
+
+                  {courseDetails.learning_outcomes?.some((outcome) => outcome.trim()) && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#171717]">
+                        What you will learn
+                      </h3>
+                      <ul className="mt-2 space-y-2">
+                        {courseDetails.learning_outcomes
+                          .filter((outcome) => outcome.trim())
+                          .map((outcome, index) => (
+                            <li key={index} className="flex items-start gap-2 text-sm text-[#64748B]">
+                              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#6D28D9]" />
+                              <span>{outcome}</span>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {!courseDetails.instructor_name &&
+                    !courseDetails.description?.trim() &&
+                    !courseDetails.learning_outcomes?.some((outcome) => outcome.trim()) && (
+                      <p className="text-sm text-[#64748B]">
+                        No course overview details are available yet.
+                      </p>
+                    )}
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+          </div>
         </div>
 
         <div className="min-w-0 lg:col-span-4">
@@ -507,6 +695,323 @@ function BackendCoursePlayer({
         </div>
       </div>
     </div>
+  );
+}
+
+function formatNoteTimestamp(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+    : `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
+function CourseAnnouncementsPanel({ courseId }: { courseId: string }) {
+  const [items, setItems] = useState<LearnerCourseAnnouncement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError("");
+    fetchCourseAnnouncements(courseId)
+      .then(data => { if (alive) setItems(data); })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : "Unable to load announcements."); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [courseId, retry]);
+
+  return (
+    <section className="bg-white p-6" role="tabpanel" aria-label="Announcements">
+      <h2 className="text-xl font-bold text-slate-900">Announcements</h2>
+      <p className="mt-1 text-sm text-slate-600">Updates and important information from your instructor.</p>
+      {loading ? (
+        <p className="py-8 text-sm text-slate-600" role="status">Loading announcements...</p>
+      ) : error ? (
+        <div className="mt-6 text-sm text-red-700" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setRetry(n => n + 1)} className="mt-3 font-semibold underline">Try again</button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-slate-600">
+          <Megaphone className="mx-auto mb-3 h-8 w-8" aria-hidden="true" />
+          <h3 className="font-semibold text-slate-900">No announcements yet</h3>
+          <p className="mt-1 text-sm">Your instructor has not posted any updates for this course.</p>
+        </div>
+      ) : (
+        <div className="mt-6 space-y-4">
+          {items.map(item => (
+            <article key={item.id} className="rounded-lg border border-slate-200 p-5">
+              <div className="flex items-start gap-3">
+                <div className="rounded-full bg-violet-100 p-2.5 text-violet-700">
+                  <Megaphone className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-slate-900">{item.title}</h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {item.instructor_name} · {new Date(item.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                  </p>
+                  <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.body}</p>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CourseQuestionsPanel({courseId, activeLectureId, getTimestamp, onNavigate}: {
+  courseId:string; activeLectureId:string|null; getTimestamp:()=>number; onNavigate:(lectureId:string, seconds:number)=>void;
+}) {
+  const [questions,setQuestions]=useState<LearnerCourseQuestion[]>([]);
+  const [error,setError]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [search,setSearch]=useState("");
+  const [scope,setScope]=useState("all");
+  const [title,setTitle]=useState("");
+  const [body,setBody]=useState("");
+  const [timestamp,setTimestamp]=useState(0);
+  const [editing,setEditing]=useState<string|null>(null);
+  useEffect(()=>{let alive=true; setLoading(true); fetchCourseQuestions(courseId).then(q=>{if(alive){setQuestions(q);setError("");}}).catch(e=>{if(alive)setError(String(e));}).finally(()=>{if(alive)setLoading(false);}); return ()=>{alive=false;};},[courseId]);
+  const visible=questions.filter(q=>(scope==="all" || (scope==="mine" ? q.is_mine : q.lecture_id===activeLectureId)) && `${q.title} ${q.question_text}`.toLowerCase().includes(search.toLowerCase()));
+  const submit=async()=>{
+    if(!title.trim()||!body.trim()||(!editing&&!activeLectureId)) return;
+    setBusy(true);setError("");
+    try {
+      const q=editing ? await updateCourseQuestion(courseId,editing,{title,question_text:body}) : await createCourseQuestion(courseId,{lecture_id:activeLectureId!,title,question_text:body,timestamp_seconds:timestamp});
+      setQuestions(old=>editing?old.map(x=>x.id===q.id?q:x):[q,...old]);setTitle("");setBody("");setTimestamp(0);setEditing(null);
+    } catch(e){setError(String(e));} finally{setBusy(false);}
+  };
+  const remove=async(q:LearnerCourseQuestion)=>{
+    if(!window.confirm("Delete this question?"))return;
+    setBusy(true);try{await deleteCourseQuestion(courseId,q.id);setQuestions(old=>old.filter(x=>x.id!==q.id));}catch(e){setError(String(e));}finally{setBusy(false);}
+  };
+  return <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6" aria-label="Course questions and answers">
+    <h2 className="text-xl font-bold text-slate-900">Questions &amp; Answers</h2>
+    <p className="text-sm text-slate-600">Search course discussions before posting, or ask the instructor a new question.</p>
+    <div className="flex flex-wrap gap-2">
+      <input aria-label="Search questions" placeholder="Search questions" value={search} onChange={e=>setSearch(e.target.value)} className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2.5 text-sm focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-100"/>
+      <select aria-label="Filter questions" value={scope} onChange={e=>setScope(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2.5 text-sm"><option value="all">All lectures</option><option value="lecture">Current lecture</option><option value="mine">My questions</option></select>
+    </div>
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+      <h3 className="font-semibold">{editing?"Edit question":"Ask a new question"}</h3>
+      <input aria-label="Question title" placeholder="Question title" value={title} onChange={e=>setTitle(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-100"/>
+      <textarea aria-label="Question details" placeholder="Describe your question" value={body} onChange={e=>setBody(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-100" rows={3}/>
+      {!editing && <div className="flex flex-wrap items-center gap-3 text-sm"><span className="rounded-full bg-violet-100 px-3 py-1 font-medium text-violet-800">Timestamp: {formatNoteTimestamp(timestamp)}</span><button type="button" className="font-medium text-violet-700 hover:underline" onClick={()=>setTimestamp(getTimestamp())}>Capture current time</button></div>}
+      <div className="flex gap-2"><Button disabled={busy||!title.trim()||!body.trim()||(!editing&&!activeLectureId)} onClick={submit}>{editing?"Save changes":"Post question"}</Button>{editing&&<Button variant="outline" onClick={()=>{setEditing(null);setTitle("");setBody("");}}>Cancel</Button>}</div>
+    </div>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {loading?<p role="status">Loading questions…</p>:visible.length===0?<p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{search || scope !== "all" ? "No matching questions. Try another search or filter." : "No questions yet. Be the first to start a discussion."}</p>:visible.map(q=><article key={q.id} className="space-y-3 rounded-lg border border-slate-200 p-4">
+      <h3 className="font-semibold">{q.title||q.question_text}</h3>
+      {q.title&&<p className="whitespace-pre-wrap">{q.question_text}</p>}
+      <p className="text-sm text-slate-500">{q.student_name} | {new Date(q.created_at).toLocaleDateString()} | {q.status}</p>
+      {q.lecture_id&&<button className="rounded-full bg-violet-50 px-3 py-1 text-sm font-medium text-violet-700 hover:underline" onClick={()=>onNavigate(q.lecture_id!,q.timestamp_seconds)}>{q.lecture_title} | {formatNoteTimestamp(q.timestamp_seconds)}</button>}
+      {q.instructor_reply&&<div className="rounded bg-slate-50 p-3"><strong>Instructor answer</strong><p className="whitespace-pre-wrap">{q.instructor_reply}</p></div>}
+      {q.is_mine && (
+          <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button type="button" disabled={busy || !!q.instructor_reply}
+              onClick={() => {
+                setEditing(q.id);
+                setTitle(q.title);
+                setBody(q.question_text);
+              }}
+              className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">
+              <Pencil className="h-4 w-4" />Edit</button>
+
+            <button type="button" disabled={busy} onClick={() => remove(q)} className="flex items-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
+            <Trash2 className="h-4 w-4" />Delete</button>
+          </div>
+      )}
+    </article>)}
+  </section>;
+}
+
+function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimestamp, onNavigate }: {
+  courseId: string;
+  activeLectureId: string;
+  lectures: Array<{ id: string; title: string }>;
+  getCurrentTimestamp: () => number;
+  onNavigate: (note: LearnerLectureNote) => void;
+}) {
+  const [notes, setNotes] = useState<LearnerLectureNote[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [capturedAt, setCapturedAt] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [lectureFilter, setLectureFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"recent" | "course">("recent");
+  const [composerOpen, setComposerOpen] = useState(false);
+  const activeLectureRef = useRef(activeLectureId);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+    fetchCourseNotes(courseId)
+      .then((items) => { if (active) setNotes(items); })
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : "Unable to load notes.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [courseId, retry]);
+
+  useEffect(() => {
+    activeLectureRef.current = activeLectureId;
+    setCapturedAt(null);
+    setDraft("");
+    setComposerOpen(false);
+  }, [activeLectureId]);
+
+  const lectureTitles = new Map(lectures.map((lecture) => [lecture.id, lecture.title]));
+  const lectureOrder = new Map(lectures.map((lecture, index) => [lecture.id, index]));
+  const orderedNotes = notes.filter((note) => lectureFilter === "all" || note.lecture_id === lectureFilter).sort((a, b) =>
+    sortBy === "recent"
+      ? b.created_at.localeCompare(a.created_at)
+      : (lectureOrder.get(a.lecture_id) ?? 0) - (lectureOrder.get(b.lecture_id) ?? 0) ||
+        a.timestamp_seconds - b.timestamp_seconds || a.created_at.localeCompare(b.created_at)
+  );
+
+  async function addNote() {
+    if (!draft.trim() || busy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const note = await createCourseNote(courseId, {
+        lecture_id: activeLectureId,
+        timestamp_seconds: capturedAt ?? getCurrentTimestamp(),
+        content: draft.trim(),
+      });
+      setNotes((previous) => [...previous, note]);
+      if (activeLectureRef.current === note.lecture_id) {
+        setDraft("");
+        setCapturedAt(null);
+        setComposerOpen(false);
+      }
+    } catch (error: unknown) {
+      setActionError(error instanceof Error ? error.message : "Unable to save this note.");
+    } finally { setBusy(false); }
+  }
+
+  async function saveEdit(note: LearnerLectureNote) {
+    if (!editingText.trim() || busy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const updated = await updateCourseNote(courseId, note.id, { content: editingText.trim() });
+      setNotes((previous) => previous.map((item) => item.id === note.id ? updated : item));
+      setEditingId(null);
+    } catch (error: unknown) {
+      setActionError(error instanceof Error ? error.message : "Unable to update this note.");
+    } finally { setBusy(false); }
+  }
+
+  async function removeNote(note: LearnerLectureNote) {
+    if (busy || !window.confirm("Delete this note?")) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await deleteCourseNote(courseId, note.id);
+      setNotes((previous) => previous.filter((item) => item.id !== note.id));
+      if (editingId === note.id) setEditingId(null);
+    } catch (error: unknown) {
+      setActionError(error instanceof Error ? error.message : "Unable to delete this note.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="space-y-6 bg-white px-5 py-6 text-[#1C1D1F]">
+      <div>
+        <h2 className="text-xl font-bold">Notes</h2>
+        <p className="mt-1 text-sm text-[#6A6F73]">Your notes are private and only visible to you.</p>
+      </div>
+
+      {!composerOpen ? (
+        <button
+          type="button"
+          disabled={loading || !!loadError}
+          onClick={() => { setCapturedAt(getCurrentTimestamp()); setComposerOpen(true); }}
+          className="flex w-full items-center justify-between border border-[#6A6F73] px-4 py-3 text-left text-sm font-bold hover:bg-[#F7F9FA] disabled:opacity-50"
+        >
+          <span>Create a new note</span>
+          <Plus className="size-5" />
+        </button>
+      ) : (
+        <div className="space-y-3 border border-[#6A6F73] p-4">
+          <span className="inline-flex items-center gap-1 text-sm font-bold text-[#6D28D9]">
+            <Clock className="size-4" /> {formatNoteTimestamp(capturedAt ?? 0)}
+          </span>
+          <textarea
+            autoFocus
+            aria-label="New note"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void addNote(); } }}
+            placeholder="Write your note here…"
+            maxLength={1000}
+            rows={4}
+            className="w-full resize-y border border-[#6A6F73] p-3 text-sm focus:outline-2 focus:outline-[#6D28D9]"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-[#6A6F73]">{draft.length}/1000</span>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setDraft(""); setCapturedAt(null); setComposerOpen(false); }}>Cancel</Button>
+              <Button type="button" size="sm" disabled={busy || loading || !!loadError || !draft.trim()} onClick={() => void addNote()}>{busy && !editingId ? "Saving…" : "Save note"}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-3">
+        <select aria-label="Filter notes by lecture" value={lectureFilter} onChange={(event) => setLectureFilter(event.target.value)} className="min-w-0 flex-1 border border-[#6A6F73] bg-white px-3 py-2 text-sm font-semibold">
+          <option value="all">All lectures</option>
+          {lectures.map((lecture) => <option key={lecture.id} value={lecture.id}>{lecture.title}</option>)}
+        </select>
+        <select aria-label="Sort notes" value={sortBy} onChange={(event) => setSortBy(event.target.value as "recent" | "course")} className="min-w-0 flex-1 border border-[#6A6F73] bg-white px-3 py-2 text-sm font-semibold">
+          <option value="recent">Sort by most recent</option>
+          <option value="course">Sort by course order</option>
+        </select>
+      </div>
+
+      {actionError && <p role="alert" className="text-sm text-red-600">{actionError}</p>}
+      {loading ? (
+        <p role="status" className="text-sm text-[#6A6F73]">Loading notes…</p>
+      ) : loadError ? (
+        <div className="space-y-2"><p role="alert" className="text-sm text-red-600">{loadError}</p><Button type="button" size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>Retry</Button></div>
+      ) : orderedNotes.length === 0 ? (
+        <p className="py-8 text-center text-sm text-[#6A6F73]">{notes.length ? "No notes for this lecture." : "Create your first note while watching this course."}</p>
+      ) : (
+        <div className="divide-y divide-[#D1D7DC]">
+          {orderedNotes.map((note) => (
+            <article key={note.id} className="space-y-3 py-4">
+              <div className="flex items-start gap-3">
+                <button type="button" className="inline-flex shrink-0 items-center gap-1 font-bold text-[#6D28D9] hover:underline" onClick={() => onNavigate(note)}><PlayCircle className="size-4" /> {formatNoteTimestamp(note.timestamp_seconds)}</button>
+                <span className="flex-1 text-sm font-bold">{lectureTitles.get(note.lecture_id) ?? "Lecture"}</span>
+                <button type="button" aria-label="Edit note" title="Edit note" disabled={busy} onClick={() => { setEditingId(note.id); setEditingText(note.content); setActionError(""); }} className="p-1 hover:text-[#6D28D9] disabled:opacity-50"><Pencil className="size-4" /></button>
+                <button type="button" aria-label="Delete note" title="Delete note" disabled={busy} onClick={() => void removeNote(note)} className="p-1 hover:text-red-600 disabled:opacity-50"><Trash2 className="size-4" /></button>
+              </div>
+              {editingId === note.id ? (
+                <div className="space-y-2">
+                  <textarea autoFocus aria-label="Edit note" value={editingText} onChange={(event) => setEditingText(event.target.value)} maxLength={1000} rows={3} className="w-full border border-[#6A6F73] p-3 text-sm" />
+                  <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditingId(null)}>Cancel</Button><Button type="button" size="sm" disabled={busy || !editingText.trim()} onClick={() => void saveEdit(note)}>Save changes</Button></div>
+                </div>
+              ) : <p className="whitespace-pre-wrap pl-1 text-sm">{note.content}</p>}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1028,3 +1533,4 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
     </div>
   );
 }
+

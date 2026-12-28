@@ -268,6 +268,27 @@ class LectureProgress(UUIDTimeStampedModel):
         )
 
 
+class LectureNote(UUIDTimeStampedModel):
+    """A private, timestamped note belonging to one learner and lecture."""
+
+    learner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="lecture_notes",
+    )
+    lecture = models.ForeignKey(
+        CourseLecture, on_delete=models.CASCADE, related_name="learner_notes",
+    )
+    timestamp_seconds = models.PositiveIntegerField(default=0)
+    content = models.TextField()
+
+    class Meta:
+        ordering = ["lecture__section__order_index", "lecture__order_index", "timestamp_seconds", "created_at"]
+        indexes = [models.Index(fields=["learner", "lecture"], name="lms_note_learner_lecture_idx")]
+
+    def __str__(self):
+        return f"{self.learner_id} - {self.lecture.title} @ {self.timestamp_seconds}s"
+
+
 class LearningActivityEvent(UUIDTimeStampedModel):
     """Persistent, append-only record of real authenticated learner activity."""
 
@@ -370,8 +391,9 @@ class CourseReview(UUIDTimeStampedModel):
         related_name="course_reviews",
     )
     reviewer_name = models.CharField(max_length=150)
-    rating = models.PositiveSmallIntegerField(
-        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    rating = models.DecimalField(
+        max_digits=2, decimal_places=1,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
     )
     comment = models.TextField(blank=True)
 
@@ -389,6 +411,9 @@ class CourseQuestion(UUIDTimeStampedModel):
     course = models.ForeignKey(
         Course, on_delete=models.CASCADE, related_name="questions"
     )
+    lecture = models.ForeignKey(CourseLecture, null=True, blank=True, on_delete=models.SET_NULL, related_name="questions")
+    title = models.CharField(max_length=200, blank=True)
+    timestamp_seconds = models.PositiveIntegerField(default=0)
     student_name = models.CharField(max_length=150)
     student_email = models.EmailField(max_length=255, blank=True)
     question_text = models.TextField()
@@ -697,3 +722,4 @@ class PlatformSetting(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"Platform Settings ({self.site_name})"
+

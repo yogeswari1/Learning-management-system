@@ -243,6 +243,48 @@ export async function fetchSubscriptionHistory(): Promise<SubscriptionRecord[]> 
   return data.history;
 }
 
+export interface LearnerLectureNote {
+  id: string;
+  lecture_id: string;
+  timestamp_seconds: number;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function fetchCourseNotes(courseId: string): Promise<LearnerLectureNote[]> {
+  return requestJson(`${BASE}/courses/${encodeURIComponent(courseId)}/notes/`);
+}
+
+export function createCourseNote(courseId: string, payload: {
+  lecture_id: string;
+  timestamp_seconds: number;
+  content: string;
+}): Promise<LearnerLectureNote> {
+  return requestJson(`${BASE}/courses/${encodeURIComponent(courseId)}/notes/`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+}
+
+export function updateCourseNote(courseId: string, noteId: string, payload: {
+  timestamp_seconds?: number;
+  content?: string;
+}): Promise<LearnerLectureNote> {
+  return requestJson(`${BASE}/courses/${encodeURIComponent(courseId)}/notes/${encodeURIComponent(noteId)}/`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCourseNote(courseId: string, noteId: string): Promise<void> {
+  const response = await authenticatedFetch(`${BASE}/courses/${encodeURIComponent(courseId)}/notes/${encodeURIComponent(noteId)}/`, {
+    method: "DELETE", headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    const message = await parseErrorMessage(response, "Unable to delete this note.");
+    throw new ApiError(response.status, message);
+  }
+}
+
 export interface LearnerCourseContentResponse {
   course: {
     id: string;
@@ -352,4 +394,66 @@ export async function markLessonIncomplete(
     `${BASE}/courses/${courseId}/lectures/${lectureId}/progress/`,
     { method: "DELETE" }
   );
+}
+
+export interface LearnerCourseQuestion {
+  id: string; lecture_id: string | null; lecture_title: string | null; title: string;
+  question_text: string; timestamp_seconds: number; student_name: string; instructor_reply: string;
+  status: string; created_at: string; is_mine: boolean;
+}
+export const fetchCourseQuestions = (courseId: string) =>
+  requestJson<LearnerCourseQuestion[]>(`${BASE}/courses/${courseId}/questions/`);
+export const createCourseQuestion = (courseId: string, data: {lecture_id:string;title:string;question_text:string;timestamp_seconds:number}) =>
+  requestJson<LearnerCourseQuestion>(`${BASE}/courses/${courseId}/questions/`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+export const updateCourseQuestion = (courseId: string, id: string, data: {title:string;question_text:string}) =>
+  requestJson<LearnerCourseQuestion>(`${BASE}/courses/${courseId}/questions/${id}/`, {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+export async function deleteCourseQuestion(courseId: string, id: string) {
+  const response = await authenticatedFetch(`${BASE}/courses/${courseId}/questions/${id}/`, {method:"DELETE"});
+  if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response, "Unable to delete question."));
+}
+
+
+export interface LearnerCourseAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  instructor_name: string;
+  created_at: string;
+}
+
+export function fetchCourseAnnouncements(courseId: string): Promise<LearnerCourseAnnouncement[]> {
+  return requestJson(`${BASE}/courses/${encodeURIComponent(courseId)}/announcements/`);
+}
+
+
+
+export interface CourseReviewRecord {
+  id: string;
+  reviewer_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+  is_mine: boolean;
+}
+export interface CourseReviewSummary {
+  average_rating: number | null;
+  reviews_count: number;
+  distribution: Record<string, number>;
+  results: CourseReviewRecord[];
+  my_review: CourseReviewRecord | null;
+}
+export const fetchCourseReviews = (courseId: string) =>
+  requestJson<CourseReviewSummary>(`${BASE}/courses/${courseId}/reviews/`);
+export const createCourseReview = (courseId: string, rating: number, comment: string) =>
+  requestJson<CourseReviewRecord>(`${BASE}/courses/${courseId}/reviews/`, {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({rating, comment}),
+  });
+export const updateCourseReview = (courseId: string, reviewId: string, rating: number, comment: string) =>
+  requestJson<CourseReviewRecord>(`${BASE}/courses/${courseId}/reviews/${reviewId}/`, {
+    method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({rating, comment}),
+  });
+export async function deleteCourseReview(courseId: string, reviewId: string) {
+  const response = await authenticatedFetch(`${BASE}/courses/${courseId}/reviews/${reviewId}/`, {method:"DELETE"});
+  if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response,"Unable to delete review."));
 }

@@ -17,6 +17,10 @@ from .views import (
     LearnerSubscriptionCourseContentView,
     LearnerLectureProgressView,
     LearnerLectureActivityView,
+    LearnerLectureNoteView,
+    LearnerCourseQuestionView,
+    LearnerCourseAnnouncementView,
+    CourseReviewView,
 )
 
 app_name = "subscriptions"
@@ -87,6 +91,21 @@ urlpatterns = [
         "courses/<uuid:course_id>/lectures/<uuid:lecture_id>/activity/",
         LearnerLectureActivityView.as_view(),
         name="learner-lecture-activity",
+    ),
+    path("courses/<uuid:course_id>/reviews/", CourseReviewView.as_view(), name="course-reviews"),
+    path("courses/<uuid:course_id>/reviews/<uuid:review_id>/", CourseReviewView.as_view(), name="course-review-detail"),
+    path("courses/<uuid:course_id>/announcements/", LearnerCourseAnnouncementView.as_view(), name="learner-course-announcements"),
+    path("courses/<uuid:course_id>/questions/", LearnerCourseQuestionView.as_view(), name="learner-course-questions"),
+    path("courses/<uuid:course_id>/questions/<uuid:question_id>/", LearnerCourseQuestionView.as_view(), name="learner-course-question-detail"),
+    path(
+        "courses/<uuid:course_id>/notes/",
+        LearnerLectureNoteView.as_view(),
+        name="learner-course-notes",
+    ),
+    path(
+        "courses/<uuid:course_id>/notes/<uuid:note_id>/",
+        LearnerLectureNoteView.as_view(),
+        name="learner-course-note-detail",
     ),
     path(
         "courses/<uuid:course_id>/content/",
