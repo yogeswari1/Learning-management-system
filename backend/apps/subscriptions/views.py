@@ -21,6 +21,11 @@ from apps.lms.models import (
     LearningActivityEvent,
     LectureNote,
     LectureProgress,
+    LecturePlaybackProgress,
+    LectureProgress,
+    LecturePlaybackProgress,
+    LectureResource,
+    LectureCaption,
 )
 from apps.lms.serializers import CourseLectureSerializer
 from apps.lms.services import (
@@ -438,8 +443,18 @@ class LearnerLectureProgressView(APIView):
             )
 
             enrollment.progress_pct = progress
+
+            if total > 0 and completed_count >= total:
+                enrollment.status = CourseEnrollment.Status.COMPLETED
+            elif enrollment.status != CourseEnrollment.Status.CANCELLED:
+                enrollment.status = CourseEnrollment.Status.ACTIVE
+
             enrollment.save(
-                update_fields=["progress_pct", "updated_at"]
+                update_fields=[
+                    "progress_pct",
+                    "status",
+                    "updated_at",
+                ]
             )
 
             # Record persistent learning activity events on completion.
@@ -604,6 +619,102 @@ class LearnerLectureActivityView(APIView):
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class LearnerPlaybackProgressView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request, course_id):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        if not get_learner_course_access(request.user, course)[0]:
+            return Response(
+                {"detail": "Full course access required."},
+                status=403,
+            )
+
+        progress = LecturePlaybackProgress.objects.filter(
+            learner=request.user,
+            lecture__section__course=course,
+        )
+
+        lecture_id = request.query_params.get("lecture_id")
+
+        if lecture_id:
+            lecture = get_object_or_404(
+                CourseLecture,
+                id=lecture_id,
+                section__course=course,
+                lecture_type=CourseLecture.LectureType.VIDEO,
+            )
+
+            item = progress.filter(lecture=lecture).first()
+        else:
+            item = progress.order_by("-updated_at").first()
+
+        if not item:
+            return Response({
+                "lecture_id": None,
+                "position_seconds": 0,
+            })
+
+        return Response({
+            "lecture_id": str(item.lecture_id),
+            "position_seconds": item.position_seconds,
+        })
+
+    def put(self, request, course_id):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        if not get_learner_course_access(request.user, course)[0]:
+            return Response(
+                {"detail": "Full course access required."},
+                status=403,
+            )
+
+        data = PlaybackInput(data=request.data)
+        data.is_valid(raise_exception=True)
+
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=data.validated_data["lecture_id"],
+            section__course=course,
+            lecture_type=CourseLecture.LectureType.VIDEO,
+        )
+
+        if not lecture.video_url:
+            return Response(
+                {"detail": "Video unavailable."},
+                status=400,
+            )
+
+        item, _ = LecturePlaybackProgress.objects.update_or_create(
+            learner=request.user,
+            lecture=lecture,
+            defaults={
+                "position_seconds": data.validated_data[
+                    "position_seconds"
+                ],
+            },
+        )
+
+        return Response({
+            "lecture_id": str(item.lecture_id),
+            "position_seconds": item.position_seconds,
+        })
+
+
+class PlaybackInput(serializers.Serializer):
+    lecture_id = serializers.UUIDField()
+    position_seconds = serializers.IntegerField(min_value=0, max_value=2147483647)
 
 
 class LectureNoteSerializer(serializers.ModelSerializer):
@@ -903,15 +1014,23 @@ class LearnerSubscriptionCourseContentView(APIView):
             if not has_full_access:
                 lectures = lectures.filter(is_free_preview=True)
 
+            lecture_data = CourseLectureSerializer(
+                lectures,
+                many=True,
+            ).data
+
+            for lecture in lecture_data:
+                lecture.pop("resource_title", None)
+                lecture.pop("resource_url", None)
+
             sections_data.append({
                 "id": str(section.id),
                 "title": section.title,
                 "order_index": section.order_index,
-                "lectures": CourseLectureSerializer(
-                    lectures,
-                    many=True,
-                ).data,
+                "lectures": lecture_data,
             })
+
+        # Restore saved lesson progress only for authorized learners.
 
 
         # Restore saved lesson progress only for authorized learners.
@@ -1015,4 +1134,143 @@ class AdminSubscriptionPaymentSettingsView(APIView):
             "settings": serializer.data,
         })
 
+class LearnerLectureResourcesView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
 
+    def get(self, request, course_id, lecture_id):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        has_full_access, _, _ = get_learner_course_access(
+            request.user,
+            course,
+        )
+
+        if not has_full_access:
+            return Response(
+                {"detail": "Enrollment is required to access resources."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course=course,
+        )
+
+        resources = []
+
+        # Preserve the existing single resource.
+        if lecture.resource_url:
+            resources.append({
+                "id": f"legacy-{lecture.id}",
+                "title": lecture.resource_title or "Course Resource",
+                "resource_url": lecture.resource_url,
+                "order_index": 0,
+            })
+
+        # Return all newly added resources.
+        for resource in lecture.resources.all().order_by("order_index"):
+            resources.append({
+                "id": str(resource.id),
+                "title": resource.title,
+                "resource_url": resource.resource_url,
+                "order_index": resource.order_index,
+            })
+
+        return Response({
+            "lecture_id": str(lecture.id),
+            "resources": resources,
+        })
+
+class LearnerLectureCaptionsView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request, course_id, lecture_id):
+        course = get_object_or_404(
+            Course,
+            id=course_id,
+            status=Course.Status.PUBLISHED,
+        )
+
+        has_full_access, _, _ = get_learner_course_access(
+            request.user,
+            course,
+        )
+
+        if not has_full_access:
+            return Response(
+                {"detail": "Enrollment is required to access captions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course=course,
+            lecture_type=CourseLecture.LectureType.VIDEO,
+        )
+
+        captions = [
+            {
+                "id": str(caption.id),
+                "language_code": caption.language_code,
+                "language_name": caption.language_name,
+                "caption_url": caption.caption_url,
+            }
+            for caption in lecture.captions.all()
+        ]
+
+        return Response({
+            "lecture_id": str(lecture.id),
+            "captions": captions,
+        })
+
+class LearnerCourseCertificateView(APIView):
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request, course_id):
+        enrollment = (
+            CourseEnrollment.objects
+            .select_related("course")
+            .filter(
+                course_id=course_id,
+                learner=request.user,
+            )
+            .first()
+        )
+
+        if enrollment is None:
+            return Response(
+                {"detail": "Course enrollment not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if enrollment.status == CourseEnrollment.Status.CANCELLED:
+            return Response(
+                {"detail": "Certificate is unavailable."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (
+            enrollment.status != CourseEnrollment.Status.COMPLETED
+            or enrollment.progress_pct != 100
+        ):
+            return Response(
+                {"detail": "Complete all course lectures to unlock your certificate."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        return Response({
+            "id": str(enrollment.id),
+            "certificate_code": f"CERT-{str(enrollment.id)[:8].upper()}",
+            "learner_name": enrollment.learner_name,
+            "course_title": enrollment.course.title,
+            "course_id": str(enrollment.course_id),
+            "status": "issued",
+            "progress_percent": enrollment.progress_pct,
+            "issued_at": enrollment.updated_at.isoformat(),
+        })

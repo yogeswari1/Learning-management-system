@@ -14,7 +14,27 @@ from .models import (
     CourseQuestion,
     CourseReview,
     CourseSection,
+    LectureResource,
 )
+
+class LectureResourceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LectureResource
+        fields = (
+            "id",
+            "lecture",
+            "title",
+            "resource_url",
+            "order_index",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "lecture",
+            "created_at",
+            "updated_at",
+        )
 
 
 class CourseLectureSerializer(serializers.ModelSerializer):

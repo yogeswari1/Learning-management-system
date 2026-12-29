@@ -16,11 +16,15 @@ from .views import (
     SubscriptionHistoryView,
     LearnerSubscriptionCourseContentView,
     LearnerLectureProgressView,
+    LearnerPlaybackProgressView,
+    LearnerLectureResourcesView,
+    LearnerLectureCaptionsView,
     LearnerLectureActivityView,
     LearnerLectureNoteView,
     LearnerCourseQuestionView,
     LearnerCourseAnnouncementView,
     CourseReviewView,
+    LearnerCourseCertificateView,
 )
 
 app_name = "subscriptions"
@@ -92,6 +96,12 @@ urlpatterns = [
         LearnerLectureActivityView.as_view(),
         name="learner-lecture-activity",
     ),
+    path("courses/<uuid:course_id>/playback/", LearnerPlaybackProgressView.as_view(), name="learner-playback"),
+    path(
+        "courses/<uuid:course_id>/lectures/<uuid:lecture_id>/resources/",
+        LearnerLectureResourcesView.as_view(),
+        name="learner-lecture-resources",
+    ),
     path("courses/<uuid:course_id>/reviews/", CourseReviewView.as_view(), name="course-reviews"),
     path("courses/<uuid:course_id>/reviews/<uuid:review_id>/", CourseReviewView.as_view(), name="course-review-detail"),
     path("courses/<uuid:course_id>/announcements/", LearnerCourseAnnouncementView.as_view(), name="learner-course-announcements"),
@@ -111,5 +121,15 @@ urlpatterns = [
         "courses/<uuid:course_id>/content/",
         LearnerSubscriptionCourseContentView.as_view(),
         name="learner-course-content",
+    ),
+    path(
+        "courses/<uuid:course_id>/lectures/<uuid:lecture_id>/captions/",
+        LearnerLectureCaptionsView.as_view(),
+        name="learner-lecture-captions",
+    ),
+    path(
+        "courses/<uuid:course_id>/certificate/",
+        LearnerCourseCertificateView.as_view(),
+        name="learner-course-certificate",
     ),
 ]

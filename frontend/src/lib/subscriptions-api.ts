@@ -457,3 +457,84 @@ export async function deleteCourseReview(courseId: string, reviewId: string) {
   const response = await authenticatedFetch(`${BASE}/courses/${courseId}/reviews/${reviewId}/`, {method:"DELETE"});
   if (!response.ok) throw new ApiError(response.status, await parseErrorMessage(response,"Unable to delete review."));
 }
+
+
+
+export interface LearnerPlaybackPosition { lecture_id: string | null; position_seconds: number }
+export function fetchPlaybackPosition(
+  courseId: string,
+  lectureId?: string
+): Promise<LearnerPlaybackPosition> {
+  const query = lectureId
+    ? `?lecture_id=${encodeURIComponent(lectureId)}`
+    : "";
+
+  return requestJson(
+    `${BASE}/courses/${encodeURIComponent(courseId)}/playback/${query}`
+  );
+}
+
+export interface LearnerLectureCaption {
+  id: string;
+  language_code: string;
+  language_name: string;
+  caption_url: string;
+}
+
+export interface LearnerLectureCaptionsResponse {
+  lecture_id: string;
+  captions: LearnerLectureCaption[];
+}
+
+export function fetchLectureCaptions(
+  courseId: string,
+  lectureId: string
+): Promise<LearnerLectureCaptionsResponse> {
+  return requestJson(
+    `${BASE}/courses/${encodeURIComponent(courseId)}/lectures/${encodeURIComponent(lectureId)}/captions/`
+  );
+}
+
+export function savePlaybackPosition(courseId: string, lectureId: string, position: number): Promise<LearnerPlaybackPosition> {
+  return requestJson(`${BASE}/courses/${encodeURIComponent(courseId)}/playback/`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({lecture_id: lectureId, position_seconds: Math.max(0, Math.floor(position))})});
+}
+
+export interface LearnerLectureResource {
+  id: string;
+  title: string;
+  resource_url: string;
+  order_index: number;
+}
+
+export interface LearnerLectureResourcesResponse {
+  lecture_id: string;
+  resources: LearnerLectureResource[];
+}
+
+export function fetchLectureResources(
+  courseId: string,
+  lectureId: string
+): Promise<LearnerLectureResourcesResponse> {
+  return requestJson(
+    `${BASE}/courses/${encodeURIComponent(courseId)}/lectures/${encodeURIComponent(lectureId)}/resources/`
+  );
+}
+
+export interface LearnerCourseCertificate {
+  id: string;
+  certificate_code: string;
+  learner_name: string;
+  course_title: string;
+  course_id: string;
+  status: "issued";
+  progress_percent: number;
+  issued_at: string;
+}
+
+export function fetchCourseCertificate(
+  courseId: string
+): Promise<LearnerCourseCertificate> {
+  return requestJson(
+    `${BASE}/courses/${encodeURIComponent(courseId)}/certificate/`
+  );
+}

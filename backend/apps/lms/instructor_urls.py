@@ -25,6 +25,8 @@ from .views import (
     InstructorSectionDeleteView,
     InstructorSectionListCreateView,
     InstructorStudentsAndReviewsView,
+    InstructorLectureResourceListCreateView,
+    InstructorLectureResourceDeleteView,
 )
 
 app_name = "instructor_lms"
@@ -117,5 +119,15 @@ urlpatterns = [
         "notifications/mark-read/",
         InstructorNotificationMarkReadView.as_view(),
         name="notifications-mark-read",
+    ),
+    path(
+        "lectures/<uuid:lecture_id>/resources/",
+        InstructorLectureResourceListCreateView.as_view(),
+        name="lecture-resources",
+    ),
+    path(
+        "lectures/<uuid:lecture_id>/resources/<uuid:resource_id>/",
+        InstructorLectureResourceDeleteView.as_view(),
+        name="lecture-resource-delete",
     ),
 ]

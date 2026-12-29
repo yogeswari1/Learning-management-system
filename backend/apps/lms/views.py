@@ -30,6 +30,7 @@ from .models import (
     InstructorMessageThread,
     InstructorNotification,
     InstructorPerformanceAnalytics,
+    LectureResource,
 )
 from .serializers import (
     CourseAnnouncementSerializer,
@@ -43,6 +44,7 @@ from .serializers import (
     CourseSectionSerializer,
     CourseSerializer,
     PublicCourseCatalogSerializer,
+    LectureResourceSerializer,
 )
 
 
@@ -570,6 +572,55 @@ class InstructorLectureDeleteView(APIView):
             CourseLecture, id=lecture_id, section__course__instructor=request.user
         )
         lecture.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+class InstructorLectureResourceListCreateView(APIView):
+    permission_classes = [IsApprovedInstructor]
+
+    def get(self, request, lecture_id):
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course__instructor=request.user,
+        )
+
+        resources = lecture.resources.all()
+
+        return Response(
+            LectureResourceSerializer(resources, many=True).data
+        )
+
+    def post(self, request, lecture_id):
+        lecture = get_object_or_404(
+            CourseLecture,
+            id=lecture_id,
+            section__course__instructor=request.user,
+        )
+
+        serializer = LectureResourceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        resource = serializer.save(lecture=lecture)
+
+        return Response(
+            LectureResourceSerializer(resource).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class InstructorLectureResourceDeleteView(APIView):
+    permission_classes = [IsApprovedInstructor]
+
+    def delete(self, request, lecture_id, resource_id):
+        resource = get_object_or_404(
+            LectureResource,
+            id=resource_id,
+            lecture_id=lecture_id,
+            lecture__section__course__instructor=request.user,
+        )
+
+        resource.delete()
+
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -16,6 +16,8 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Trophy,
+  X,
   Play,
   PlayCircle,
 } from "lucide-react";
@@ -24,6 +26,7 @@ import { useEmployeeLearningTracker } from "@/hooks/useEmployeeLearningTracker";
 
 import { CodingExerciseWorkspace } from "@/components/courses/CodingExerciseWorkspace";
 import { CourseRatingPanel } from "@/components/courses/CourseRatingPanel";
+import { CourseVideoPlayer } from "@/components/courses/CourseVideoPlayer";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +42,14 @@ import { computeEnrollmentStats } from "@/data/learnerDemoData";
 
 import {
   fetchLearnerCourseContent,
+  fetchPlaybackPosition,
+  fetchLectureCaptions,
+  type LearnerLectureCaption,
+  fetchLectureResources,
+  type LearnerLectureResource,
+  fetchCourseCertificate,
+  type LearnerCourseCertificate,
+  savePlaybackPosition,
   fetchCourseAnnouncements, type LearnerCourseAnnouncement,
   fetchCourseQuestions, createCourseQuestion, updateCourseQuestion, deleteCourseQuestion,
   type LearnerCourseQuestion,
@@ -72,6 +83,7 @@ export function LearnerCoursePlayerPage() {
   if (backendCourseId) {
     return (
       <BackendCoursePlayer
+        key={backendCourseId}
         courseId={backendCourseId}
         routeCourseId={courseId}
       />
@@ -82,6 +94,26 @@ export function LearnerCoursePlayerPage() {
 }
 
 const VIDEO_PROGRESS_MILESTONES = [25, 50, 75, 90, 100] as const;
+
+type PlaybackCache = { latest: string | null; positions: Record<string, number> };
+function readPlaybackCache(courseId: string): PlaybackCache {
+  try {
+    const value = sessionStorage.getItem(`lms:playback:${courseId}`);
+    if (!value) return { latest: null, positions: {} };
+    const parsed = JSON.parse(value) as PlaybackCache;
+    return parsed && typeof parsed.positions === "object" && parsed.positions
+      ? parsed : { latest: null, positions: {} };
+  } catch { return { latest: null, positions: {} }; }
+}
+function cachePlayback(courseId: string, lectureId: string, seconds: number) {
+  try {
+    const cache = readPlaybackCache(courseId);
+    cache.latest = lectureId;
+    cache.positions[lectureId] = seconds;
+    sessionStorage.setItem(`lms:playback:${courseId}`, JSON.stringify(cache));
+  } catch { /* storage may be disabled */ }
+}
+
 
 function BackendCoursePlayer({
   courseId,
@@ -95,7 +127,36 @@ function BackendCoursePlayer({
   const [savingLectureId, setSavingLectureId] =
     useState<string | null>(null);
   const [progressError, setProgressError] = useState("");
+  const [certificate, setCertificate] =
+   useState<LearnerCourseCertificate | null>(null);
+
+  const [certificateLoading, setCertificateLoading] =
+    useState(false);
+
+  const [certificateError, setCertificateError] =
+    useState("");
+  const [ratingOpen, setRatingOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [autoplayNext, setAutoplayNext] = useState(false);
+  const autoplayTarget = useRef<string | null>(null);
+  const resumeSeek = useRef<{lectureId: string; seconds: number} | null>(null);
+  const restoringLectureId = useRef<string | null>(null);
+  const latestPlayback = useRef<{lectureId: string; seconds: number} | null>(null);
+  const lastSaved = useRef<{lectureId: string; seconds: number; at: number} | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const lectureSwitchRequest = useRef(0);
+  const [captions, setCaptions] = useState<LearnerLectureCaption[]>([]);
+  const [captionsLoading, setCaptionsLoading] = useState(false);
+  const [captionsError, setCaptionsError] = useState("");
+  const [resourceState, setResourceState] = useState<{
+    lectureId: string;
+    items: LearnerLectureResource[];
+    loading: boolean;
+    error: string;
+  } | null>(null);
+  const [noteRequest, setNoteRequest] = useState<{ lectureId: string; seconds: number; id: number } | null>(null);
+  const noteRequestId = useRef(0);
+  const completedRef = useRef<string[]>([]);
   const pendingNoteSeek = useRef<{ lectureId: string; seconds: number } | null>(null);
   const [courseDetails, setCourseDetails] = useState<CourseRecord | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(true);
@@ -129,32 +190,54 @@ function BackendCoursePlayer({
     setLoading(true);
     setError("");
 
-    fetchLearnerCourseContent(courseId)
-      .then((result) => {
-        if (active) {
-          setContent(result);
-          setSelectedLectureId(
-            result.sections[0]?.lectures[0]?.id ?? null
-          );
+    async function loadCourse() {
+      try {
+        const result = await fetchLearnerCourseContent(courseId);
+        if (!active) return;
+        const allLectures = result.sections.flatMap((section) => section.lectures);
+        const first = allLectures[0];
+        const cache = readPlaybackCache(courseId);
+        let selected = allLectures.find(item => item.id === cache.latest && item.lecture_type === "video" && Boolean(item.video_url)) ?? first;
+        let savedPosition = selected ? cache.positions[selected.id] ?? 0 : 0;
+
+        if (result.has_full_access) {
+          try {
+            const saved = await fetchPlaybackPosition(courseId);
+            if (!active) return;
+            const savedLecture = allLectures.find((item) =>
+              item.id === saved.lecture_id && item.lecture_type === "video" && Boolean(item.video_url)
+            );
+            if (savedLecture) {
+              selected = savedLecture;
+              if (!result.completed_lecture_ids.includes(savedLecture.id)) {
+                savedPosition = Math.max(0, Number(saved.position_seconds) || 0);
+              }
+            }
+          } catch (cause: unknown) {
+            if (!active) return;
+            console.error("Unable to load playback position; using this tab's saved position", cause);
+          }
         }
-      })
-      .catch((cause: unknown) => {
+        if (!active) return;
+        if (selected?.lecture_type === "video" && selected.video_url) {
+          restoringLectureId.current = selected.id;
+          resumeSeek.current = { lectureId: selected.id, seconds: savedPosition };
+        }
+        // Publish content only after the playback lookup finishes, so a zero-time
+        // event from the first rendered video cannot overwrite the saved position.
+        setSelectedLectureId(selected?.id ?? null);
+        setContent(result);
+      } catch (cause: unknown) {
         if (active) {
           setContent(null);
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Unable to load course content."
-          );
+          setError(cause instanceof Error ? cause.message : "Unable to load course content.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+      }
+    }
+    void loadCourse();
+    return () => { active = false; };
   }, [courseId]);
 
   useEffect(() => {
@@ -191,6 +274,102 @@ function BackendCoursePlayer({
 
   const completedLectureIds =
     content?.completed_lecture_ids ?? [];
+  completedRef.current = completedLectureIds;
+
+  useEffect(() => {
+    let alive = true;
+    setCaptions([]);
+    setCaptionsError("");
+    if (!activeLecture?.id || activeLecture.lecture_type !== "video" || !activeLecture.video_url) {
+      setCaptionsLoading(false);
+      return () => { alive = false; };
+    }
+    setCaptionsLoading(true);
+    fetchLectureCaptions(courseId, activeLecture.id)
+      .then(result => { if (alive) setCaptions(result.captions); })
+      .catch((error: unknown) => { if (alive) setCaptionsError(error instanceof Error ? error.message : "Unable to load captions."); })
+      .finally(() => { if (alive) setCaptionsLoading(false); });
+    return () => { alive = false; };
+  }, [courseId, activeLecture?.id, activeLecture?.lecture_type, activeLecture?.video_url]);
+
+
+  const resourceLectureId = activeLecture?.id;
+  const canLoadResources = Boolean(content?.has_full_access);
+
+  useEffect(() => {
+    if (!resourceLectureId || !canLoadResources) {
+      setResourceState(null);
+      return;
+    }
+
+    let active = true;
+    setResourceState({
+      lectureId: resourceLectureId,
+      items: [],
+      loading: true,
+      error: "",
+    });
+
+    void fetchLectureResources(courseId, resourceLectureId)
+      .then((result) => {
+        if (!active) return;
+        if (result.lecture_id !== resourceLectureId) {
+          throw new Error("Received resources for a different lecture.");
+        }
+        setResourceState({
+          lectureId: resourceLectureId,
+          items: result.resources,
+          loading: false,
+          error: "",
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setResourceState({
+          lectureId: resourceLectureId,
+          items: [],
+          loading: false,
+          error: cause instanceof Error
+            ? cause.message
+            : "Unable to load lecture resources.",
+        });
+      });
+
+    return () => { active = false; };
+  }, [courseId, resourceLectureId, canLoadResources]);
+
+  function persistPlayback(lectureId: string, seconds: number, force = false) {
+    if (!content?.has_full_access || !Number.isFinite(seconds) || restoringLectureId.current === lectureId) return;
+    const position = Math.max(0, Math.floor(seconds));
+    // Ignore initial zero events. A deliberate restart can be saved after playback advances.
+    if (position === 0) return;
+    cachePlayback(courseId, lectureId, position);
+    latestPlayback.current = {lectureId, seconds: position};
+    const previous = lastSaved.current;
+    if (previous?.lectureId === lectureId && (previous.seconds === position || (!force && Date.now() - previous.at < 5000))) return;
+    lastSaved.current = {lectureId, seconds: position, at: Date.now()};
+    const id = courseId;
+    saveQueue.current = saveQueue.current
+  .catch(() => {})
+  .then(async () => {
+    await savePlaybackPosition(id, lectureId, position);
+  })
+  .catch(() => {
+    if (
+      lastSaved.current?.lectureId === lectureId &&
+      lastSaved.current.seconds === position
+    ) {
+      lastSaved.current = null;
+    }
+  });
+  }
+
+  useEffect(() => () => {
+    const last = latestPlayback.current;
+    if (last) persistPlayback(last.lectureId, last.seconds, true);
+    latestPlayback.current = null;
+    lastSaved.current = null;
+  }, [courseId]);
 
   function resetVideoTrackingForLecture(lectureId: string) {
     if (playbackRef.current.lectureId !== lectureId) {
@@ -254,6 +433,8 @@ function BackendCoursePlayer({
     }
     playbackRef.current.lastTime = currentTime;
 
+    if (restoringLectureId.current === lectureId) return;
+    persistPlayback(lectureId, currentTime);
     const watched = playbackRef.current.accumulatedSeconds;
     const startThreshold =
       duration > 0
@@ -284,29 +465,81 @@ function BackendCoursePlayer({
     }
   }
 
-  function handleSelectLecture(lecture: (typeof lectures)[number]) {
+  function navigateLecture(direction: -1 | 1, autoplay = false) {
+    const index = lectures.findIndex((lecture) => lecture.id === activeLecture?.id);
+    const next = lectures[index + direction];
+    if (!next) return;
+    if (autoplay && (next.lecture_type !== "video" || !next.video_url)) return;
+    handleSelectLecture(next, autoplay);
+  }
+
+  async function handleSelectLecture(lecture: (typeof lectures)[number], autoplay = false) {
+    if (activeLecture?.id === lecture.id && !pendingNoteSeek.current) return;
+    const requestId = ++lectureSwitchRequest.current;
+    const previousLecture = activeLecture;
+    const previousVideo = videoRef.current;
+    if (previousLecture && previousLecture.id !== lecture.id && previousVideo && !previousVideo.ended) {
+      previousVideo.pause();
+      persistPlayback(previousLecture.id, previousVideo.currentTime, true);
+    }
+    const isVideo = lecture.lecture_type === "video" && Boolean(lecture.video_url);
+    const hasPendingNote = pendingNoteSeek.current?.lectureId === lecture.id;
+    if (!hasPendingNote) pendingNoteSeek.current = null;
+    let savedPosition = readPlaybackCache(courseId).positions[lecture.id] ?? 0;
+    if (isVideo && content?.has_full_access && !hasPendingNote) {
+      try {
+        await saveQueue.current;
+        if (requestId !== lectureSwitchRequest.current) return;
+        const saved = await fetchPlaybackPosition(courseId, lecture.id);
+        if (requestId !== lectureSwitchRequest.current) return;
+        if (saved.lecture_id === lecture.id && !completedRef.current.includes(lecture.id)) {
+          savedPosition = Math.max(0, Number(saved.position_seconds) || 0);
+        }
+      } catch (cause: unknown) {
+        if (requestId !== lectureSwitchRequest.current) return;
+        console.error("Unable to restore playback position; using this tab's saved position", cause);
+        setProgressError("Server playback lookup failed. Using the saved position from this tab.");
+      }
+    }
+    if (requestId !== lectureSwitchRequest.current) return;
+    resumeSeek.current = null;
+    if (isVideo) {
+      restoringLectureId.current = lecture.id;
+      if (!hasPendingNote) resumeSeek.current = { lectureId: lecture.id, seconds: savedPosition };
+    } else {
+      restoringLectureId.current = null;
+    }
+    autoplayTarget.current = autoplay ? lecture.id : null;
     setSelectedLectureId(lecture.id);
     resetVideoTrackingForLecture(lecture.id);
-    // Do not treat video selection or initial load as meaningful learning.
-    // For non-video lectures, explicit click into a different lecture counts as starting it.
-    if (
-      content?.has_full_access &&
-      lecture.id !== activeLecture?.id &&
-      (lecture.lecture_type !== "video" || !lecture.video_url)
-    ) {
-      sendLectureStarted(lecture.id, 0);
-    }
+    if (content?.has_full_access && lecture.id !== previousLecture?.id && !isVideo) sendLectureStarted(lecture.id, 0);
   }
 
   function applyPendingNoteSeek(lectureId: string, video: HTMLVideoElement) {
-    const pending = pendingNoteSeek.current;
-    if (!pending || pending.lectureId !== lectureId || video.readyState < 1) return;
-    const seconds = Number.isFinite(video.duration)
-      ? Math.min(pending.seconds, Math.max(0, video.duration))
-      : pending.seconds;
-    video.currentTime = seconds;
-    pendingNoteSeek.current = null;
+    if (video.readyState < 1) return;
+    const note = pendingNoteSeek.current;
+    const resume = resumeSeek.current;
+    if (note?.lectureId === lectureId) {
+      const target = Number.isFinite(video.duration) ? Math.min(note.seconds, Math.max(0, video.duration)) : note.seconds;
+      video.currentTime = Math.max(0, target);
+      pendingNoteSeek.current = null;
+      resumeSeek.current = null;
+    } else if (resume?.lectureId === lectureId) {
+      const target = Number.isFinite(video.duration) ? Math.min(resume.seconds, Math.max(0, video.duration - 0.25)) : resume.seconds;
+      video.currentTime = Math.max(0, target);
+      resumeSeek.current = null;
+    } else if (restoringLectureId.current !== lectureId) {
+      return;
+    }
+    restoringLectureId.current = null;
   }
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (selectedLectureId && video && restoringLectureId.current === selectedLectureId) {
+      applyPendingNoteSeek(selectedLectureId, video);
+    }
+  }, [selectedLectureId]);
 
   function navigateToNote(note: Pick<LearnerLectureNote, "lecture_id" | "timestamp_seconds">) {
     const lecture = lectures.find((item) => item.id === note.lecture_id);
@@ -316,7 +549,7 @@ function BackendCoursePlayer({
       pendingNoteSeek.current = { lectureId: lecture.id, seconds: note.timestamp_seconds };
     }
     if (lecture.id !== activeLecture?.id) {
-      handleSelectLecture(lecture);
+      void handleSelectLecture(lecture);
     } else if (videoRef.current) {
       applyPendingNoteSeek(lecture.id, videoRef.current);
     }
@@ -359,8 +592,22 @@ function BackendCoursePlayer({
     }
   }
 
+  async function openCertificate() {
+    setCertificateLoading(true);
+    setCertificateError("");
+    setCertificate(null);
+    try {
+      const result = await fetchCourseCertificate(courseId);
+      setCertificate(result);
+    } catch (cause: unknown) {
+      setCertificateError(cause instanceof Error ? cause.message : "Unable to load certificate.");
+    } finally {
+      setCertificateLoading(false);
+    }
+  }
+
   if (loading) {
-    return <p className="p-6 text-sm text-[#64748B]">Loading course content…</p>;
+    return <p className="p-6 text-sm text-[#64748B]">Loading course content�</p>;
   }
 
   if (error || !content) {
@@ -383,6 +630,36 @@ function BackendCoursePlayer({
 
   return (
     <div className="space-y-4">
+      {certificate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setCertificate(null)}>
+          <section role="dialog" aria-modal="true" aria-label="Course certificate" onClick={(event) => event.stopPropagation()} className="relative w-full max-w-2xl bg-white p-8 text-center text-slate-900 shadow-2xl sm:p-12">
+            <button type="button" aria-label="Close certificate" onClick={() => setCertificate(null)} className="absolute right-3 top-3 rounded-full p-2 hover:bg-slate-100"><X className="size-5" /></button>
+            <Trophy className="mx-auto mb-4 size-12 text-[#A435F0]" />
+            <h2 className="text-2xl font-bold sm:text-3xl">Certificate of Completion</h2>
+            <p className="mt-8 text-sm text-slate-600">This certificate is presented to</p>
+            <p className="mt-2 text-2xl font-bold">{certificate.learner_name}</p>
+            <p className="mt-6 text-sm text-slate-600">For successfully completing</p>
+            <p className="mt-2 text-lg font-semibold">{certificate.course_title}</p>
+            <p className="mt-8 text-xs text-slate-600">{certificate.certificate_code}</p>
+            <p className="mt-2 text-xs text-slate-600">Issued: {new Date(certificate.issued_at).toLocaleDateString()}</p>
+            <Button type="button" variant="outline" className="mt-6" onClick={() => setCertificate(null)}>Close</Button>
+          </section>
+        </div>
+      )}
+      {ratingOpen && content.has_full_access && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setRatingOpen(false)} onKeyDown={(event) => { if (event.key === "Escape") setRatingOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="rating-dialog-title" className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto bg-white text-[#2d2f31] shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <button type="button" aria-label="Close rating" onClick={() => setRatingOpen(false)} className="absolute right-4 top-4 rounded-full p-2 hover:bg-slate-100"><X className="size-5" /></button>
+            <div className="border-b border-slate-200 px-6 py-8 text-center sm:px-10">
+              <h2 id="rating-dialog-title" className="text-2xl font-bold">How would you rate this course?</h2>
+              <p className="mt-2 text-sm text-slate-600">Your feedback helps other learners and improves the course.</p>
+            </div>
+            <div className="px-6 py-6 sm:px-10">
+              <CourseRatingPanel key={`rating-${courseId}`} courseId={courseId} editable />
+            </div>
+          </section>
+        </div>
+      )}
       <div className="flex flex-col justify-between gap-3 rounded-xl bg-[#171717] px-5 py-4 text-white sm:flex-row sm:items-center">
         <div className="space-y-1">
           <Link
@@ -405,20 +682,31 @@ function BackendCoursePlayer({
         </div>
 
         {content.has_full_access && (
-          <div className="flex flex-col gap-2">
-            <button type="button" className="text-sm font-semibold text-white underline" onClick={() => document.getElementById("leave-rating-trigger")?.click()}>☆ Leave a rating</button>
-          <div className="min-w-[180px] space-y-1">
-            <p className="text-sm font-semibold">
-              {content.progress_percent ?? 0}% complete
-            </p>
-            <p className="text-xs text-slate-300">
-              {content.completed_lessons ?? 0} of{" "}
-              {content.total_lessons ?? 0} lessons completed
-            </p>
-            <ProgressBar
-              value={content.progress_percent ?? 0}
-            />
-          </div>
+          <div className="flex items-center gap-5 sm:gap-7">
+            <button type="button" className="text-sm font-semibold text-white underline underline-offset-4 hover:text-[#C0C4FC]" onClick={() => setRatingOpen(true)}>Leave a rating</button>
+            <details className="group relative">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full border-2", (content.progress_percent ?? 0) >= 100 ? "border-[#C0C4FC] bg-[#C0C4FC] text-[#171717]" : "border-white text-white")}>
+                  <Trophy className="size-5" />
+                </span>
+                <span>{(content.progress_percent ?? 0) >= 100 ? "Get certificate" : "Your progress"}</span>
+                <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="absolute right-0 top-full z-30 mt-3 w-72 border border-slate-300 bg-white p-4 text-[#2d2f31] shadow-xl">
+                <p className="font-bold">{content.completed_lessons ?? 0} of {content.total_lessons ?? 0} complete.</p>
+                <p className="mt-1 text-sm text-slate-600">{content.progress_percent ?? 0}% complete</p>
+                <ProgressBar value={content.progress_percent ?? 0} />
+                {(content.progress_percent ?? 0) >= 100 ? (
+                  <Button type="button" className="mt-4 w-full bg-[#6D28D9] font-bold text-white hover:bg-[#5B21B6]" disabled={certificateLoading} onClick={(event) => {
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    void openCertificate();
+                  }}>{certificateLoading ? "Loading..." : "Get certificate"}</Button>
+                ) : (
+                  <p className="mt-4 border-t border-slate-200 pt-3 text-sm font-semibold text-slate-500">Finish course to get your certificate</p>
+                )}
+              </div>
+            </details>
+            {certificateError && <p role="alert" className="text-xs text-red-300">{certificateError}</p>}
           </div>
         )}
       </div>
@@ -428,43 +716,54 @@ function BackendCoursePlayer({
           <Card className="overflow-hidden border-[#E2E8F0] bg-white py-0">
             {activeLecture?.lecture_type === "video" &&
             activeLecture.video_url ? (
-              <video
+              <CourseVideoPlayer
                 key={activeLecture.id}
-                ref={videoRef}
-                onLoadedMetadata={(event) => applyPendingNoteSeek(activeLecture.id, event.currentTarget)}
-                className="aspect-video w-full bg-black"
-                controls
-                preload="metadata"
+                videoRef={videoRef}
                 src={activeLecture.video_url}
-                onPlay={(event) => {
-                  resetVideoTrackingForLecture(activeLecture.id);
-                  playbackRef.current.lastTime = event.currentTarget.currentTime;
+                title={activeLecture.title}
+                autoplay={autoplayTarget.current === activeLecture.id}
+                captions={captions}
+                captionsLoading={captionsLoading}
+                captionsError={captionsError}
+                onPause={(video) => persistPlayback(activeLecture.id, video.currentTime, true)}
+                onAddNote={() => {
+                  setLearningTab("notes");
+                  setNoteRequest({ lectureId: activeLecture.id, seconds: Math.max(0, Math.floor(videoRef.current?.currentTime ?? 0)), id: ++noteRequestId.current });
                 }}
-                onSeeked={(event) => {
+                autoplayNext={autoplayNext}
+                onAutoplayNextChange={setAutoplayNext}
+                hasPrevious={lectures.findIndex((lecture) => lecture.id === activeLecture.id) > 0}
+                hasNext={lectures.findIndex((lecture) => lecture.id === activeLecture.id) < lectures.length - 1}
+                onPrevious={() => navigateLecture(-1)}
+                onNext={() => navigateLecture(1)}
+                onLoadedMetadata={(video) => applyPendingNoteSeek(activeLecture.id, video)}
+                onPlay={(video) => {
                   resetVideoTrackingForLecture(activeLecture.id);
-                  playbackRef.current.lastTime = event.currentTarget.currentTime;
+                  playbackRef.current.lastTime = video.currentTime;
                 }}
-                onTimeUpdate={(event) =>
-                  handleVideoTimeUpdate(activeLecture.id, event.currentTarget)
-                }
-                onEnded={() => handleVideoEnded(activeLecture.id)}
-              >
-                Your browser does not support video playback.
-              </video>
-            ) : (
+                onSeeked={(video) => {
+                  resetVideoTrackingForLecture(activeLecture.id);
+                  playbackRef.current.lastTime = video.currentTime;
+                  if (!pendingNoteSeek.current && restoringLectureId.current !== activeLecture.id) persistPlayback(activeLecture.id, video.currentTime, true);
+                }}
+                onTimeUpdate={(video) => handleVideoTimeUpdate(activeLecture.id, video)}
+                onEnded={() => {
+                  handleVideoEnded(activeLecture.id);
+                  if (autoplayNext) navigateLecture(1, true);
+                }}
+              />
+                        ) : !activeLecture ? (
               <div className="flex aspect-video items-center justify-center bg-[#171717] p-6 text-center text-sm text-white">
-                {activeLecture
-                  ? "This lecture does not have a video stream."
-                  : content.has_full_access
-                    ? "Course lessons have not been added yet."
-                    : "No free-preview lessons are available."}
+                {content.has_full_access
+                  ? "Course lessons have not been added yet."
+                  : "No free-preview lessons are available."}
               </div>
-            )}
+            ) : null}
             {activeLecture && (
               <CardContent className="space-y-3 p-5">
                 <div>
                   <p className="text-xs text-[#64748B]">
-                    {activeLecture.sectionTitle} ·{" "}
+                    {activeLecture.sectionTitle} �{" "}
                     {activeLecture.duration_minutes} minutes
                   </p>
                   <h2 className="mt-1 text-base font-bold text-[#171717]">
@@ -472,9 +771,9 @@ function BackendCoursePlayer({
                   </h2>
                 </div>
                 {activeLecture.content_summary && (
-                  <p className="text-sm leading-relaxed text-[#64748B]">
+                  <div className="whitespace-pre-wrap break-words text-sm leading-7 text-[#334155]">
                     {activeLecture.content_summary}
-                  </p>
+                  </div>
                 )}
                 {content.has_full_access && (
                   <div className="space-y-2">
@@ -509,16 +808,37 @@ function BackendCoursePlayer({
                   </div>
                 )}
 
-                {activeLecture.resource_url && (
-                  <a
-                    className="text-sm font-semibold text-[#6D28D9] underline"
-                    href={activeLecture.resource_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => sendLectureStarted(activeLecture.id, 0)}
-                  >
-                    {activeLecture.resource_title || "Open lecture resource"}
-                  </a>
+                {content.has_full_access && (
+                  <section className="space-y-3 border-t border-[#E2E8F0] pt-4" aria-label="Lecture resources">
+                    <h3 className="text-sm font-bold text-[#171717]">Resources</h3>
+                    {(!resourceState || resourceState.lectureId !== activeLecture.id || resourceState.loading) ? (
+                      <p role="status" className="text-sm text-[#64748B]">Loading resources...</p>
+                    ) : resourceState.error ? (
+                      <p role="alert" className="text-sm text-red-600">{resourceState.error}</p>
+                    ) : resourceState.items.length === 0 ? (
+                      <p className="text-sm text-[#64748B]">No resources available for this lecture.</p>
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {resourceState.items.map((resource) => (
+                          <div key={resource.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-white p-4">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-[#171717]">{resource.title}</p>
+                              <p className="text-xs text-[#64748B]">Course resource</p>
+                            </div>
+                            <a
+                              href={resource.resource_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 text-sm font-semibold text-[#6D28D9] hover:underline"
+                              onClick={() => sendLectureStarted(activeLecture.id, 0)}
+                            >
+                              Open ↗
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 )}
               </CardContent>
             )}
@@ -554,6 +874,7 @@ function BackendCoursePlayer({
                   lectures={lectures}
                   getCurrentTimestamp={() => Math.max(0, Math.floor(videoRef.current?.currentTime ?? 0))}
                   onNavigate={navigateToNote}
+                  noteRequest={noteRequest}
                 />
               ) : (
                 <p className="bg-white p-8 text-sm text-[#64748B]">Select a lecture to start taking notes.</p>
@@ -581,7 +902,7 @@ function BackendCoursePlayer({
             <CardContent className="space-y-5 p-5">
               {detailsLoading ? (
                 <p className="text-sm text-[#64748B]" role="status">
-                  Loading course overview…
+                  Loading course overview�
                 </p>
               ) : detailsError ? (
                 <p className="text-sm text-[#64748B]" role="status">
@@ -752,7 +1073,7 @@ function CourseAnnouncementsPanel({ courseId }: { courseId: string }) {
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold text-slate-900">{item.title}</h3>
                   <p className="mt-1 text-sm text-slate-500">
-                    {item.instructor_name} · {new Date(item.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                    {item.instructor_name} � {new Date(item.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
                   </p>
                   <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.body}</p>
                 </div>
@@ -807,7 +1128,7 @@ function CourseQuestionsPanel({courseId, activeLectureId, getTimestamp, onNaviga
       <div className="flex gap-2"><Button disabled={busy||!title.trim()||!body.trim()||(!editing&&!activeLectureId)} onClick={submit}>{editing?"Save changes":"Post question"}</Button>{editing&&<Button variant="outline" onClick={()=>{setEditing(null);setTitle("");setBody("");}}>Cancel</Button>}</div>
     </div>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
-    {loading?<p role="status">Loading questions…</p>:visible.length===0?<p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{search || scope !== "all" ? "No matching questions. Try another search or filter." : "No questions yet. Be the first to start a discussion."}</p>:visible.map(q=><article key={q.id} className="space-y-3 rounded-lg border border-slate-200 p-4">
+    {loading?<p role="status">Loading questions�</p>:visible.length===0?<p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{search || scope !== "all" ? "No matching questions. Try another search or filter." : "No questions yet. Be the first to start a discussion."}</p>:visible.map(q=><article key={q.id} className="space-y-3 rounded-lg border border-slate-200 p-4">
       <h3 className="font-semibold">{q.title||q.question_text}</h3>
       {q.title&&<p className="whitespace-pre-wrap">{q.question_text}</p>}
       <p className="text-sm text-slate-500">{q.student_name} | {new Date(q.created_at).toLocaleDateString()} | {q.status}</p>
@@ -832,12 +1153,13 @@ function CourseQuestionsPanel({courseId, activeLectureId, getTimestamp, onNaviga
   </section>;
 }
 
-function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimestamp, onNavigate }: {
+function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimestamp, onNavigate, noteRequest }: {
   courseId: string;
   activeLectureId: string;
   lectures: Array<{ id: string; title: string }>;
   getCurrentTimestamp: () => number;
   onNavigate: (note: LearnerLectureNote) => void;
+  noteRequest: { lectureId: string; seconds: number; id: number } | null;
 }) {
   const [notes, setNotes] = useState<LearnerLectureNote[]>([]);
   const [loading, setLoading] = useState(true);
@@ -873,6 +1195,12 @@ function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimes
     setDraft("");
     setComposerOpen(false);
   }, [activeLectureId]);
+
+  useEffect(() => {
+    if (!noteRequest || noteRequest.lectureId !== activeLectureId) return;
+    setCapturedAt(noteRequest.seconds);
+    setComposerOpen(true);
+  }, [noteRequest, activeLectureId]);
 
   const lectureTitles = new Map(lectures.map((lecture) => [lecture.id, lecture.title]));
   const lectureOrder = new Map(lectures.map((lecture, index) => [lecture.id, index]));
@@ -958,7 +1286,7 @@ function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimes
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void addNote(); } }}
-            placeholder="Write your note here…"
+            placeholder="Write your note here�"
             maxLength={1000}
             rows={4}
             className="w-full resize-y border border-[#6A6F73] p-3 text-sm focus:outline-2 focus:outline-[#6D28D9]"
@@ -967,7 +1295,7 @@ function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimes
             <span className="text-xs text-[#6A6F73]">{draft.length}/1000</span>
             <div className="flex gap-2">
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setDraft(""); setCapturedAt(null); setComposerOpen(false); }}>Cancel</Button>
-              <Button type="button" size="sm" disabled={busy || loading || !!loadError || !draft.trim()} onClick={() => void addNote()}>{busy && !editingId ? "Saving…" : "Save note"}</Button>
+              <Button type="button" size="sm" disabled={busy || loading || !!loadError || !draft.trim()} onClick={() => void addNote()}>{busy && !editingId ? "Saving�" : "Save note"}</Button>
             </div>
           </div>
         </div>
@@ -986,7 +1314,7 @@ function CourseNotesPanel({ courseId, activeLectureId, lectures, getCurrentTimes
 
       {actionError && <p role="alert" className="text-sm text-red-600">{actionError}</p>}
       {loading ? (
-        <p role="status" className="text-sm text-[#6A6F73]">Loading notes…</p>
+        <p role="status" className="text-sm text-[#6A6F73]">Loading notes�</p>
       ) : loadError ? (
         <div className="space-y-2"><p role="alert" className="text-sm text-red-600">{loadError}</p><Button type="button" size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>Retry</Button></div>
       ) : orderedNotes.length === 0 ? (
@@ -1089,7 +1417,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
       return [
         {
           id: `live-intro-${liveCourse.id}`,
-          title: `${liveCourse.title} — Course Overview`,
+          title: `${liveCourse.title} � Course Overview`,
           durationLabel: `${Math.max(15, liveCourse.duration_minutes ?? 30)}m`,
           completed: false,
         },
@@ -1253,7 +1581,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                   )}
                 </button>
                 <p className="text-[11px] font-bold tracking-wider text-[#DDD6FE] uppercase">
-                  Lesson {safeIndex + 1} of {curriculumItems.length} ·{" "}
+                  Lesson {safeIndex + 1} of {curriculumItems.length} �{" "}
                   {activeLesson.durationLabel}
                 </p>
                 <h2 className="mt-1.5 max-w-xl text-base font-bold sm:text-xl">
@@ -1448,7 +1776,7 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
                               {idx + 1}. {ex.lesson_title || ex.title}
                             </p>
                             <p className="text-[11px] text-[#64748B]">
-                              {ex.language.toUpperCase()} · {ex.difficulty} · {ex.max_score} pts
+                              {ex.language.toUpperCase()} � {ex.difficulty} � {ex.max_score} pts
                             </p>
                           </div>
                         </div>
@@ -1533,4 +1861,3 @@ function DemoCoursePlayer({ courseId }: { courseId: string }) {
     </div>
   );
 }
-

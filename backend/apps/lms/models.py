@@ -150,6 +150,54 @@ class CourseLecture(UUIDTimeStampedModel):
     def __str__(self) -> str:
         return self.title
 
+class LectureResource(UUIDTimeStampedModel):
+    """Downloadable resources attached to a course lecture."""
+
+    lecture = models.ForeignKey(
+        CourseLecture,
+        on_delete=models.CASCADE,
+        related_name="resources",
+    )
+
+    title = models.CharField(max_length=180)
+
+    resource_url = models.URLField(max_length=500)
+
+    order_index = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["order_index", "created_at"]
+
+    def __str__(self) -> str:
+        return self.title
+
+class LectureCaption(UUIDTimeStampedModel):
+    """WebVTT caption tracks attached to a video lecture."""
+
+    lecture = models.ForeignKey(
+        CourseLecture,
+        on_delete=models.CASCADE,
+        related_name="captions",
+    )
+
+    language_code = models.CharField(max_length=20)
+
+    language_name = models.CharField(max_length=100)
+
+    caption_url = models.URLField(max_length=500)
+
+    class Meta:
+        ordering = ["language_name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lecture", "language_code"],
+                name="unique_lecture_caption_language",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.lecture.title} - {self.language_name}"
+
 
 class CourseAssessment(UUIDTimeStampedModel):
     """Assessment / quiz configured for an Instructor course."""
@@ -266,6 +314,16 @@ class LectureProgress(UUIDTimeStampedModel):
             f"{self.enrollment.learner_email} - "
             f"{self.lecture.title}"
         )
+
+
+class LecturePlaybackProgress(UUIDTimeStampedModel):
+    """Last video position for a learner, independent of completion."""
+    learner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="video_playback_progress")
+    lecture = models.ForeignKey(CourseLecture, on_delete=models.CASCADE, related_name="playback_progress")
+    position_seconds = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["learner", "lecture"], name="unique_learner_lecture_playback")]
 
 
 class LectureNote(UUIDTimeStampedModel):
@@ -722,4 +780,3 @@ class PlatformSetting(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"Platform Settings ({self.site_name})"
-
