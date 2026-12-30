@@ -1,6 +1,9 @@
 import type {
+  SaFinancialTransaction,
+  SaInstructorPayout,
   SaPermissionActionSet,
   SaPermissionCategory,
+  SaRefundRequest,
   SaStoreState,
 } from "@/super-admin/types";
 
@@ -83,7 +86,216 @@ export function createDefaultSettings(): SaStoreState["settings"] {
   };
 }
 
+function makeTxn(
+  id: string,
+  referenceCode: string,
+  channel: SaFinancialTransaction["channel"],
+  status: SaFinancialTransaction["status"],
+  payerName: string,
+  payerEmail: string,
+  grossAmountInr: number,
+  commissionPct: number,
+  occurredAt: string,
+  paymentMethod: SaFinancialTransaction["paymentMethod"],
+  extra: Partial<SaFinancialTransaction>
+): SaFinancialTransaction {
+  const platformCommissionInr = Math.round(grossAmountInr * (commissionPct / 100) * 100) / 100;
+  const instructorEarningInr = Math.round((grossAmountInr - platformCommissionInr) * 100) / 100;
+  return {
+    id,
+    referenceCode,
+    channel,
+    status,
+    payerName,
+    payerEmail,
+    description: extra.description ?? extra.courseTitle ?? extra.planName ?? "Platform transaction",
+    grossAmountUsd: grossAmountInr,
+    platformCommissionPct: commissionPct,
+    platformCommissionUsd: platformCommissionInr,
+    instructorEarningUsd: instructorEarningInr,
+    currency: "INR",
+    paymentMethod,
+    occurredAt,
+    isSimulated: true,
+    source: "demo",
+    ...extra,
+  };
+}
+
+export function createDefaultFinancialSeed(): {
+  transactions: SaFinancialTransaction[];
+  refundRequests: SaRefundRequest[];
+  instructorPayouts: SaInstructorPayout[];
+} {
+  // Simulated Indian market (INR) pricing & commission policy:
+  // - Organization Plans (monthly): Free ₹0, Basic Growth ₹14,999, Premium Pro ₹39,999, Enterprise Scale ₹1,25,000
+  // - Individual Plans: Personal Monthly ₹1,499, Personal Annual ₹11,999
+  // - Individual Courses: CRS-101 ₹4,999, CRS-102 ₹5,999, CRS-104 ₹4,499, CRS-107 ₹2,499
+  // - Commission policy: Individual course 30% platform / 70% instructor; Individual sub 65% / 35%; Org sub 80% / 20%.
+  const transactions: SaFinancialTransaction[] = [
+    // July 2026
+    makeTxn("txn-01", "TXN-2026-0701", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-07-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-02", "TXN-2026-0702", "org_subscription", "completed", "Veridian Tech Institute", "ops@veridiantech.example", 39999, 80, "2026-07-18", "bank_transfer", { organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-03", "TXN-2026-0703", "individual_course", "completed", "Kavya Nair", "kavya.nair@marketplace.example", 2499, 30, "2026-07-22", "upi", { userId: "usr-stu-7", courseId: "crs-107", courseTitle: "Product Design & UX Systems for Modern Web Apps", instructorId: "usr-ins-2", instructorName: "Priya Subramanian", description: "Individual course purchase" }),
+    makeTxn("txn-04", "TXN-2026-0704", "individual_subscription", "completed", "Ritu Malhotra", "ritu.m@marketplace.example", 1499, 65, "2026-07-26", "upi", { planName: "HRX Personal Plan", description: "Personal Plan monthly billing" }),
+
+    // August 2026
+    makeTxn("txn-05", "TXN-2026-0801", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-08-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-06", "TXN-2026-0802", "org_subscription", "completed", "Apex Digital University", "admin@apexdigital.example", 39999, 80, "2026-08-22", "bank_transfer", { organizationId: "org-apex", organizationName: "Apex Digital University", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-07", "TXN-2026-0803", "individual_course", "completed", "Kavya Nair", "kavya.nair@marketplace.example", 4999, 30, "2026-08-01", "card", { userId: "usr-stu-7", courseId: "crs-101", courseTitle: "Enterprise Full-Stack Engineering with React & Django", instructorId: "usr-ins-1", instructorName: "Dr. Arvind Deshmukh", description: "Individual course purchase" }),
+    makeTxn("txn-08", "TXN-2026-0804", "individual_subscription", "completed", "Devika Rao", "devika.r@marketplace.example", 1499, 65, "2026-08-11", "upi", { planName: "HRX Personal Plan", description: "Personal Plan monthly billing" }),
+    makeTxn("txn-09", "TXN-2026-0805", "org_subscription", "completed", "Solstice Cloud Labs", "team@solsticecloud.example", 14999, 80, "2026-08-28", "bank_transfer", { organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", planName: "Basic Growth", description: "Basic Growth monthly renewal" }),
+
+    // September 2026
+    makeTxn("txn-10", "TXN-2026-0901", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-09-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-11", "TXN-2026-0902", "org_subscription", "completed", "Veridian Tech Institute", "ops@veridiantech.example", 39999, 80, "2026-09-18", "bank_transfer", { organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-12", "TXN-2026-0903", "individual_course", "completed", "Suresh Kumar", "suresh.k@marketplace.example", 5999, 30, "2026-09-09", "card", { courseId: "crs-102", courseTitle: "AWS Solutions Architecture & Zero-Trust Networking", instructorId: "usr-ins-2", instructorName: "Priya Subramanian", description: "Individual course purchase" }),
+    makeTxn("txn-13", "TXN-2026-0904", "individual_subscription", "completed", "Kiran Patel", "kiran.p@marketplace.example", 11999, 65, "2026-09-21", "card", { planName: "HRX Personal Annual", description: "Personal Annual subscription" }),
+
+    // October 2026
+    makeTxn("txn-14", "TXN-2026-1001", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-10-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-15", "TXN-2026-1002", "org_subscription", "completed", "Apex Digital University", "admin@apexdigital.example", 39999, 80, "2026-10-22", "bank_transfer", { organizationId: "org-apex", organizationName: "Apex Digital University", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-16", "TXN-2026-1003", "individual_course", "completed", "Arjun Mehta", "arjun.mehta@learner.example", 4999, 30, "2026-10-10", "upi", { userId: "usr-stu-8", courseId: "crs-101", courseTitle: "Enterprise Full-Stack Engineering with React & Django", instructorId: "usr-ins-1", instructorName: "Dr. Arvind Deshmukh", description: "Individual course purchase" }),
+    makeTxn("txn-17", "TXN-2026-1004", "individual_course", "completed", "Ananya Sharma", "ananya.sharma@learner.example", 2499, 30, "2026-10-18", "card", { userId: "usr-stu-1", courseId: "crs-107", courseTitle: "Product Design & UX Systems for Modern Web Apps", instructorId: "usr-ins-2", instructorName: "Priya Subramanian", description: "Individual course purchase" }),
+    makeTxn("txn-18", "TXN-2026-1005", "individual_subscription", "completed", "Meghna Joshi", "meghna.j@marketplace.example", 1499, 65, "2026-10-27", "upi", { planName: "HRX Personal Plan", description: "Personal Plan monthly billing" }),
+    makeTxn("txn-19", "TXN-2026-1006", "individual_course", "refunded", "Nitin Verma", "nitin.v@marketplace.example", 4499, 30, "2026-10-20", "card", { courseId: "crs-104", courseTitle: "Application Security & OWASP Defense Lab", instructorId: "usr-ins-3", instructorName: "Vikramjeet Singh", description: "Refunded due to outdated lab credentials" }),
+
+    // November 2026
+    makeTxn("txn-20", "TXN-2026-1101", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-11-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-21", "TXN-2026-1102", "org_subscription", "completed", "Veridian Tech Institute", "ops@veridiantech.example", 39999, 80, "2026-11-18", "bank_transfer", { organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-22", "TXN-2026-1103", "org_subscription", "failed", "Solstice Cloud Labs", "team@solsticecloud.example", 14999, 80, "2026-11-30", "card", { organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", planName: "Basic Growth", description: "Card authorization declined on renewal" }),
+    makeTxn("txn-23", "TXN-2026-1104", "individual_course", "completed", "Aarav Kulkarni", "aarav.k@marketplace.example", 4999, 30, "2026-11-12", "upi", { courseId: "crs-101", courseTitle: "Enterprise Full-Stack Engineering with React & Django", instructorId: "usr-ins-1", instructorName: "Dr. Arvind Deshmukh", description: "Individual course purchase" }),
+    makeTxn("txn-24", "TXN-2026-1105", "individual_subscription", "completed", "Tanvi Deshmukh", "tanvi.d@marketplace.example", 11999, 65, "2026-11-24", "upi", { planName: "HRX Personal Annual", description: "Personal Annual subscription" }),
+
+    // December 2026 (current month & last 7 days)
+    makeTxn("txn-25", "TXN-2026-1201", "org_subscription", "completed", "HRX Academy Global", "academy@hrxsoftware.example", 125000, 80, "2026-12-15", "invoice", { organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planName: "Enterprise Scale", description: "Enterprise Scale monthly renewal" }),
+    makeTxn("txn-26", "TXN-2026-1202", "org_subscription", "completed", "Veridian Tech Institute", "ops@veridiantech.example", 39999, 80, "2026-12-18", "bank_transfer", { organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planName: "Premium Pro", description: "Premium Pro monthly renewal" }),
+    makeTxn("txn-27", "TXN-2026-1203", "org_subscription", "completed", "Apex Digital University", "admin@apexdigital.example", 39999, 80, "2026-12-22", "bank_transfer", { organizationId: "org-apex", organizationName: "Apex Digital University", planName: "Premium Pro", description: "Premium Pro early renewal" }),
+    makeTxn("txn-28", "TXN-2026-1204", "individual_course", "completed", "Rohan Iyer", "rohan.iyer@marketplace.example", 5999, 30, "2026-12-08", "upi", { courseId: "crs-102", courseTitle: "AWS Solutions Architecture & Zero-Trust Networking", instructorId: "usr-ins-2", instructorName: "Priya Subramanian", description: "Individual course purchase" }),
+    makeTxn("txn-29", "TXN-2026-1205", "individual_course", "completed", "Sneha Banerjee", "sneha.b@marketplace.example", 4999, 30, "2026-12-26", "upi", { courseId: "crs-101", courseTitle: "Enterprise Full-Stack Engineering with React & Django", instructorId: "usr-ins-1", instructorName: "Dr. Arvind Deshmukh", description: "Individual course purchase" }),
+    makeTxn("txn-30", "TXN-2026-1206", "individual_subscription", "completed", "Pranav Nair", "pranav.n@marketplace.example", 11999, 65, "2026-12-27", "card", { planName: "HRX Personal Annual", description: "Personal Annual subscription" }),
+    makeTxn("txn-31", "TXN-2026-1207", "individual_course", "completed", "Zoya Khan", "zoya.k@marketplace.example", 2499, 30, "2026-12-28", "upi", { courseId: "crs-107", courseTitle: "Product Design & UX Systems for Modern Web Apps", instructorId: "usr-ins-2", instructorName: "Priya Subramanian", description: "Individual course purchase" }),
+    makeTxn("txn-32", "TXN-2026-1208", "org_subscription", "pending", "Nexus Skill Foundry", "hello@nexusfoundry.example", 14999, 80, "2026-12-29", "bank_transfer", { organizationId: "org-nexus", organizationName: "Nexus Skill Foundry", planName: "Basic Growth", description: "Manual bank transfer awaiting verification" }),
+  ];
+
+  const refundRequests: SaRefundRequest[] = [
+    {
+      id: "ref-1",
+      refundCode: "REF-2026-001",
+      transactionId: "txn-19",
+      transactionRef: "TXN-2026-1006",
+      channel: "individual_course",
+      learnerName: "Nitin Verma",
+      learnerEmail: "nitin.v@marketplace.example",
+      courseTitle: "Application Security & OWASP Defense Lab",
+      amountUsd: 4499,
+      reason: "Lab credentials in Module 4 were expired during active study window.",
+      status: "processed",
+      requestedAt: "2026-10-24",
+      resolvedAt: "2026-10-26",
+      isSimulated: true,
+      source: "demo",
+    },
+    {
+      id: "ref-2",
+      refundCode: "REF-2026-002",
+      transactionId: "txn-28",
+      transactionRef: "TXN-2026-1204",
+      channel: "individual_course",
+      learnerName: "Rohan Iyer",
+      learnerEmail: "rohan.iyer@marketplace.example",
+      courseTitle: "AWS Solutions Architecture & Zero-Trust Networking",
+      amountUsd: 5999,
+      reason: "Duplicate UPI checkout submitted on personal and work accounts.",
+      status: "pending",
+      requestedAt: "2026-12-23",
+      isSimulated: true,
+      source: "demo",
+    },
+    {
+      id: "ref-3",
+      refundCode: "REF-2026-003",
+      transactionId: "txn-30",
+      transactionRef: "TXN-2026-1206",
+      channel: "individual_subscription",
+      learnerName: "Pranav Nair",
+      learnerEmail: "pranav.n@marketplace.example",
+      amountUsd: 11999,
+      reason: "Learner joined an organization team plan and requested annual refund.",
+      status: "pending",
+      requestedAt: "2026-12-28",
+      isSimulated: true,
+      source: "demo",
+    },
+    {
+      id: "ref-4",
+      refundCode: "REF-2026-004",
+      transactionId: "txn-16",
+      transactionRef: "TXN-2026-1003",
+      channel: "individual_course",
+      learnerName: "Arjun Mehta",
+      learnerEmail: "arjun.mehta@learner.example",
+      courseTitle: "Enterprise Full-Stack Engineering with React & Django",
+      amountUsd: 4999,
+      reason: "Outside 30-day refund window after 72% completion.",
+      status: "rejected",
+      requestedAt: "2026-11-28",
+      resolvedAt: "2026-11-30",
+      isSimulated: true,
+      source: "demo",
+    },
+  ];
+
+  // Each instructor payout matches actual completed/held course sales (30% platform fee / 70% net payout)
+  const makePayout = (
+    id: string,
+    payoutCode: string,
+    instructorId: string,
+    instructorName: string,
+    instructorEmail: string,
+    periodLabel: string,
+    coursesSold: number,
+    grossSalesInr: number,
+    status: SaInstructorPayout["status"],
+    scheduledDate: string,
+    method: SaInstructorPayout["method"],
+    paidAt?: string
+  ): SaInstructorPayout => {
+    const platformFeeInr = Math.round(grossSalesInr * 0.3 * 100) / 100;
+    const netPayoutInr = Math.round((grossSalesInr - platformFeeInr) * 100) / 100;
+    return {
+      id,
+      payoutCode,
+      instructorId,
+      instructorName,
+      instructorEmail,
+      periodLabel,
+      coursesSold,
+      grossSalesUsd: grossSalesInr,
+      platformFeeUsd: platformFeeInr,
+      netPayoutUsd: netPayoutInr,
+      status,
+      scheduledDate,
+      ...(paidAt ? { paidAt } : {}),
+      method,
+      isSimulated: true,
+      source: "demo",
+    };
+  };
+
+  const instructorPayouts: SaInstructorPayout[] = [
+    makePayout("pay-1", "PAY-2026-1101", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Nov 2026", 1, 4999, "paid", "2026-12-05", "bank_transfer", "2026-12-05"),
+    makePayout("pay-2", "PAY-2026-1102", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Nov 2026", 2, 8498, "paid", "2026-12-05", "bank_transfer", "2026-12-05"),
+    makePayout("pay-3", "PAY-2026-1201", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Dec 2026", 1, 4999, "pending", "2027-01-05", "bank_transfer"),
+    makePayout("pay-4", "PAY-2026-1202", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Dec 2026", 2, 8498, "pending", "2027-01-05", "bank_transfer"),
+    makePayout("pay-5", "PAY-2026-1203", "usr-ins-3", "Vikramjeet Singh", "vikram.s@apexdigital.example", "Dec 2026", 1, 4499, "on_hold", "2027-01-05", "bank_transfer"),
+  ];
+
+  return { transactions, refundRequests, instructorPayouts };
+}
+
 export function createInitialSuperAdminState(): SaStoreState {
+  const financialSeed = createDefaultFinancialSeed();
   return {
     version: SA_STORAGE_VERSION,
     activePrototypeRoleId: "role-super-admin",
@@ -358,8 +570,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "published",
         enrollmentCount: 642,
         completionRate: 78,
-        price: 149,
-        currency: "USD",
+        price: 4999,
+        currency: "INR",
         createdAt: "2025-11-12",
         updatedAt: "2026-12-14",
         reviewHistory: [
@@ -385,8 +597,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "published",
         enrollmentCount: 418,
         completionRate: 71,
-        price: 179,
-        currency: "USD",
+        price: 5999,
+        currency: "INR",
         createdAt: "2026-01-24",
         updatedAt: "2026-12-10",
         reviewHistory: [
@@ -412,8 +624,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "pending",
         enrollmentCount: 0,
         completionRate: 0,
-        price: 199,
-        currency: "USD",
+        price: 6999,
+        currency: "INR",
         createdAt: "2026-12-15",
         updatedAt: "2026-12-20",
         reviewHistory: [],
@@ -437,8 +649,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "published",
         enrollmentCount: 184,
         completionRate: 62,
-        price: 129,
-        currency: "USD",
+        price: 4499,
+        currency: "INR",
         createdAt: "2026-06-03",
         updatedAt: "2026-12-19",
         reportedReason: "Two students reported outdated lab credentials in Module 4.",
@@ -465,8 +677,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "pending",
         enrollmentCount: 0,
         completionRate: 0,
-        price: 159,
-        currency: "USD",
+        price: 5499,
+        currency: "INR",
         createdAt: "2026-12-08",
         updatedAt: "2026-12-18",
         reviewHistory: [],
@@ -490,8 +702,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "unpublished",
         enrollmentCount: 0,
         completionRate: 0,
-        price: 89,
-        currency: "USD",
+        price: 2999,
+        currency: "INR",
         createdAt: "2026-11-28",
         updatedAt: "2026-12-11",
         reviewHistory: [],
@@ -514,8 +726,8 @@ export function createInitialSuperAdminState(): SaStoreState {
         publicationStatus: "published",
         enrollmentCount: 2,
         completionRate: 73,
-        price: 59,
-        currency: "USD",
+        price: 2499,
+        currency: "INR",
         createdAt: "2026-07-02",
         updatedAt: "2026-12-12",
         reviewHistory: [
@@ -582,21 +794,21 @@ export function createInitialSuperAdminState(): SaStoreState {
     ],
     plans: [
       { id: "plan-free", code: "PLN-FREE", name: "Free Starter", description: "Evaluation sandbox tier for onboarding small pilot teams.", tier: "Free", monthlyPriceUsd: 0, durationDays: 30, maxUsers: 100, maxCourses: 5, storageGb: 10, features: ["Up to 100 learners", "5 published courses", "Basic reporting", "Community support"], status: "active", assignedOrgsCount: 1 },
-      { id: "plan-basic", code: "PLN-BASIC", name: "Basic Growth", description: "Essential multi-cohort tier for growing institutes.", tier: "Basic", monthlyPriceUsd: 199, durationDays: 365, maxUsers: 500, maxCourses: 25, storageGb: 100, features: ["Up to 500 learners", "25 published courses", "Certificate tracking", "Email support"], status: "active", assignedOrgsCount: 2 },
-      { id: "plan-premium", code: "PLN-PREM", name: "Premium Pro", description: "Expanded capacity with analytics exports and priority SLA.", tier: "Premium", monthlyPriceUsd: 499, durationDays: 365, maxUsers: 2500, maxCourses: 100, storageGb: 500, features: ["Up to 2,500 learners", "100 courses", "Analytics exports", "Priority SLA support"], status: "active", assignedOrgsCount: 2 },
-      { id: "plan-enterprise", code: "PLN-ENT", name: "Enterprise Scale", description: "Full governance suite for large organizations.", tier: "Enterprise", monthlyPriceUsd: 1299, durationDays: 365, maxUsers: 25000, maxCourses: 500, storageGb: 2500, features: ["Unlimited cohorts", "Custom governance roles", "Dedicated audit exports", "24/7 enterprise support"], status: "active", assignedOrgsCount: 1 },
+      { id: "plan-basic", code: "PLN-BASIC", name: "Basic Growth", description: "Essential multi-cohort tier for growing institutes.", tier: "Basic", monthlyPriceUsd: 14999, durationDays: 365, maxUsers: 500, maxCourses: 25, storageGb: 100, features: ["Up to 500 learners", "25 published courses", "Certificate tracking", "Email support"], status: "active", assignedOrgsCount: 2 },
+      { id: "plan-premium", code: "PLN-PREM", name: "Premium Pro", description: "Expanded capacity with analytics exports and priority SLA.", tier: "Premium", monthlyPriceUsd: 39999, durationDays: 365, maxUsers: 2500, maxCourses: 100, storageGb: 500, features: ["Up to 2,500 learners", "100 courses", "Analytics exports", "Priority SLA support"], status: "active", assignedOrgsCount: 2 },
+      { id: "plan-enterprise", code: "PLN-ENT", name: "Enterprise Scale", description: "Full governance suite for large organizations.", tier: "Enterprise", monthlyPriceUsd: 125000, durationDays: 365, maxUsers: 25000, maxCourses: 500, storageGb: 2500, features: ["Unlimited cohorts", "Custom governance roles", "Dedicated audit exports", "24/7 enterprise support"], status: "active", assignedOrgsCount: 1 },
     ],
     subscriptions: [
-      { id: "subscr-1", subscriptionCode: "SUB-HRX-001", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planId: "plan-enterprise", planName: "Enterprise Scale", tier: "Enterprise", status: "active", startDate: "2025-01-15", renewalDate: "2027-01-28", monthlyFeeUsd: 1299, autoRenew: true, seatsUsed: 5, seatsLimit: 25000, isSimulated: true },
-      { id: "subscr-2", subscriptionCode: "SUB-VRD-002", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planId: "plan-premium", planName: "Premium Pro", tier: "Premium", status: "active", startDate: "2025-04-08", renewalDate: "2027-04-08", monthlyFeeUsd: 499, autoRenew: true, seatsUsed: 4, seatsLimit: 2500, isSimulated: true },
-      { id: "subscr-3", subscriptionCode: "SUB-APX-003", organizationId: "org-apex", organizationName: "Apex Digital University", planId: "plan-premium", planName: "Premium Pro", tier: "Premium", status: "expiring", startDate: "2025-07-22", renewalDate: "2027-01-05", monthlyFeeUsd: 499, autoRenew: false, seatsUsed: 4, seatsLimit: 2500, isSimulated: true },
-      { id: "subscr-4", subscriptionCode: "SUB-SOL-004", organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", planId: "plan-basic", planName: "Basic Growth", tier: "Basic", status: "expired", startDate: "2025-09-10", renewalDate: "2026-11-30", monthlyFeeUsd: 199, autoRenew: false, seatsUsed: 2, seatsLimit: 500, isSimulated: true },
+      { id: "subscr-1", subscriptionCode: "SUB-HRX-001", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", planId: "plan-enterprise", planName: "Enterprise Scale", tier: "Enterprise", status: "active", startDate: "2025-01-15", renewalDate: "2027-01-28", monthlyFeeUsd: 125000, autoRenew: true, seatsUsed: 5, seatsLimit: 25000, isSimulated: true },
+      { id: "subscr-2", subscriptionCode: "SUB-VRD-002", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", planId: "plan-premium", planName: "Premium Pro", tier: "Premium", status: "active", startDate: "2025-04-08", renewalDate: "2027-04-08", monthlyFeeUsd: 39999, autoRenew: true, seatsUsed: 4, seatsLimit: 2500, isSimulated: true },
+      { id: "subscr-3", subscriptionCode: "SUB-APX-003", organizationId: "org-apex", organizationName: "Apex Digital University", planId: "plan-premium", planName: "Premium Pro", tier: "Premium", status: "expiring", startDate: "2025-07-22", renewalDate: "2027-01-05", monthlyFeeUsd: 39999, autoRenew: false, seatsUsed: 4, seatsLimit: 2500, isSimulated: true },
+      { id: "subscr-4", subscriptionCode: "SUB-SOL-004", organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", planId: "plan-basic", planName: "Basic Growth", tier: "Basic", status: "expired", startDate: "2025-09-10", renewalDate: "2026-11-30", monthlyFeeUsd: 14999, autoRenew: false, seatsUsed: 2, seatsLimit: 500, isSimulated: true },
       { id: "subscr-5", subscriptionCode: "SUB-NXS-005", organizationId: "org-nexus", organizationName: "Nexus Skill Foundry", planId: "plan-basic", planName: "Basic Growth", tier: "Basic", status: "trial", startDate: "2026-12-14", renewalDate: "2027-01-14", monthlyFeeUsd: 0, autoRenew: false, seatsUsed: 0, seatsLimit: 500, isSimulated: true },
       { id: "subscr-6", subscriptionCode: "SUB-ORN-006", organizationId: "org-orion", organizationName: "Orion Data Academy", planId: "plan-free", planName: "Free Starter", tier: "Free", status: "trial", startDate: "2026-12-18", renewalDate: "2027-01-18", monthlyFeeUsd: 0, autoRenew: false, seatsUsed: 0, seatsLimit: 100, isSimulated: true },
     ],
     subscriptionHistory: [
-      { id: "sh-1", subscriptionId: "subscr-1", organizationName: "HRX Academy Global", action: "assigned", toPlan: "Enterprise Scale", amountUsd: 1299, performedBy: "Enterprise Super Admin", timestamp: "2025-01-15 10:00", notes: "Initial simulated enterprise assignment." },
-      { id: "sh-2", subscriptionId: "subscr-2", organizationName: "Veridian Tech Institute", action: "changed", fromPlan: "Basic Growth", toPlan: "Premium Pro", amountUsd: 499, performedBy: "Enterprise Super Admin", timestamp: "2026-04-08 09:30", notes: "Simulated upgrade for increased seat allocation." },
+      { id: "sh-1", subscriptionId: "subscr-1", organizationName: "HRX Academy Global", action: "assigned", toPlan: "Enterprise Scale", amountUsd: 125000, performedBy: "Enterprise Super Admin", timestamp: "2025-01-15 10:00", notes: "Initial simulated enterprise assignment." },
+      { id: "sh-2", subscriptionId: "subscr-2", organizationName: "Veridian Tech Institute", action: "changed", fromPlan: "Basic Growth", toPlan: "Premium Pro", amountUsd: 39999, performedBy: "Enterprise Super Admin", timestamp: "2026-04-08 09:30", notes: "Simulated upgrade for increased seat allocation." },
       { id: "sh-3", subscriptionId: "subscr-4", organizationName: "Solstice Cloud Labs", action: "expired", toPlan: "Basic Growth", amountUsd: 0, performedBy: "System Scheduler (Simulated)", timestamp: "2026-12-01 00:05", notes: "Term elapsed without simulated renewal." },
     ],
     tickets: [
@@ -791,6 +1003,9 @@ export function createInitialSuperAdminState(): SaStoreState {
       { id: "imp-1", fileName: "q4_org_directory_sample.json", entityType: "Organizations", recordsCount: 6, status: "completed", importedAt: "2026-12-01 10:15", notes: "Validated sample organization seed (demonstration record)." },
     ],
     settings: createDefaultSettings(),
+    transactions: financialSeed.transactions,
+    refundRequests: financialSeed.refundRequests,
+    instructorPayouts: financialSeed.instructorPayouts,
     adminPreferences: {
       displayName: "Enterprise Super Admin",
       email: "superadmin@hrxsoftware.example",

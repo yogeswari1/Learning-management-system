@@ -35,7 +35,7 @@ export async function tryFetchLiveDashboardOverview(): Promise<LiveDashboardSumm
       activeLearners: typeof data.active_learners === "number" ? data.active_learners : undefined,
       completionRate: typeof data.completion_rate === "number" ? data.completion_rate : undefined,
       totalRevenue: typeof data.total_revenue === "number" ? data.total_revenue : undefined,
-      currency: typeof data.currency === "string" ? data.currency : "USD",
+      currency: typeof data.currency === "string" ? data.currency : "INR",
       isLive: true,
     };
   } catch {
@@ -158,7 +158,7 @@ function mapReviewCourseRow(row: Record<string, unknown>): SaCourseRecord {
     enrollmentCount: Number(row.enrollments_count ?? row.enrollment_count ?? 0),
     completionRate: Number(row.completion_rate ?? 0),
     price: Number(row.price ?? 0),
-    currency: String(row.currency ?? "USD"),
+    currency: String(row.currency ?? "INR"),
     createdAt: String(row.created_at ?? "").slice(0, 10),
     updatedAt: String(row.updated_at ?? "").slice(0, 10),
     reviewNotes: typeof row.review_notes === "string" && row.review_notes.trim() ? row.review_notes : undefined,

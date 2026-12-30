@@ -4,19 +4,19 @@
  */
 
 .sa-portal {
-  --sa-bg: #f4f6fb;
+  --sa-bg: #f8fafc;
   --sa-surface: #ffffff;
   --sa-surface-alt: #f8fafc;
   --sa-surface-muted: #f1f5f9;
   --sa-border: #e2e8f0;
   --sa-border-strong: #cbd5e1;
-  --sa-text: #0f172a;
+  --sa-text: #171717;
   --sa-text-secondary: #475569;
   --sa-text-muted: #64748b;
-  --sa-accent: #4f46e5;
-  --sa-accent-hover: #4338ca;
-  --sa-accent-soft: #eef2ff;
-  --sa-accent-border: #c7d2fe;
+  --sa-accent: #6d28d9;
+  --sa-accent-hover: #5b21b6;
+  --sa-accent-soft: #f5f3ff;
+  --sa-accent-border: #ddd6fe;
   --sa-violet: #6d28d9;
   --sa-violet-soft: #f5f3ff;
   --sa-success: #059669;

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Download, Edit3, Eye, Plus, Search, Users } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 
 import { useAuth } from "@/context/useAuth";
 import {
@@ -53,12 +54,28 @@ export function UsersPage() {
   const canEdit = useSaPermission("users", "edit");
   const pageSize = store.settings.preferences.rowsPerPage || 8;
 
+  const [searchParams] = useSearchParams();
+  const initialRoleParam = searchParams.get("role");
+  const validInitialRole: "all" | SaUserRole =
+    initialRoleParam === "instructor" ||
+    initialRoleParam === "student" ||
+    initialRoleParam === "org_admin" ||
+    initialRoleParam === "super_admin"
+      ? initialRoleParam
+      : "all";
+
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | SaUserRole>("all");
+  const [roleFilter, setRoleFilter] = useState<"all" | SaUserRole>(validInitialRole);
   const [marketFilter, setMarketFilter] = useState<"all" | SaLearnerType>("all");
   const [orgFilter, setOrgFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | SaUserStatus>("all");
   const [page, setPage] = useState(1);
+  const [prevRoleParam, setPrevRoleParam] = useState<string | null>(initialRoleParam);
+  if (initialRoleParam !== prevRoleParam) {
+    setPrevRoleParam(initialRoleParam);
+    setRoleFilter(validInitialRole);
+    setPage(1);
+  }
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = useMemo(

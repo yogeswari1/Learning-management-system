@@ -10,6 +10,17 @@ import { createInitialSuperAdminState } from "@/super-admin/data/demoData";
 import { computeAccessStatus, saActions, saSelectors } from "@/super-admin/store/superAdminStore";
 import { validateBackupJson } from "@/super-admin/utils/validation";
 
+async function clickSaNavItem(
+  user: ReturnType<typeof userEvent.setup>,
+  groupName: string,
+  itemRegex: RegExp
+) {
+  const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
+  await user.click(within(nav).getByRole("button", { name: groupName }));
+  const menu = screen.getByRole("menu", { name: groupName });
+  await user.click(within(menu).getByRole("menuitem", { name: itemRegex }));
+}
+
 function renderApp(initialPath: string) {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
@@ -102,10 +113,9 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     const user = userEvent.setup();
     renderApp("/");
 
-    expect(await screen.findByRole("heading", { name: "Super Admin Dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Executive Dashboard" })).toBeInTheDocument();
 
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("link", { name: "Organizations" }));
+    await clickSaNavItem(user, "Platform Management", /^Organizations/i);
     expect(await screen.findByRole("heading", { name: "Organization Management" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "New Organization" }));
@@ -118,13 +128,12 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect((await screen.findAllByText("Horizon AI Academy")).length).toBeGreaterThanOrEqual(1);
 
     // Roles & Permissions matrix with 15 categories
-    await user.click(within(nav).getByRole("link", { name: "Roles & Permissions" }));
+    await clickSaNavItem(user, "Governance & Security", /^Roles & Permissions/i);
     expect(await screen.findByRole("heading", { name: "Roles & Permissions" })).toBeInTheDocument();
     expect(screen.getByText("Module Category (15)")).toBeInTheDocument();
 
     // Audit Logs reflects real recorded action
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Audit Logs" }));
+    await clickSaNavItem(user, "Governance & Security", /^Audit Logs/i);
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.getAllByText("organization.created").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Session Action").length).toBeGreaterThanOrEqual(1);
@@ -253,7 +262,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     renderApp("/super-admin");
 
     const actionCenter = await screen.findByRole("region", { name: "Action Center" });
-    expect(within(actionCenter).getByText("Pending Course Reviews")).toBeInTheDocument();
+    expect(within(actionCenter).getByText("Pending Course Approvals")).toBeInTheDocument();
     expect(within(actionCenter).getByText("Unreviewed Security Events")).toBeInTheDocument();
     const totalMatch = within(actionCenter).getByText(/(\d+) Total Open/).textContent;
     const expectedTotal = totalMatch?.match(/(\d+)/)?.[1];
@@ -269,12 +278,9 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
       expectedEnrollments
     );
 
-    expect(screen.getByText("Prototype Enrollment Records by Course")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        new RegExp(`Counted strictly from ${expectedEnrollments} linked prototype enrollment record`, "i")
-      )
-    ).toBeInTheDocument();
+    const dualSnapshot = screen.getByRole("region", { name: "Dual-Market Snapshot" });
+    expect(within(dualSnapshot).getByText("Marketplace Enrollments")).toBeInTheDocument();
+    expect(within(dualSnapshot).getByText("Org Course Assignments")).toBeInTheDocument();
   });
 
   it("supports dual-market data invariants: independent learners, separate memberships/enrollments, org assignments, and preserved expired progress", () => {
@@ -968,25 +974,21 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(screen.queryByRole("button", { name: /Reset Demo Data/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create Snapshot/i })).not.toBeInTheDocument();
 
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("link", { name: "Roles & Permissions" }));
+    await clickSaNavItem(user, "Governance & Security", /^Roles & Permissions/i);
     expect(await screen.findByRole("heading", { name: "Roles & Permissions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create Admin Role/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Audit Logs" }));
+    await clickSaNavItem(user, "Governance & Security", /^Audit Logs/i);
     expect(await screen.findByRole("heading", { name: "Audit Logs & Activity Monitoring" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export CSV/i })).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Settings" }));
+    await clickSaNavItem(user, "System Configuration", /^Settings/i);
     expect(await screen.findByRole("heading", { name: "System Settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save Settings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reset Section/i })).not.toBeInTheDocument();
 
     // Security empty state & read-only counts
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Security" }));
+    await clickSaNavItem(user, "Governance & Security", /^Security/i);
     expect(await screen.findByRole("heading", { name: "Security & Access Monitoring" })).toBeInTheDocument();
     expect(screen.getByText("Suspended Accounts")).toBeInTheDocument();
     expect(screen.getByText("Revoked Marketplace")).toBeInTheDocument();
@@ -1047,9 +1049,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(screen.getByRole("option", { name: "None — Individual Marketplace" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Certificates" }));
+    await clickSaNavItem(user, "Operations", /^Certificates/i);
     expect(await screen.findByRole("heading", { name: "Certificates & Achievements Registry" })).toBeInTheDocument();
     expect((await screen.findAllByText(/Live Backend Certificate Registry|Live Certificate API Unavailable/i)).length).toBeGreaterThanOrEqual(1);
 
@@ -1058,8 +1058,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect((await screen.findAllByText(/No live backend certificates returned|Not found|Failed to load live certificates/i)).length).toBeGreaterThanOrEqual(1);
 
     // 7–8. Subscriptions: invalid plan validation + Auto-Renew disabled for view-only role
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(within(nav).getByRole("link", { name: "Subscriptions" }));
+    await clickSaNavItem(user, "Financial Management", /^Subscriptions/i);
     expect(await screen.findByRole("heading", { name: "Plans & Subscriptions" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /New Plan/i }));
     const planDialog = await screen.findByRole("dialog", { name: "Create Simulated Plan" });
@@ -1089,8 +1088,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
       auditLogs: [],
     };
     saActions.restorePrototypePayload(freshEmptySnap, "empty-state-test", "Tester");
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Announcements" }));
+    await clickSaNavItem(user, "Operations", /^Announcements/i);
     expect(await screen.findByText("No announcements yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Simulated Delivery Records/i }));
     expect(await screen.findByText("No simulated delivery records")).toBeInTheDocument();
@@ -1132,8 +1130,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect((await screen.findAllByText("Individual Marketplace Learners")).length).toBeGreaterThanOrEqual(1);
 
     // 2. Users drawer expiry update & revocation confirmation
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("link", { name: "Users" }));
+    await clickSaNavItem(user, "Platform Management", /^Users/i);
     expect(await screen.findByRole("heading", { name: "User Management" })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Filter by learner market"), "individual");
     await user.click(within(screen.getByRole("table")).getByRole("button", { name: "Profile" }));
@@ -1152,7 +1149,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     await user.click(within(kavyaDrawer).getByRole("button", { name: "Close drawer" }));
 
     // 3. Courses page shows live API notice rather than localStorage mock courses
-    await user.click(within(nav).getByRole("link", { name: "Courses" }));
+    await clickSaNavItem(user, "Platform Management", /^Courses/i);
     expect(await screen.findByRole("heading", { name: "Course Governance" })).toBeInTheDocument();
     expect(await screen.findByText(/Live Course Review API Unavailable|Live Backend Course Reviews/i)).toBeInTheDocument();
   });
@@ -1523,8 +1520,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     await user.click(within(screen.getByRole("dialog", { name: "Kavya Live Updated" })).getByRole("button", { name: "Close drawer" }));
 
     // Organizations drawer stays live after store mutation
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("link", { name: "Organizations" }));
+    await clickSaNavItem(user, "Platform Management", /^Organizations/i);
     expect(await screen.findByRole("heading", { name: "Organization Management" })).toBeInTheDocument();
     const hrxRow = screen.getByText("HRX Academy Global").closest("tr")!;
     await user.click(within(hrxRow).getByRole("button", { name: /View/i }));
@@ -1613,9 +1609,7 @@ describe("HRX Super Admin Functional Prototype (All 16 Modules)", () => {
     expect(within(screen.getByRole("table")).queryByText("Data Engineering")).not.toBeInTheDocument();
 
     // 2. Certificates live list + revoke + refetch
-    const nav = screen.getByRole("navigation", { name: "Super Admin Console Navigation" });
-    await user.click(within(nav).getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("link", { name: "Certificates" }));
+    await clickSaNavItem(user, "Operations", /^Certificates/i);
     expect(await screen.findByText("CERT-UUID-1")).toBeInTheDocument();
     const baseCertGets = certGetCount;
 

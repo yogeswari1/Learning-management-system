@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import {
+  createDefaultFinancialSeed,
   createDefaultSettings,
   createInitialSuperAdminState,
   PERMISSION_CATEGORIES,
@@ -10,6 +11,7 @@ import type {
   SaAcademicCategory,
   SaAcademicYear,
   SaAccessStatus,
+  SaAdminAlertItem,
   SaAnnouncement,
   SaAssignmentStatus,
   SaAuditLogEntry,
@@ -19,10 +21,13 @@ import type {
   SaCourseRecord,
   SaCourseStatus,
   SaCourseVisibility,
+  SaDateRangeKey,
   SaDepartment,
   SaEnrollmentRecord,
   SaEnrollmentSource,
+  SaFinancialTransaction,
   SaImportRecord,
+  SaInstructorPayout,
   SaLearnerType,
   SaLearningProgram,
   SaMarketAvailability,
@@ -35,6 +40,7 @@ import type {
   SaOrganizationTeam,
   SaPermissionActionSet,
   SaPermissionCategory,
+  SaRefundRequest,
   SaRoleDefinition,
   SaSection,
   SaStoreDataPayload,
@@ -55,6 +61,7 @@ import {
   rejectLiveOnboardingRequest,
   tryFetchLiveOrganizationsAndRequests,
 } from "@/super-admin/services/superAdminApi";
+import { formatInr } from "@/super-admin/utils/currency";
 import {
   addDaysIso,
   ALLOWED_TICKET_TRANSITIONS,
@@ -97,6 +104,9 @@ function extractPayload(s: SaStoreState): SaStoreDataPayload {
     plans: s.plans,
     subscriptions: s.subscriptions,
     subscriptionHistory: s.subscriptionHistory,
+    transactions: s.transactions,
+    refundRequests: s.refundRequests,
+    instructorPayouts: s.instructorPayouts,
     tickets: s.tickets,
     announcements: s.announcements,
     notifications: s.notifications,
@@ -122,6 +132,9 @@ function countRecords(p: SaStoreDataPayload): number {
     p.categories.length +
     p.plans.length +
     p.subscriptions.length +
+    (p.transactions?.length ?? 0) +
+    (p.refundRequests?.length ?? 0) +
+    (p.instructorPayouts?.length ?? 0) +
     p.tickets.length +
     p.announcements.length +
     p.certificates.length +
@@ -341,6 +354,86 @@ export function normalizeAcademicLinks(input: {
   return { categories, programs, subjects, batches, sections };
 }
 
+function normalizeFinancialData(input: {
+  transactions?: unknown;
+  refundRequests?: unknown;
+  instructorPayouts?: unknown;
+}): {
+  transactions: SaFinancialTransaction[];
+  refundRequests: SaRefundRequest[];
+  instructorPayouts: SaInstructorPayout[];
+} {
+  const seed = createDefaultFinancialSeed();
+  const rawTxns = Array.isArray(input.transactions)
+    ? (input.transactions as SaFinancialTransaction[]).filter(
+        (t) => t && typeof t === "object" && typeof t.id === "string" && Number.isFinite(Number(t.grossAmountUsd))
+      )
+    : null;
+  // Upgrade legacy Phase 1 USD demo ledger transparently to INR without wiping any other user data
+  const isLegacyUsdDemo =
+    rawTxns !== null &&
+    rawTxns.length > 0 &&
+    rawTxns.every((t) => t.source === "demo" && t.currency === "USD");
+
+  if (isLegacyUsdDemo || rawTxns === null) {
+    return seed;
+  }
+
+  const refundRequests = Array.isArray(input.refundRequests)
+    ? (input.refundRequests as SaRefundRequest[]).filter(
+        (r) => r && typeof r === "object" && typeof r.id === "string" && Number.isFinite(Number(r.amountUsd))
+      )
+    : seed.refundRequests;
+  const instructorPayouts = Array.isArray(input.instructorPayouts)
+    ? (input.instructorPayouts as SaInstructorPayout[]).filter(
+        (p) => p && typeof p === "object" && typeof p.id === "string" && Number.isFinite(Number(p.netPayoutUsd))
+      )
+    : seed.instructorPayouts;
+  return { transactions: rawTxns, refundRequests, instructorPayouts };
+}
+
+function getDateRangeBounds(range: SaDateRangeKey, asOfIso = todayIsoDate()): { startIso: string | null; endIso: string } {
+  const endIso = asOfIso.slice(0, 10);
+  if (range === "all") return { startIso: null, endIso };
+  const endMs = Date.parse(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(endMs)) return { startIso: null, endIso };
+  const days =
+    range === "7d" ? 6 : range === "30d" ? 29 : range === "90d" ? 89 : 364;
+  const startIso = new Date(endMs - days * 86_400_000).toISOString().slice(0, 10);
+  return { startIso, endIso };
+}
+
+function isWithinDateRange(dateStr: string | undefined, startIso: string | null, endIso: string): boolean {
+  if (!startIso) return true;
+  if (!dateStr) return false;
+  const day = dateStr.slice(0, 10);
+  if (!isValidIsoDate(day)) return false;
+  return day >= startIso && day <= endIso;
+}
+
+function formatMonthLabel(ym: string): string {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return ym;
+  const [y, m] = ym.split("-");
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const idx = Number(m) - 1;
+  return `${names[idx] ?? m} '${y.slice(2)}`;
+}
+
+function getRecentMonths(count: number, asOfIso = todayIsoDate()): string[] {
+  const d = new Date(`${asOfIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return [];
+  const months: string[] = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const dt = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+    months.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  return months;
+}
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 function loadState(): SaStoreState {
   const fallback = createInitialSuperAdminState();
   if (typeof window === "undefined") return fallback;
@@ -382,6 +475,35 @@ function loadState(): SaStoreState {
       sections: Array.isArray(parsed.sections) ? parsed.sections : fallback.sections,
       users: dualMarket.users,
     });
+    const basePlans = Array.isArray(parsed.plans) ? parsed.plans : fallback.plans;
+    const baseSubs = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : fallback.subscriptions;
+    const baseSubHistory = Array.isArray(parsed.subscriptionHistory) ? parsed.subscriptionHistory : fallback.subscriptionHistory;
+    // Seamlessly upgrade legacy Phase 1 USD demo plan/course pricing to realistic INR values
+    const legacyEntPlan = basePlans.find((p) => p.id === "plan-enterprise" && p.monthlyPriceUsd === 1299);
+    const inrPlanMap = new Map(fallback.plans.map((p) => [p.id, p.monthlyPriceUsd]));
+    const inrCourseMap = new Map(fallback.courses.map((c) => [c.id, { price: c.price, currency: c.currency }]));
+    const upgradedPlans = legacyEntPlan
+      ? basePlans.map((p) => (inrPlanMap.has(p.id) ? { ...p, monthlyPriceUsd: inrPlanMap.get(p.id)! } : p))
+      : basePlans;
+    const upgradedSubs = legacyEntPlan
+      ? baseSubs.map((sub) => ({
+          ...sub,
+          monthlyFeeUsd: sub.status === "trial" ? 0 : (inrPlanMap.get(sub.planId) ?? sub.monthlyFeeUsd),
+        }))
+      : baseSubs;
+    const upgradedSubHistory = legacyEntPlan
+      ? baseSubHistory.map((h) => {
+          const matchPlan = fallback.plans.find((p) => p.name === h.toPlan);
+          return matchPlan && h.amountUsd > 0 ? { ...h, amountUsd: matchPlan.monthlyPriceUsd } : h;
+        })
+      : baseSubHistory;
+    const upgradedCourses = dualMarket.courses.map((c) => {
+      if (c.source === "demo" && c.currency === "USD" && inrCourseMap.has(c.id)) {
+        const next = inrCourseMap.get(c.id)!;
+        return { ...c, price: next.price, currency: next.currency };
+      }
+      return c;
+    });
     return {
       ...fallback,
       ...parsed,
@@ -390,7 +512,7 @@ function loadState(): SaStoreState {
       teams: dualMarket.teams,
       organizationMemberships: dualMarket.organizationMemberships,
       roles: Array.isArray(parsed.roles) ? parsed.roles : fallback.roles,
-      courses: dualMarket.courses,
+      courses: upgradedCourses,
       enrollments: dualMarket.enrollments,
       courseAssignments: dualMarket.courseAssignments,
       departments: baseDepts,
@@ -400,9 +522,14 @@ function loadState(): SaStoreState {
       sections: normalized.sections,
       academicYears: baseYears,
       programs: normalized.programs,
-      plans: Array.isArray(parsed.plans) ? parsed.plans : fallback.plans,
-      subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : fallback.subscriptions,
-      subscriptionHistory: Array.isArray(parsed.subscriptionHistory) ? parsed.subscriptionHistory : fallback.subscriptionHistory,
+      plans: upgradedPlans,
+      subscriptions: upgradedSubs,
+      subscriptionHistory: upgradedSubHistory,
+      ...normalizeFinancialData({
+        transactions: parsed.transactions,
+        refundRequests: parsed.refundRequests,
+        instructorPayouts: parsed.instructorPayouts,
+      }),
       tickets: Array.isArray(parsed.tickets) ? parsed.tickets : fallback.tickets,
       announcements: Array.isArray(parsed.announcements) ? parsed.announcements : fallback.announcements,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : fallback.notifications,
@@ -617,25 +744,37 @@ export const saSelectors = {
     const computedSubs = s.subscriptions.map((sub) =>
       computeSubscriptionStatus(sub.renewalDate, sub.status, noticeDays)
     );
+    const pendingCourseReviews = s.courses.filter(
+      (c) => c.status === "pending_approval" || c.status === "under_review"
+    ).length;
+    const pendingOrganizations = s.organizations.filter((o) => o.status === "pending").length;
+    const pendingRefundsList = (s.refundRequests ?? []).filter((r) => r.status === "pending");
+    const pendingPayoutsList = (s.instructorPayouts ?? []).filter(
+      (p) => p.status === "pending" || p.status === "processing" || p.status === "on_hold"
+    );
     return {
       totalOrganizations: s.organizations.length,
       activeOrganizations: s.organizations.filter((o) => o.status === "active").length,
       inactiveOrganizations: s.organizations.filter((o) => o.status === "inactive").length,
-      pendingOrganizations: s.organizations.filter((o) => o.status === "pending").length,
+      pendingOrganizations,
+      pendingCourseReviews,
       totalInstructors: s.users.filter((u) => u.role === "instructor").length,
       totalStudents: s.users.filter((u) => u.role === "student").length,
+      activeLearners: s.users.filter((u) => u.role === "student" && u.status === "active").length,
       totalUsers: s.users.length,
       activeUsers: s.users.filter((u) => u.status === "active").length,
       inactiveUsers: s.users.filter((u) => u.status === "inactive").length,
       suspendedUsers: s.users.filter((u) => u.status === "suspended").length,
       totalCourses: s.courses.length,
       activeCourses: s.courses.filter((c) => c.status === "published").length,
-      pendingApprovals:
-        s.organizations.filter((o) => o.status === "pending").length +
-        s.courses.filter((c) => c.status === "pending_approval" || c.status === "under_review").length,
+      pendingApprovals: pendingOrganizations + pendingCourseReviews,
       activeSubscriptions: computedSubs.filter((st) => st === "active" || st === "trial").length,
       expiringSubscriptions: computedSubs.filter((st) => st === "expiring").length,
       expiredSubscriptions: computedSubs.filter((st) => st === "expired").length,
+      pendingRefunds: pendingRefundsList.length,
+      pendingRefundsAmount: roundMoney(pendingRefundsList.reduce((acc, r) => acc + r.amountUsd, 0)),
+      pendingPayouts: pendingPayoutsList.length,
+      outstandingPayoutsAmount: roundMoney(pendingPayoutsList.reduce((acc, p) => acc + p.netPayoutUsd, 0)),
       openTickets: s.tickets.filter((t) =>
         ["open", "in_progress", "waiting_for_response", "escalated"].includes(t.status)
       ).length,
@@ -643,6 +782,393 @@ export const saSelectors = {
       certificatesRevoked: s.certificates.filter((c) => c.status === "revoked").length,
       unreadNotifications: s.notifications.filter((n) => !n.read).length,
       pendingSecurityReviews: s.securityEvents.filter((e) => e.reviewStatus === "pending_review").length,
+    };
+  },
+
+  /**
+   * Single source of truth for actionable administrative alerts across both
+   * SuperAdminLayout header bell and SuperAdminDashboardPage Action Center.
+   */
+  getAdminAlerts(s: SaStoreState): SaAdminAlertItem[] {
+    const metrics = saSelectors.getDashboardMetrics(s);
+    const expiringOrExpiredSubs = metrics.expiringSubscriptions + metrics.expiredSubscriptions;
+    const pendingInstructors = s.users.filter(
+      (u) => u.role === "instructor" && (u.status === "inactive" || u.status === "suspended")
+    ).length;
+    const items: SaAdminAlertItem[] = [
+      {
+        id: "course-reviews",
+        label: "Pending Course Approvals",
+        detail: "Submitted or under-review courses awaiting governance decision",
+        count: metrics.pendingCourseReviews,
+        to: "/super-admin/courses",
+        tone: "violet",
+        category: "courses",
+      },
+      {
+        id: "instructor-verification",
+        label: "Instructor Verification Review",
+        detail: "Suspended or inactive instructors requiring review (preview)",
+        count: pendingInstructors,
+        to: "/super-admin/users?role=instructor",
+        tone: "warning",
+        category: "users",
+      },
+      {
+        id: "org-approvals",
+        label: "Organizations Awaiting Verification",
+        detail: "Tenant registrations awaiting activation or rejection",
+        count: metrics.pendingOrganizations,
+        to: "/super-admin/organizations",
+        tone: "warning",
+        category: "organizations",
+      },
+      {
+        id: "pending-refunds",
+        label: "Pending Refund Requests",
+        detail: `${formatInr(metrics.pendingRefundsAmount)} simulated refunds (Phase 2 workflow pending)`,
+        count: metrics.pendingRefunds,
+        to: "/super-admin/subscriptions",
+        tone: "warning",
+        category: "financial",
+        queueType: "refunds",
+      },
+      {
+        id: "pending-payouts",
+        label: "Pending Instructor Payouts",
+        detail: `${formatInr(metrics.outstandingPayoutsAmount)} scheduled/held payouts (Phase 2 workflow pending)`,
+        count: metrics.pendingPayouts,
+        to: "/super-admin/users?role=instructor",
+        tone: "info",
+        category: "financial",
+        queueType: "payouts",
+      },
+      {
+        id: "suspended-accounts",
+        label: "Suspended / Restricted Accounts",
+        detail: "Accounts currently restricted pending compliance or review",
+        count: metrics.suspendedUsers,
+        to: "/super-admin/users",
+        tone: "danger",
+        category: "users",
+      },
+      {
+        id: "security-reviews",
+        label: "Unreviewed Security Events",
+        detail: "Flagged access or permission events pending sign-off",
+        count: metrics.pendingSecurityReviews,
+        to: "/super-admin/security",
+        tone: "danger",
+        category: "security",
+      },
+      {
+        id: "support-tickets",
+        label: "Open or Escalated Complaints",
+        detail: "Unresolved support tickets needing admin follow-up",
+        count: metrics.openTickets,
+        to: "/super-admin/support",
+        tone: "danger",
+        category: "support",
+      },
+      {
+        id: "expiring-subs",
+        label: "Expiring / Expired Subscriptions",
+        detail: "Simulated plan renewals requiring attention",
+        count: expiringOrExpiredSubs,
+        to: "/super-admin/subscriptions",
+        tone: "warning",
+        category: "subscriptions",
+      },
+      {
+        id: "unread-notifications",
+        label: "Platform Notifications (Sim)",
+        detail: "Simulated announcement deliveries not yet acknowledged",
+        count: metrics.unreadNotifications,
+        to: "/super-admin/announcements",
+        tone: "info",
+        category: "announcements",
+      },
+    ];
+    return items.filter((item) => item.count > 0);
+  },
+
+  /**
+   * Centralized Executive Dashboard calculation engine.
+   * Derives every KPI, financial figure, chart series, and recent activity list
+   * directly from the prototype store with consistent date-range & market filtering.
+   */
+  getExecutiveDashboardData(
+    s: SaStoreState,
+    options?: {
+      range?: SaDateRangeKey;
+      market?: "all" | "individual" | "organization";
+      asOfIso?: string;
+    }
+  ) {
+    const range: SaDateRangeKey = options?.range ?? "all";
+    const market = options?.market ?? "all";
+    const asOfIso = (options?.asOfIso ?? todayIsoDate()).slice(0, 10);
+    const currentMonthYm = asOfIso.slice(0, 7);
+    const { startIso, endIso } = getDateRangeBounds(range, asOfIso);
+
+    const metrics = saSelectors.getDashboardMetrics(s);
+    const dualMetrics = saSelectors.getDualMarketMetrics(s, asOfIso);
+    const allTransactions = s.transactions ?? [];
+    const allRefunds = s.refundRequests ?? [];
+    const allPayouts = s.instructorPayouts ?? [];
+
+    const matchesMarket = (channel: SaFinancialTransaction["channel"]) => {
+      if (market === "all") return true;
+      if (market === "individual") return channel !== "org_subscription";
+      return channel === "org_subscription";
+    };
+
+    const filteredTransactions = allTransactions.filter(
+      (t) => matchesMarket(t.channel) && isWithinDateRange(t.occurredAt, startIso, endIso)
+    );
+    const completedTxns = filteredTransactions.filter((t) => t.status === "completed");
+    const pendingTxns = filteredTransactions.filter((t) => t.status === "pending");
+    const failedTxns = filteredTransactions.filter((t) => t.status === "failed");
+    const refundedTxns = filteredTransactions.filter((t) => t.status === "refunded");
+
+    const allMarketCompleted = allTransactions.filter(
+      (t) => matchesMarket(t.channel) && t.status === "completed"
+    );
+    const currentMonthCompleted = allMarketCompleted.filter(
+      (t) => (t.occurredAt || "").slice(0, 7) === currentMonthYm
+    );
+
+    const sumGross = (list: SaFinancialTransaction[]) =>
+      roundMoney(list.reduce((acc, t) => acc + t.grossAmountUsd, 0));
+    const sumCommission = (list: SaFinancialTransaction[]) =>
+      roundMoney(list.reduce((acc, t) => acc + t.platformCommissionUsd, 0));
+    const sumInstructor = (list: SaFinancialTransaction[]) =>
+      roundMoney(list.reduce((acc, t) => acc + t.instructorEarningUsd, 0));
+
+    const totalRevenue = sumGross(completedTxns);
+    const allTimeRevenue = sumGross(allMarketCompleted);
+    const monthlyRevenue = sumGross(currentMonthCompleted);
+    const individualCourseRevenue = sumGross(
+      completedTxns.filter((t) => t.channel === "individual_course")
+    );
+    const individualSubscriptionRevenue = sumGross(
+      completedTxns.filter((t) => t.channel === "individual_subscription")
+    );
+    const orgSubscriptionRevenue = sumGross(
+      completedTxns.filter((t) => t.channel === "org_subscription")
+    );
+    const subscriptionRevenue = roundMoney(
+      individualSubscriptionRevenue + orgSubscriptionRevenue
+    );
+    const platformCommission = sumCommission(completedTxns);
+    const instructorEarnings = sumInstructor(completedTxns);
+
+    const filteredRefunds = allRefunds.filter(
+      (r) => matchesMarket(r.channel) && isWithinDateRange(r.requestedAt, startIso, endIso)
+    );
+    const processedRefundAmount = roundMoney(
+      filteredRefunds
+        .filter((r) => r.status === "processed" || r.status === "approved")
+        .reduce((acc, r) => acc + r.amountUsd, 0)
+    );
+    const pendingRefundItems = allRefunds.filter((r) => r.status === "pending" && matchesMarket(r.channel));
+    const pendingRefundsAmount = roundMoney(
+      pendingRefundItems.reduce((acc, r) => acc + r.amountUsd, 0)
+    );
+    const totalRefundRecordsAmount = roundMoney(
+      Math.max(processedRefundAmount, sumGross(refundedTxns))
+    );
+
+    const pendingPayoutItems = allPayouts.filter(
+      (p) => p.status === "pending" || p.status === "processing" || p.status === "on_hold"
+    );
+    const outstandingPayouts = roundMoney(
+      pendingPayoutItems.reduce((acc, p) => acc + p.netPayoutUsd, 0)
+    );
+    const paidPayouts = roundMoney(
+      allPayouts
+        .filter((p) => p.status === "paid" && isWithinDateRange(p.paidAt ?? p.scheduledDate, startIso, endIso))
+        .reduce((acc, p) => acc + p.netPayoutUsd, 0)
+    );
+
+    // Trend buckets: derive month axis from selected range (6m for 90d/all/30d/7d, 12m for 12m)
+    const monthCount = range === "12m" ? 12 : range === "90d" ? 3 : range === "7d" || range === "30d" ? 6 : 6;
+    const monthsAxis = getRecentMonths(monthCount, asOfIso);
+
+    const revenueTrend = monthsAxis.map((ym) => {
+      const mTxns = allTransactions.filter(
+        (t) => t.status === "completed" && matchesMarket(t.channel) && (t.occurredAt || "").slice(0, 7) === ym
+      );
+      const individualCourse = sumGross(mTxns.filter((t) => t.channel === "individual_course"));
+      const individualSub = sumGross(mTxns.filter((t) => t.channel === "individual_subscription"));
+      const orgSub = sumGross(mTxns.filter((t) => t.channel === "org_subscription"));
+      return {
+        ym,
+        label: formatMonthLabel(ym),
+        individualCourse,
+        individualSub,
+        orgSub,
+        total: roundMoney(individualCourse + individualSub + orgSub),
+      };
+    });
+
+    const userRegistrationTrend = monthsAxis.map((ym) => {
+      const monthUsers = s.users.filter((u) => (u.registrationDate || "").slice(0, 7) === ym);
+      return {
+        label: formatMonthLabel(ym),
+        value: monthUsers.filter((u) => u.role === "student").length,
+        secondary: monthUsers.filter((u) => u.role === "instructor").length,
+      };
+    });
+
+    // Cumulative active users trend fallback if monthly delta is sparse
+    const cumulativeUsersByMonth = monthsAxis.map((ym) => {
+      const upToMonth = s.users.filter((u) => (u.registrationDate || "0000-00").slice(0, 7) <= ym);
+      return {
+        label: formatMonthLabel(ym),
+        value: upToMonth.filter((u) => u.role === "student").length,
+        secondary: upToMonth.filter((u) => u.role === "instructor").length,
+      };
+    });
+
+    const coursePublishingTrend = monthsAxis.map((ym) => {
+      const createdInMonth = s.courses.filter((c) => (c.createdAt || "").slice(0, 7) === ym);
+      const published = createdInMonth.filter((c) => c.status === "published").length;
+      const pending = createdInMonth.filter(
+        (c) => c.status === "pending_approval" || c.status === "under_review" || c.status === "draft"
+      ).length;
+      return {
+        label: formatMonthLabel(ym),
+        value: published,
+        secondary: pending,
+      };
+    });
+
+    const subscriptionTrend = monthsAxis.map((ym) => {
+      const activeOrgsUpTo = s.subscriptions.filter(
+        (sub) => (sub.startDate || "0000-00").slice(0, 7) <= ym && sub.status !== "expired"
+      ).length;
+      const indSubTxnsInMonth = allTransactions.filter(
+        (t) =>
+          t.channel === "individual_subscription" &&
+          t.status === "completed" &&
+          (t.occurredAt || "").slice(0, 7) === ym
+      ).length;
+      return {
+        label: formatMonthLabel(ym),
+        value: activeOrgsUpTo,
+        secondary: indSubTxnsInMonth,
+      };
+    });
+
+    const revenueSourceDistribution = [
+      { label: "Individual Courses", value: individualCourseRevenue, color: "#4F46E5" },
+      { label: "Individual Subscriptions", value: individualSubscriptionRevenue, color: "#0D9488" },
+      { label: "Org Subscriptions", value: orgSubscriptionRevenue, color: "#7C3AED" },
+    ];
+
+    const newUsersInRange = s.users.filter((u) => isWithinDateRange(u.registrationDate, startIso, endIso));
+    const filteredEnrollments = s.enrollments.filter((e) =>
+      isWithinDateRange(e.enrolledAt, startIso, endIso)
+    );
+
+    const activity = {
+      recentTransactions: [...filteredTransactions]
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+        .slice(0, 8),
+      recentUsers: [...s.users]
+        .sort((a, b) => b.registrationDate.localeCompare(a.registrationDate))
+        .slice(0, 8),
+      recentPublishedCourses: s.courses
+        .filter((c) => c.status === "published")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, 8),
+      pendingCourseApprovals: s.courses
+        .filter((c) => c.status === "pending_approval" || c.status === "under_review")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      recentOrganizations: [...s.organizations]
+        .sort((a, b) => b.registrationDate.localeCompare(a.registrationDate))
+        .slice(0, 6),
+      recentSubscriptions: [...s.subscriptionHistory]
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, 8),
+      recentAuditLogs: s.auditLogs.slice(0, 8),
+      pendingRefunds: pendingRefundItems,
+      pendingPayouts: pendingPayoutItems,
+    };
+
+    const totalCompletedShare = Math.max(1, platformCommission + instructorEarnings);
+    const commissionSharePct = Math.round((platformCommission / totalCompletedShare) * 100);
+    const instructorSharePct = 100 - commissionSharePct;
+
+    return {
+      range,
+      market,
+      asOfIso,
+      startIso,
+      endIso,
+      currentMonthYm,
+      metrics,
+      dualMetrics,
+      kpis: {
+        totalRegisteredUsers: metrics.totalUsers,
+        activeLearners: metrics.activeLearners,
+        newUsersInRange: newUsersInRange.length,
+        totalInstructors: metrics.totalInstructors,
+        totalOrganizations: metrics.totalOrganizations,
+        activeOrganizations: metrics.activeOrganizations,
+        pendingOrganizations: metrics.pendingOrganizations,
+        publishedCourses: metrics.activeCourses,
+        pendingCourseReviews: metrics.pendingCourseReviews,
+        totalPlatformRevenue: totalRevenue,
+        allTimePlatformRevenue: allTimeRevenue,
+        monthlyRevenue,
+        subscriptionRevenue,
+        individualCourseSales: individualCourseRevenue,
+        individualCourseSalesCount: completedTxns.filter((t) => t.channel === "individual_course").length,
+        pendingRefundsCount: pendingRefundItems.length,
+        pendingRefundsAmount,
+        pendingPayoutsCount: pendingPayoutItems.length,
+        outstandingPayouts,
+        enrollmentsInRange: filteredEnrollments.length,
+      },
+      financial: {
+        totalRevenue,
+        allTimeRevenue,
+        monthlyRevenue,
+        individualCourseRevenue,
+        individualSubscriptionRevenue,
+        orgSubscriptionRevenue,
+        subscriptionRevenue,
+        instructorEarnings,
+        platformCommission,
+        commissionSharePct,
+        instructorSharePct,
+        refundAmount: totalRefundRecordsAmount,
+        processedRefundAmount,
+        pendingRefundsAmount,
+        pendingRefundsCount: pendingRefundItems.length,
+        outstandingPayouts,
+        paidPayouts,
+        completedCount: completedTxns.length,
+        pendingCount: pendingTxns.length,
+        pendingAmount: sumGross(pendingTxns),
+        failedCount: failedTxns.length,
+        failedAmount: sumGross(failedTxns),
+        refundedCount: refundedTxns.length,
+        refundedAmount: sumGross(refundedTxns),
+        totalTransactionsInRange: filteredTransactions.length,
+      },
+      trends: {
+        revenueTrend,
+        userRegistrationTrend,
+        cumulativeUsersByMonth,
+        coursePublishingTrend,
+        subscriptionTrend,
+        revenueSourceDistribution,
+      },
+      activity,
+      alerts: saSelectors.getAdminAlerts(s),
     };
   },
 
@@ -3295,6 +3821,11 @@ export const saActions = {
       teams: normalizedPayload.teams,
       organizationMemberships: normalizedPayload.organizationMemberships,
       courseAssignments: normalizedPayload.courseAssignments,
+      ...normalizeFinancialData({
+        transactions: payload.transactions ?? prev.transactions,
+        refundRequests: payload.refundRequests ?? prev.refundRequests,
+        instructorPayouts: payload.instructorPayouts ?? prev.instructorPayouts,
+      }),
       version: SA_STORAGE_VERSION,
       backups: [safetyBackup, ...prev.backups],
       auditLogs: [

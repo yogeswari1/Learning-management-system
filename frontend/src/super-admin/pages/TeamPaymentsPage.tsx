@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { authenticatedFetch } from "@/lib/api";
+import { formatCurrency } from "@/super-admin/utils/currency";
 
 const BASE = "/api/v1/organizations/admin/team-payments";
 
@@ -19,10 +20,7 @@ type TeamPayment = {
 };
 
 function formatAmount(amount: string, currency: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-  }).format(Number(amount));
+  return formatCurrency(amount, currency || "INR");
 }
 
 function formatDate(value: string) {

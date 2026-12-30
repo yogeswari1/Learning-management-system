@@ -21,6 +21,7 @@ import {
   SaStatusBadge,
 } from "@/super-admin/components/SaPrimitives";
 import { ADMIN_LMS_PREFIX, exportRowsToCsv } from "@/super-admin/services/superAdminApi";
+import { formatCurrency } from "@/super-admin/utils/currency";
 import { pushSaToast } from "@/super-admin/store/superAdminStore";
 
 // ---------------------------------------------------------------------------
@@ -170,15 +171,15 @@ export function SaLiveCommercialPanel() {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5">
             <p className="text-[10px] font-bold uppercase text-emerald-800">GTV (Approved / Paid)</p>
-            <p className="text-base font-extrabold text-slate-900">{summary.currency} {summary.gross_transaction_value}</p>
+            <p className="text-base font-extrabold text-slate-900">{formatCurrency(summary.gross_transaction_value, summary.currency || "INR")}</p>
           </div>
           <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5">
             <p className="text-[10px] font-bold uppercase text-amber-800">Pending Verification</p>
-            <p className="text-base font-extrabold text-slate-900">{summary.currency} {summary.pending_value}</p>
+            <p className="text-base font-extrabold text-slate-900">{formatCurrency(summary.pending_value, summary.currency || "INR")}</p>
           </div>
           <div className="rounded-lg border border-rose-200 bg-rose-50/50 p-2.5">
             <p className="text-[10px] font-bold uppercase text-rose-800">Refunded</p>
-            <p className="text-base font-extrabold text-slate-900">{summary.currency} {summary.refunded_value}</p>
+            <p className="text-base font-extrabold text-slate-900">{formatCurrency(summary.refunded_value, summary.currency || "INR")}</p>
           </div>
         </div>
       )}
@@ -205,7 +206,7 @@ export function SaLiveCommercialPanel() {
                       <td><SaBadge tone="info">{r.channel.replace(/_/g, " ")}</SaBadge></td>
                       <td className="text-xs"><p className="font-semibold text-slate-900">{r.customer_name}</p><p className="text-[11px] text-slate-500">{r.customer_email}</p></td>
                       <td className="text-xs">{r.item_label}</td>
-                      <td className="text-xs font-semibold">{r.currency} {r.amount}</td>
+                      <td className="text-xs font-semibold">{formatCurrency(r.amount, r.currency || "INR")}</td>
                       <td className="font-mono text-[11px]">{r.reference}</td>
                       <td><SaStatusBadge status={r.status} /></td>
                       <td className="text-right">

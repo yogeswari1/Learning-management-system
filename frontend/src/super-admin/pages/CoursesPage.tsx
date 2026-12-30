@@ -32,6 +32,7 @@ import type {
   SaCourseVisibility,
   SaMarketAvailability,
 } from "@/super-admin/types";
+import { formatCurrency } from "@/super-admin/utils/currency";
 
 const MARKET_LABELS: Record<SaMarketAvailability, string> = {
   marketplace_only: "Marketplace Only",
@@ -406,7 +407,7 @@ export function CoursesPage() {
                         </td>
                         <td className="font-medium text-slate-800">{enr.courseTitle}</td>
                         <td>{enr.progressPercent}%</td>
-                        <td>{enr.amountPaid.toFixed(2)}</td>
+                        <td>{formatCurrency(enr.amountPaid, "INR")}</td>
                         <td><SaStatusBadge status={enr.status} /></td>
                         <td className="text-right">
                           <div className="flex justify-end gap-1.5">

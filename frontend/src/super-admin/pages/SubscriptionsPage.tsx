@@ -22,6 +22,7 @@ import {
   useSaStore,
 } from "@/super-admin/store/superAdminStore";
 import type { SaPlanTier, SaSubscriptionPlan } from "@/super-admin/types";
+import { formatInr } from "@/super-admin/utils/currency";
 import { computeSubscriptionStatus } from "@/super-admin/utils/validation";
 
 export function SubscriptionsPage() {
@@ -39,7 +40,7 @@ export function SubscriptionsPage() {
     name: "",
     description: "",
     tier: "Basic" as SaPlanTier,
-    monthlyPriceUsd: 199,
+    monthlyPriceUsd: 14999,
     durationDays: 365,
     maxUsers: 500,
     maxCourses: 25,
@@ -58,7 +59,7 @@ export function SubscriptionsPage() {
       name: "",
       description: "Custom demonstration subscription tier.",
       tier: "Basic",
-      monthlyPriceUsd: 199,
+      monthlyPriceUsd: 14999,
       durationDays: 365,
       maxUsers: 500,
       maxCourses: 25,
@@ -151,9 +152,9 @@ export function SubscriptionsPage() {
               variant="outline"
               onClick={() =>
                 exportRowsToCsv(
-                  "hrx-subscriptions-simulated.csv",
-                  ["Code", "Organization", "Plan", "Status", "Auto-Renew", "Seats", "Renewal Date"],
-                  store.subscriptions.map((s) => [s.subscriptionCode, s.organizationName, s.planName, computeSubscriptionStatus(s.renewalDate, s.status, noticeDays), s.autoRenew ? "Yes" : "No", `${s.seatsUsed}/${s.seatsLimit}`, s.renewalDate])
+                  "hrx-subscriptions-simulated-inr.csv",
+                  ["Code", "Organization", "Plan", "Monthly Fee (INR)", "Status", "Auto-Renew", "Seats", "Renewal Date"],
+                  store.subscriptions.map((s) => [s.subscriptionCode, s.organizationName, s.planName, formatInr(s.monthlyFeeUsd), computeSubscriptionStatus(s.renewalDate, s.status, noticeDays), s.autoRenew ? "Yes" : "No", `${s.seatsUsed}/${s.seatsLimit}`, s.renewalDate])
                 )
               }
             >
@@ -199,7 +200,7 @@ export function SubscriptionsPage() {
                       <tr key={sub.id}>
                         <td>
                           <p className="font-semibold text-slate-900">{sub.organizationName}</p>
-                          <p className="text-[11px] text-slate-500">{sub.subscriptionCode} · ${sub.monthlyFeeUsd}/mo (sim)</p>
+                          <p className="text-[11px] text-slate-500">{sub.subscriptionCode} · {formatInr(sub.monthlyFeeUsd)}/mo (sim)</p>
                         </td>
                         <td><SaBadge tone="accent">{sub.planName}</SaBadge></td>
                         <td><SaStatusBadge status={computed} /></td>
@@ -262,7 +263,7 @@ export function SubscriptionsPage() {
                 <h3 className="mt-3 text-base font-bold text-slate-900">{plan.name}</h3>
                 <p className="mt-1 text-[11px] text-slate-500">{plan.description}</p>
                 <p className="mt-2 text-2xl font-extrabold text-slate-900">
-                  ${plan.monthlyPriceUsd}
+                  {formatInr(plan.monthlyPriceUsd)}
                   <span className="text-xs font-medium text-slate-500"> / {plan.durationDays}d (sim)</span>
                 </p>
                 <p className="mt-1 text-xs text-slate-500">{plan.maxUsers.toLocaleString()} users · {plan.maxCourses} courses · {plan.storageGb} GB</p>
@@ -296,7 +297,7 @@ export function SubscriptionsPage() {
                     <td className="font-semibold text-slate-900">{h.organizationName}</td>
                     <td><SaStatusBadge status={h.action} /></td>
                     <td>{h.fromPlan ? `${h.fromPlan} → ${h.toPlan}` : h.toPlan}</td>
-                    <td>${h.amountUsd}</td>
+                    <td>{formatInr(h.amountUsd)}</td>
                     <td>{h.performedBy}</td>
                     <td className="text-xs text-slate-500 whitespace-nowrap">{h.timestamp}</td>
                   </tr>
@@ -316,7 +317,7 @@ export function SubscriptionsPage() {
           </div>
           <div><label className="mb-1 block font-semibold text-slate-700">Description</label><input className="sa-input" value={planForm.description} onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })} /></div>
           <div className="grid grid-cols-3 gap-3">
-            <div><label className="mb-1 block font-semibold text-slate-700">Price USD (sim)</label><input type="number" className="sa-input" value={planForm.monthlyPriceUsd} onChange={(e) => setPlanForm({ ...planForm, monthlyPriceUsd: Number(e.target.value) })} /></div>
+            <div><label className="mb-1 block font-semibold text-slate-700">Price INR (₹, sim)</label><input type="number" className="sa-input" value={planForm.monthlyPriceUsd} onChange={(e) => setPlanForm({ ...planForm, monthlyPriceUsd: Number(e.target.value) })} /></div>
             <div><label className="mb-1 block font-semibold text-slate-700">Duration (days)</label><input type="number" className="sa-input" value={planForm.durationDays} onChange={(e) => setPlanForm({ ...planForm, durationDays: Number(e.target.value) })} /></div>
             <div><label className="mb-1 block font-semibold text-slate-700">Max Users</label><input type="number" className="sa-input" value={planForm.maxUsers} onChange={(e) => setPlanForm({ ...planForm, maxUsers: Number(e.target.value) })} /></div>
           </div>

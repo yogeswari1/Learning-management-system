@@ -1,9 +1,9 @@
-﻿
+
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
-  DollarSign,
+  IndianRupee,
   Loader2,
   Save,
   Users,
@@ -16,6 +16,7 @@ import {
   SaNoticeBanner,
   SaPageHeader,
 } from "@/super-admin/components/SaPrimitives";
+import { formatCurrency } from "@/super-admin/utils/currency";
 
 interface TeamPlanPricing {
   price_per_seat: string | number | null;
@@ -188,7 +189,7 @@ export function TeamPlanPricingPage() {
         <div className="sa-surface p-5 lg:col-span-2">
           <div className="mb-5 flex items-center gap-3">
             <div className="flex size-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <DollarSign className="size-5" />
+              <IndianRupee className="size-5" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">
@@ -243,7 +244,7 @@ export function TeamPlanPricingPage() {
                   onChange={(event) => setCurrency(event.target.value)}
                   className="sa-select"
                 >
-                  <option value="INR">INR - Indian Rupee</option>
+                  <option value="INR">INR - Indian Rupee (₹)</option>
                   <option value="USD">USD - US Dollar</option>
                 </select>
               </div>
@@ -297,11 +298,7 @@ export function TeamPlanPricingPage() {
             {hasPublishedPrice ? (
               <>
                 <p className="text-2xl font-extrabold text-slate-900">
-                  {pricing.currency}{" "}
-                  {Number(pricing.price_per_seat).toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+                  {formatCurrency(pricing.price_per_seat, pricing.currency || "INR")}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   Per member / year
@@ -591,16 +588,7 @@ function PendingTeamQuotations() {
                   </p>
 
                   <p className="mt-1 text-xl font-bold text-slate-900">
-                    {request.currency}{" "}
-                    {validPrice
-                      ? (amount * request.seat_count).toLocaleString(
-                          "en-IN",
-                          {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          }
-                        )
-                      : "0.00"}
+                    {formatCurrency(validPrice ? amount * request.seat_count : 0, request.currency || "INR")}
                   </p>
                 </div>
 

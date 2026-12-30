@@ -590,6 +590,99 @@ export interface SaAdminPreferences {
   timezone: string;
 }
 
+export type SaTransactionChannel =
+  | "individual_course"
+  | "individual_subscription"
+  | "org_subscription";
+
+export type SaTransactionStatus =
+  | "completed"
+  | "pending"
+  | "failed"
+  | "refunded";
+
+export interface SaFinancialTransaction {
+  id: string;
+  referenceCode: string;
+  channel: SaTransactionChannel;
+  status: SaTransactionStatus;
+  payerName: string;
+  payerEmail: string;
+  userId?: string;
+  organizationId?: string;
+  organizationName?: string;
+  courseId?: string;
+  courseTitle?: string;
+  instructorId?: string;
+  instructorName?: string;
+  planName?: string;
+  description: string;
+  grossAmountUsd: number;
+  platformCommissionPct: number;
+  platformCommissionUsd: number;
+  instructorEarningUsd: number;
+  currency: "INR" | "USD";
+  paymentMethod: "card" | "upi" | "bank_transfer" | "invoice";
+  occurredAt: string; // YYYY-MM-DD
+  isSimulated: true;
+  source: SaRecordSource;
+}
+
+export type SaRefundStatus = "pending" | "approved" | "rejected" | "processed";
+
+export interface SaRefundRequest {
+  id: string;
+  refundCode: string;
+  transactionId: string;
+  transactionRef: string;
+  channel: SaTransactionChannel;
+  learnerName: string;
+  learnerEmail: string;
+  courseTitle?: string;
+  organizationName?: string;
+  amountUsd: number;
+  reason: string;
+  status: SaRefundStatus;
+  requestedAt: string; // YYYY-MM-DD
+  resolvedAt?: string;
+  isSimulated: true;
+  source: SaRecordSource;
+}
+
+export type SaPayoutStatus = "pending" | "processing" | "paid" | "on_hold";
+
+export interface SaInstructorPayout {
+  id: string;
+  payoutCode: string;
+  instructorId: string;
+  instructorName: string;
+  instructorEmail: string;
+  periodLabel: string;
+  coursesSold: number;
+  grossSalesUsd: number;
+  platformFeeUsd: number;
+  netPayoutUsd: number;
+  status: SaPayoutStatus;
+  scheduledDate: string; // YYYY-MM-DD
+  paidAt?: string;
+  method: "bank_transfer" | "wire" | "paypal";
+  isSimulated: true;
+  source: SaRecordSource;
+}
+
+export type SaDateRangeKey = "7d" | "30d" | "90d" | "12m" | "all";
+
+export interface SaAdminAlertItem {
+  id: string;
+  label: string;
+  detail: string;
+  count: number;
+  to: string;
+  tone: "warning" | "danger" | "info" | "violet";
+  category: "courses" | "organizations" | "financial" | "users" | "subscriptions" | "support" | "security" | "announcements";
+  queueType?: "refunds" | "payouts";
+}
+
 export interface SaStoreDataPayload {
   organizations: SaOrganization[];
   users: SaUser[];
@@ -609,6 +702,9 @@ export interface SaStoreDataPayload {
   plans: SaSubscriptionPlan[];
   subscriptions: SaSubscriptionRecord[];
   subscriptionHistory: SaSubscriptionHistoryEntry[];
+  transactions?: SaFinancialTransaction[];
+  refundRequests?: SaRefundRequest[];
+  instructorPayouts?: SaInstructorPayout[];
   tickets: SaSupportTicket[];
   announcements: SaAnnouncement[];
   notifications: SaNotificationRecord[];
@@ -623,5 +719,8 @@ export interface SaStoreDataPayload {
 export interface SaStoreState extends SaStoreDataPayload {
   version: number;
   activePrototypeRoleId: string;
+  transactions?: SaFinancialTransaction[];
+  refundRequests?: SaRefundRequest[];
+  instructorPayouts?: SaInstructorPayout[];
   backups: SaBackupRecord[];
 }
