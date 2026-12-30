@@ -254,6 +254,7 @@ export function createDefaultFinancialSeed(): {
     instructorName: string,
     instructorEmail: string,
     periodLabel: string,
+    transactionIds: string[],
     coursesSold: number,
     grossSalesInr: number,
     status: SaInstructorPayout["status"],
@@ -270,6 +271,7 @@ export function createDefaultFinancialSeed(): {
       instructorName,
       instructorEmail,
       periodLabel,
+      transactionIds,
       coursesSold,
       grossSalesUsd: grossSalesInr,
       platformFeeUsd: platformFeeInr,
@@ -283,12 +285,14 @@ export function createDefaultFinancialSeed(): {
     };
   };
 
+  // Every payout references strictly completed, non-refunded course-sale transactions.
+  // Note: txn-19 (usr-ins-3, Vikramjeet Singh, 2026-10-20, ₹4,499) was refunded via ref-1
+  // and therefore produces zero payable instructor earnings (no pay-5 record).
   const instructorPayouts: SaInstructorPayout[] = [
-    makePayout("pay-1", "PAY-2026-1101", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Nov 2026", 1, 4999, "paid", "2026-12-05", "bank_transfer", "2026-12-05"),
-    makePayout("pay-2", "PAY-2026-1102", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Nov 2026", 2, 8498, "paid", "2026-12-05", "bank_transfer", "2026-12-05"),
-    makePayout("pay-3", "PAY-2026-1201", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Dec 2026", 1, 4999, "pending", "2027-01-05", "bank_transfer"),
-    makePayout("pay-4", "PAY-2026-1202", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Dec 2026", 2, 8498, "pending", "2027-01-05", "bank_transfer"),
-    makePayout("pay-5", "PAY-2026-1203", "usr-ins-3", "Vikramjeet Singh", "vikram.s@apexdigital.example", "Dec 2026", 1, 4499, "on_hold", "2027-01-05", "bank_transfer"),
+    makePayout("pay-1", "PAY-2026-1101", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Nov 2026", ["txn-23"], 1, 4999, "paid", "2026-12-05", "bank_transfer", "2026-12-05"),
+    makePayout("pay-2", "PAY-2026-1002", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Sep–Oct 2026", ["txn-12", "txn-17"], 2, 8498, "paid", "2026-11-05", "bank_transfer", "2026-11-05"),
+    makePayout("pay-3", "PAY-2026-1201", "usr-ins-1", "Dr. Arvind Deshmukh", "arvind.d@hrxsoftware.example", "Dec 2026", ["txn-29"], 1, 4999, "pending", "2027-01-05", "bank_transfer"),
+    makePayout("pay-4", "PAY-2026-1202", "usr-ins-2", "Priya Subramanian", "priya.s@veridiantech.example", "Dec 2026", ["txn-28", "txn-31"], 2, 8498, "pending", "2027-01-05", "bank_transfer"),
   ];
 
   return { transactions, refundRequests, instructorPayouts };
@@ -426,11 +430,11 @@ export function createInitialSuperAdminState(): SaStoreState {
       { id: "usr-oa-1", userCode: "OA-0102", fullName: "Rohan Kulkarni", email: "rohan.kulkarni@hrxsoftware.example", role: "org_admin", roleLabel: "Organization Admin", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", status: "active", registrationDate: "2025-02-01", lastActive: "2026-12-21 14:22", phone: "+91 98450 11223", issuesCount: 0, source: "demo" },
       { id: "usr-oa-2", userCode: "OA-0105", fullName: "Meera Nair", email: "meera.nair@veridiantech.example", role: "org_admin", roleLabel: "Organization Admin", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", status: "active", registrationDate: "2025-04-12", lastActive: "2026-12-21 11:45", phone: "+91 98480 33445", issuesCount: 1, source: "demo" },
       { id: "usr-oa-3", userCode: "OA-0109", fullName: "Siddharth Menon", email: "siddharth.m@apexdigital.example", role: "org_admin", roleLabel: "Organization Admin", organizationId: "org-apex", organizationName: "Apex Digital University", status: "active", registrationDate: "2025-07-25", lastActive: "2026-12-20 17:10", phone: "+91 98200 77654", issuesCount: 0, source: "demo" },
-      { id: "usr-ins-1", userCode: "INS-0201", fullName: "Dr. Arvind Deshmukh", email: "arvind.d@hrxsoftware.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", status: "active", registrationDate: "2025-02-19", lastActive: "2026-12-21 13:50", issuesCount: 0, source: "demo" },
-      { id: "usr-ins-2", userCode: "INS-0204", fullName: "Priya Subramanian", email: "priya.s@veridiantech.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", status: "active", registrationDate: "2025-05-03", lastActive: "2026-12-20 19:15", issuesCount: 0, source: "demo" },
-      { id: "usr-ins-3", userCode: "INS-0209", fullName: "Vikramjeet Singh", email: "vikram.s@apexdigital.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-apex", organizationName: "Apex Digital University", status: "suspended", registrationDate: "2025-08-14", lastActive: "2026-12-09 09:30", notes: "Pending content compliance verification.", issuesCount: 2, source: "demo" },
-      { id: "usr-ins-4", userCode: "INS-0212", fullName: "Nikhil Verma", email: "nikhil.v@solsticecloud.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", status: "active", registrationDate: "2025-09-20", lastActive: "2026-12-16 10:05", issuesCount: 0, source: "demo" },
-      { id: "usr-ins-5", userCode: "INS-0215", fullName: "Sana Sheikh", email: "sana.s@apexdigital.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-apex", organizationName: "Apex Digital University", status: "active", registrationDate: "2026-02-11", lastActive: "2026-12-19 14:20", issuesCount: 0, source: "demo" },
+      { id: "usr-ins-1", userCode: "INS-0201", fullName: "Dr. Arvind Deshmukh", email: "arvind.d@hrxsoftware.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", status: "active", verificationStatus: "verified", registrationDate: "2025-02-19", lastActive: "2026-12-21 13:50", issuesCount: 0, source: "demo" },
+      { id: "usr-ins-2", userCode: "INS-0204", fullName: "Priya Subramanian", email: "priya.s@veridiantech.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", status: "active", verificationStatus: "verified", registrationDate: "2025-05-03", lastActive: "2026-12-20 19:15", issuesCount: 0, source: "demo" },
+      { id: "usr-ins-3", userCode: "INS-0209", fullName: "Vikramjeet Singh", email: "vikram.s@apexdigital.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-apex", organizationName: "Apex Digital University", status: "suspended", verificationStatus: "verified", registrationDate: "2025-08-14", lastActive: "2026-12-09 09:30", notes: "Suspended pending content compliance review (already verified).", issuesCount: 2, source: "demo" },
+      { id: "usr-ins-4", userCode: "INS-0212", fullName: "Nikhil Verma", email: "nikhil.v@solsticecloud.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-solstice", organizationName: "Solstice Cloud Labs", status: "active", verificationStatus: "verified", registrationDate: "2025-09-20", lastActive: "2026-12-16 10:05", issuesCount: 0, source: "demo" },
+      { id: "usr-ins-5", userCode: "INS-0215", fullName: "Sana Sheikh", email: "sana.s@apexdigital.example", role: "instructor", roleLabel: "Instructor", organizationId: "org-apex", organizationName: "Apex Digital University", status: "active", verificationStatus: "verified", registrationDate: "2026-02-11", lastActive: "2026-12-19 14:20", issuesCount: 0, source: "demo" },
       { id: "usr-stu-1", userCode: "STU-1001", fullName: "Ananya Sharma", email: "ananya.sharma@learner.example", role: "student", roleLabel: "Student", organizationId: "org-hrx-core", organizationName: "HRX Academy Global", learnerType: "both", status: "active", registrationDate: "2026-01-20", lastActive: "2026-12-21 15:02", issuesCount: 0, source: "demo" },
       { id: "usr-stu-2", userCode: "STU-1008", fullName: "Daniel Brooks", email: "daniel.brooks@learner.example", role: "student", roleLabel: "Student", organizationId: "org-veridian", organizationName: "Veridian Tech Institute", learnerType: "organization", status: "active", registrationDate: "2026-03-04", lastActive: "2026-12-20 16:40", issuesCount: 1, source: "demo" },
       { id: "usr-stu-3", userCode: "STU-1015", fullName: "Fatima Al-Mansoor", email: "fatima.m@learner.example", role: "student", roleLabel: "Student", organizationId: "org-apex", organizationName: "Apex Digital University", learnerType: "organization", status: "inactive", registrationDate: "2026-04-17", lastActive: "2026-10-12 08:11", issuesCount: 0, source: "demo" },

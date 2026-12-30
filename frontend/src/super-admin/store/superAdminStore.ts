@@ -379,16 +379,25 @@ function normalizeFinancialData(input: {
     return seed;
   }
 
+  const rawPayouts = Array.isArray(input.instructorPayouts)
+    ? (input.instructorPayouts as SaInstructorPayout[]).filter(
+        (p) => p && typeof p === "object" && typeof p.id === "string" && Number.isFinite(Number(p.netPayoutUsd))
+      )
+    : null;
+  // Upgrade legacy demo payouts that lacked transactionIds or included refunded pay-5
+  const isLegacyDemoPayouts =
+    rawPayouts !== null &&
+    rawPayouts.length > 0 &&
+    rawPayouts.every((p) => p.source === "demo") &&
+    rawPayouts.some((p) => !Array.isArray(p.transactionIds) || p.id === "pay-5");
+
   const refundRequests = Array.isArray(input.refundRequests)
     ? (input.refundRequests as SaRefundRequest[]).filter(
         (r) => r && typeof r === "object" && typeof r.id === "string" && Number.isFinite(Number(r.amountUsd))
       )
     : seed.refundRequests;
-  const instructorPayouts = Array.isArray(input.instructorPayouts)
-    ? (input.instructorPayouts as SaInstructorPayout[]).filter(
-        (p) => p && typeof p === "object" && typeof p.id === "string" && Number.isFinite(Number(p.netPayoutUsd))
-      )
-    : seed.instructorPayouts;
+  const instructorPayouts =
+    rawPayouts === null || isLegacyDemoPayouts ? seed.instructorPayouts : rawPayouts;
   return { transactions: rawTxns, refundRequests, instructorPayouts };
 }
 
@@ -428,6 +437,54 @@ function getRecentMonths(count: number, asOfIso = todayIsoDate()): string[] {
     months.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
   }
   return months;
+}
+
+function formatShortDayLabel(iso: string): string {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [, m, d] = iso.slice(0, 10).split("-");
+  return `${Number(d)} ${names[Number(m) - 1] ?? m}`;
+}
+
+function addDaysUtcIso(iso: string, offsetDays: number): string {
+  const ms = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(ms)) return iso.slice(0, 10);
+  return new Date(ms + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+function getDateRangeBuckets(
+  range: SaDateRangeKey,
+  startIso: string | null,
+  endIso: string
+): Array<{ label: string; startIso: string; endIso: string }> {
+  if (range === "7d" && startIso) {
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = addDaysUtcIso(startIso, i);
+      return { label: formatShortDayLabel(day), startIso: day, endIso: day };
+    });
+  }
+  if (range === "30d" && startIso) {
+    // 6 clean 5-day intervals covering the exact 30-day window (0..29)
+    return Array.from({ length: 6 }, (_, i) => {
+      const bStart = addDaysUtcIso(startIso, i * 5);
+      const bEnd = i === 5 ? endIso : addDaysUtcIso(startIso, i * 5 + 4);
+      const sDay = bStart.slice(8, 10);
+      const eLabel = formatShortDayLabel(bEnd);
+      const label = bStart.slice(0, 7) === bEnd.slice(0, 7)
+        ? `${Number(sDay)}–${eLabel}`
+        : `${formatShortDayLabel(bStart)}–${eLabel}`;
+      return { label, startIso: bStart, endIso: bEnd };
+    });
+  }
+  const monthCount = range === "12m" ? 12 : range === "90d" ? 3 : 6;
+  return getRecentMonths(monthCount, endIso).map((ym) => {
+    const [y, m] = ym.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return {
+      label: formatMonthLabel(ym),
+      startIso: `${ym}-01`,
+      endIso: `${ym}-${String(lastDay).padStart(2, "0")}`,
+    };
+  });
 }
 
 function roundMoney(n: number): number {
@@ -752,12 +809,19 @@ export const saSelectors = {
     const pendingPayoutsList = (s.instructorPayouts ?? []).filter(
       (p) => p.status === "pending" || p.status === "processing" || p.status === "on_hold"
     );
+    const allTransactions = s.transactions ?? [];
+    const failedPaymentsList = allTransactions.filter((t) => t.status === "failed");
+    const pendingPaymentsList = allTransactions.filter((t) => t.status === "pending");
+    const pendingInstructors = s.users.filter(
+      (u) => u.role === "instructor" && u.verificationStatus === "pending"
+    ).length;
     return {
       totalOrganizations: s.organizations.length,
       activeOrganizations: s.organizations.filter((o) => o.status === "active").length,
       inactiveOrganizations: s.organizations.filter((o) => o.status === "inactive").length,
       pendingOrganizations,
       pendingCourseReviews,
+      pendingInstructors,
       totalInstructors: s.users.filter((u) => u.role === "instructor").length,
       totalStudents: s.users.filter((u) => u.role === "student").length,
       activeLearners: s.users.filter((u) => u.role === "student" && u.status === "active").length,
@@ -775,6 +839,10 @@ export const saSelectors = {
       pendingRefundsAmount: roundMoney(pendingRefundsList.reduce((acc, r) => acc + r.amountUsd, 0)),
       pendingPayouts: pendingPayoutsList.length,
       outstandingPayoutsAmount: roundMoney(pendingPayoutsList.reduce((acc, p) => acc + p.netPayoutUsd, 0)),
+      failedPayments: failedPaymentsList.length,
+      failedPaymentsAmount: roundMoney(failedPaymentsList.reduce((acc, t) => acc + t.grossAmountUsd, 0)),
+      pendingPayments: pendingPaymentsList.length,
+      pendingPaymentsAmount: roundMoney(pendingPaymentsList.reduce((acc, t) => acc + t.grossAmountUsd, 0)),
       openTickets: s.tickets.filter((t) =>
         ["open", "in_progress", "waiting_for_response", "escalated"].includes(t.status)
       ).length,
@@ -786,15 +854,79 @@ export const saSelectors = {
   },
 
   /**
+   * Pure payout reconciliation audit helper.
+   * Ensures every payout references real, completed, non-refunded course-sale
+   * transactions belonging to the matching instructor with exact gross math.
+   */
+  reconcilePayouts(s: SaStoreState) {
+    const txnById = new Map((s.transactions ?? []).map((t) => [t.id, t]));
+    const pendingRefundByTxn = new Set(
+      (s.refundRequests ?? [])
+        .filter((r) => r.status === "pending")
+        .map((r) => r.transactionId)
+    );
+    const payouts = s.instructorPayouts ?? [];
+    const results = payouts.map((p) => {
+      const issues: string[] = [];
+      const refIds = p.transactionIds ?? [];
+      if (refIds.length === 0) {
+        issues.push("Missing source transactionIds reference.");
+      }
+      let computedGross = 0;
+      let hasPendingRefundExposure = false;
+      for (const txId of refIds) {
+        const tx = txnById.get(txId);
+        if (!tx) {
+          issues.push(`Referenced transaction ${txId} not found.`);
+          continue;
+        }
+        if (tx.status === "refunded") {
+          issues.push(`Transaction ${tx.referenceCode} is refunded and cannot be paid out.`);
+          continue;
+        }
+        if (tx.status !== "completed") {
+          issues.push(`Transaction ${tx.referenceCode} has status '${tx.status}' (must be completed).`);
+          continue;
+        }
+        if (tx.instructorId !== p.instructorId) {
+          issues.push(`Transaction ${tx.referenceCode} belongs to a different instructor.`);
+          continue;
+        }
+        if (pendingRefundByTxn.has(tx.id)) {
+          hasPendingRefundExposure = true;
+        }
+        computedGross += tx.grossAmountUsd;
+      }
+      computedGross = roundMoney(computedGross);
+      if (refIds.length > 0 && Math.abs(computedGross - p.grossSalesUsd) > 0.01) {
+        issues.push(`Gross mismatch: payout ₹${p.grossSalesUsd} vs valid transactions ₹${computedGross}.`);
+      }
+      return {
+        payoutId: p.id,
+        payoutCode: p.payoutCode,
+        valid: issues.length === 0,
+        issues,
+        computedGross,
+        hasPendingRefundExposure,
+      };
+    });
+    return {
+      allValid: results.every((r) => r.valid),
+      invalidCount: results.filter((r) => !r.valid).length,
+      pendingRefundExposureCount: results.filter((r) => r.hasPendingRefundExposure).length,
+      results,
+    };
+  },
+
+  /**
    * Single source of truth for actionable administrative alerts across both
    * SuperAdminLayout header bell and SuperAdminDashboardPage Action Center.
+   * Instructor verification (verificationStatus === "pending") and account
+   * suspension (status === "suspended") are strictly independent counts.
    */
   getAdminAlerts(s: SaStoreState): SaAdminAlertItem[] {
     const metrics = saSelectors.getDashboardMetrics(s);
     const expiringOrExpiredSubs = metrics.expiringSubscriptions + metrics.expiredSubscriptions;
-    const pendingInstructors = s.users.filter(
-      (u) => u.role === "instructor" && (u.status === "inactive" || u.status === "suspended")
-    ).length;
     const items: SaAdminAlertItem[] = [
       {
         id: "course-reviews",
@@ -808,8 +940,8 @@ export const saSelectors = {
       {
         id: "instructor-verification",
         label: "Instructor Verification Review",
-        detail: "Suspended or inactive instructors requiring review (preview)",
-        count: pendingInstructors,
+        detail: "Instructors with pending verification status (independent of suspension)",
+        count: metrics.pendingInstructors,
         to: "/super-admin/users?role=instructor",
         tone: "warning",
         category: "users",
@@ -822,6 +954,26 @@ export const saSelectors = {
         to: "/super-admin/organizations",
         tone: "warning",
         category: "organizations",
+      },
+      {
+        id: "failed-payments",
+        label: "Failed Payments",
+        detail: `${formatInr(metrics.failedPaymentsAmount)} failed payment(s) requiring follow-up`,
+        count: metrics.failedPayments,
+        to: "/super-admin/team-payments",
+        tone: "danger",
+        category: "financial",
+        queueType: "failed_payments",
+      },
+      {
+        id: "pending-payments",
+        label: "Pending Manual Transfers",
+        detail: `${formatInr(metrics.pendingPaymentsAmount)} awaiting manual bank verification`,
+        count: metrics.pendingPayments,
+        to: "/super-admin/team-payments",
+        tone: "warning",
+        category: "financial",
+        queueType: "pending_payments",
       },
       {
         id: "pending-refunds",
@@ -966,51 +1118,82 @@ export const saSelectors = {
     const filteredRefunds = allRefunds.filter(
       (r) => matchesMarket(r.channel) && isWithinDateRange(r.requestedAt, startIso, endIso)
     );
-    const processedRefundAmount = roundMoney(
+    const refundRequestsProcessedAmount = roundMoney(
       filteredRefunds
         .filter((r) => r.status === "processed" || r.status === "approved")
         .reduce((acc, r) => acc + r.amountUsd, 0)
     );
-    const pendingRefundItems = allRefunds.filter((r) => r.status === "pending" && matchesMarket(r.channel));
+    const refundedTransactionsAmount = sumGross(refundedTxns);
+    // Explicit reconciliation: NEVER mask divergence with Math.max(...)
+    const refundReconciliationDelta = roundMoney(
+      refundRequestsProcessedAmount - refundedTransactionsAmount
+    );
+    const hasRefundReconciliationMismatch = Math.abs(refundReconciliationDelta) > 0.01;
+
+    const allPendingRefundItems = allRefunds.filter((r) => r.status === "pending");
+    const pendingRefundItems = filteredRefunds.filter((r) => r.status === "pending");
     const pendingRefundsAmount = roundMoney(
       pendingRefundItems.reduce((acc, r) => acc + r.amountUsd, 0)
     );
-    const totalRefundRecordsAmount = roundMoney(
-      Math.max(processedRefundAmount, sumGross(refundedTxns))
+    const completedTxnIds = new Set(allMarketCompleted.map((t) => t.id));
+    const atRiskPendingRefundAmount = roundMoney(
+      pendingRefundItems
+        .filter((r) => completedTxnIds.has(r.transactionId))
+        .reduce((acc, r) => acc + r.amountUsd, 0)
     );
 
-    const pendingPayoutItems = allPayouts.filter(
+    const txnById = new Map(allTransactions.map((t) => [t.id, t]));
+    const payoutMatchesMarket = (p: SaInstructorPayout) => {
+      if (market === "all") return true;
+      if (market === "organization") return false; // payouts are strictly from marketplace course sales
+      const refs = p.transactionIds ?? [];
+      if (refs.length === 0) return true;
+      return refs.some((txId) => {
+        const tx = txnById.get(txId);
+        return tx ? matchesMarket(tx.channel) : false;
+      });
+    };
+
+    const allPendingPayoutItems = allPayouts.filter(
       (p) => p.status === "pending" || p.status === "processing" || p.status === "on_hold"
+    );
+    const pendingPayoutItems = allPendingPayoutItems.filter(
+      (p) => payoutMatchesMarket(p) && isWithinDateRange(p.scheduledDate, startIso, endIso)
     );
     const outstandingPayouts = roundMoney(
       pendingPayoutItems.reduce((acc, p) => acc + p.netPayoutUsd, 0)
     );
     const paidPayouts = roundMoney(
       allPayouts
-        .filter((p) => p.status === "paid" && isWithinDateRange(p.paidAt ?? p.scheduledDate, startIso, endIso))
+        .filter(
+          (p) =>
+            p.status === "paid" &&
+            payoutMatchesMarket(p) &&
+            isWithinDateRange(p.paidAt ?? p.scheduledDate, startIso, endIso)
+        )
         .reduce((acc, p) => acc + p.netPayoutUsd, 0)
     );
 
-    // Trend buckets: derive month axis from selected range (6m for 90d/all/30d/7d, 12m for 12m)
-    const monthCount = range === "12m" ? 12 : range === "90d" ? 3 : range === "7d" || range === "30d" ? 6 : 6;
-    const monthsAxis = getRecentMonths(monthCount, asOfIso);
-
-    const revenueTrend = monthsAxis.map((ym) => {
-      const mTxns = allTransactions.filter(
-        (t) => t.status === "completed" && matchesMarket(t.channel) && (t.occurredAt || "").slice(0, 7) === ym
+    // Date-range accurate chart buckets (daily for 7d, 5-day intervals for 30d, monthly for 90d/12m/all)
+    const buckets = getDateRangeBuckets(range, startIso, endIso);
+    const revenueTrend = buckets.map((b) => {
+      const bTxns = completedTxns.filter((t) =>
+        isWithinDateRange(t.occurredAt, b.startIso, b.endIso)
       );
-      const individualCourse = sumGross(mTxns.filter((t) => t.channel === "individual_course"));
-      const individualSub = sumGross(mTxns.filter((t) => t.channel === "individual_subscription"));
-      const orgSub = sumGross(mTxns.filter((t) => t.channel === "org_subscription"));
+      const individualCourse = sumGross(bTxns.filter((t) => t.channel === "individual_course"));
+      const individualSub = sumGross(bTxns.filter((t) => t.channel === "individual_subscription"));
+      const orgSub = sumGross(bTxns.filter((t) => t.channel === "org_subscription"));
       return {
-        ym,
-        label: formatMonthLabel(ym),
+        ym: b.startIso.slice(0, 7),
+        label: b.label,
         individualCourse,
         individualSub,
         orgSub,
         total: roundMoney(individualCourse + individualSub + orgSub),
       };
     });
+
+    const monthsAxis = getRecentMonths(range === "12m" ? 12 : range === "90d" ? 3 : 6, asOfIso);
 
     const userRegistrationTrend = monthsAxis.map((ym) => {
       const monthUsers = s.users.filter((u) => (u.registrationDate || "").slice(0, 7) === ym);
@@ -1067,39 +1250,97 @@ export const saSelectors = {
       { label: "Org Subscriptions", value: orgSubscriptionRevenue, color: "#7C3AED" },
     ];
 
-    const newUsersInRange = s.users.filter((u) => isWithinDateRange(u.registrationDate, startIso, endIso));
-    const filteredEnrollments = s.enrollments.filter((e) =>
-      isWithinDateRange(e.enrolledAt, startIso, endIso)
+    // Market-scoped entity lists for KPIs & Operational Status consistency
+    const scopedUsers = s.users.filter((u) => {
+      if (market === "all") return true;
+      if (market === "individual") {
+        if (u.role === "student") return u.learnerType === "individual" || u.learnerType === "both";
+        if (u.role === "instructor") {
+          return s.courses.some(
+            (c) => c.instructorId === u.id && (c.marketAvailability === "marketplace_only" || c.marketAvailability === "both")
+          );
+        }
+        return false;
+      }
+      if (u.role === "student") return u.learnerType === "organization" || u.learnerType === "both";
+      return u.role === "org_admin" || u.role === "instructor" || u.role === "super_admin";
+    });
+
+    const scopedCourses = s.courses.filter((c) => {
+      if (market === "all") return true;
+      if (market === "individual") {
+        return c.marketAvailability === "marketplace_only" || c.marketAvailability === "both";
+      }
+      return c.marketAvailability === "organization_only" || c.marketAvailability === "both";
+    });
+
+    const scopedOrgs = market === "individual" ? [] : s.organizations;
+    const scopedSubscriptions = market === "individual" ? [] : s.subscriptions;
+
+    const newUsersInRange = scopedUsers.filter((u) =>
+      isWithinDateRange(u.registrationDate, startIso, endIso)
+    );
+    const filteredEnrollments = s.enrollments.filter((e) => {
+      const marketMatch =
+        market === "all" ||
+        (market === "individual" ? e.source === "individual_marketplace" : e.source === "organization_assigned");
+      return marketMatch && isWithinDateRange(e.enrolledAt, startIso, endIso);
+    });
+
+    const failedPaymentItems = allTransactions.filter(
+      (t) => t.status === "failed" && matchesMarket(t.channel)
+    );
+    const pendingPaymentItems = allTransactions.filter(
+      (t) => t.status === "pending" && matchesMarket(t.channel)
     );
 
     const activity = {
       recentTransactions: [...filteredTransactions]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
         .slice(0, 8),
-      recentUsers: [...s.users]
+      recentTransactionsTotal: filteredTransactions.length,
+      recentUsers: scopedUsers
+        .filter((u) => isWithinDateRange(u.registrationDate, startIso, endIso))
         .sort((a, b) => b.registrationDate.localeCompare(a.registrationDate))
         .slice(0, 8),
-      recentPublishedCourses: s.courses
-        .filter((c) => c.status === "published")
+      recentPublishedCourses: scopedCourses
+        .filter((c) => c.status === "published" && isWithinDateRange(c.updatedAt, startIso, endIso))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, 8),
-      pendingCourseApprovals: s.courses
-        .filter((c) => c.status === "pending_approval" || c.status === "under_review")
+      pendingCourseApprovals: scopedCourses
+        .filter(
+          (c) =>
+            (c.status === "pending_approval" || c.status === "under_review") &&
+            isWithinDateRange(c.updatedAt, startIso, endIso)
+        )
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      recentOrganizations: [...s.organizations]
+      recentOrganizations: scopedOrgs
+        .filter((o) => isWithinDateRange(o.registrationDate, startIso, endIso))
         .sort((a, b) => b.registrationDate.localeCompare(a.registrationDate))
         .slice(0, 6),
-      recentSubscriptions: [...s.subscriptionHistory]
+      recentSubscriptions: (market === "individual" ? [] : s.subscriptionHistory)
+        .filter((sh) => isWithinDateRange(sh.timestamp, startIso, endIso))
         .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
         .slice(0, 8),
-      recentAuditLogs: s.auditLogs.slice(0, 8),
+      recentAuditLogs: s.auditLogs
+        .filter((a) => isWithinDateRange(a.timestamp, startIso, endIso))
+        .slice(0, 8),
       pendingRefunds: pendingRefundItems,
+      allPendingRefundsCount: allPendingRefundItems.length,
       pendingPayouts: pendingPayoutItems,
+      allPendingPayoutsCount: allPendingPayoutItems.length,
+      failedPayments: failedPaymentItems,
+      pendingPayments: pendingPaymentItems,
     };
 
+    const payoutAudit = saSelectors.reconcilePayouts(s);
     const totalCompletedShare = Math.max(1, platformCommission + instructorEarnings);
     const commissionSharePct = Math.round((platformCommission / totalCompletedShare) * 100);
     const instructorSharePct = 100 - commissionSharePct;
+    const noticeDays = s.settings.notifications.subscriptionExpiryNoticeDays || 30;
+    const scopedSubStatuses = scopedSubscriptions.map((sub) =>
+      computeSubscriptionStatus(sub.renewalDate, sub.status, noticeDays)
+    );
 
     return {
       range,
@@ -1110,16 +1351,30 @@ export const saSelectors = {
       currentMonthYm,
       metrics,
       dualMetrics,
+      payoutAudit,
+      scoped: {
+        users: scopedUsers,
+        courses: scopedCourses,
+        organizations: scopedOrgs,
+        subscriptionsCount: scopedSubscriptions.length,
+        activeSubscriptions: scopedSubStatuses.filter((st) => st === "active" || st === "trial").length,
+        expiringSubscriptions: scopedSubStatuses.filter((st) => st === "expiring").length,
+        expiredSubscriptions: scopedSubStatuses.filter((st) => st === "expired").length,
+      },
       kpis: {
-        totalRegisteredUsers: metrics.totalUsers,
-        activeLearners: metrics.activeLearners,
+        totalRegisteredUsers: scopedUsers.length,
+        activeLearners: scopedUsers.filter((u) => u.role === "student" && u.status === "active").length,
+        totalStudentsScoped: scopedUsers.filter((u) => u.role === "student").length,
         newUsersInRange: newUsersInRange.length,
-        totalInstructors: metrics.totalInstructors,
-        totalOrganizations: metrics.totalOrganizations,
-        activeOrganizations: metrics.activeOrganizations,
-        pendingOrganizations: metrics.pendingOrganizations,
-        publishedCourses: metrics.activeCourses,
-        pendingCourseReviews: metrics.pendingCourseReviews,
+        totalInstructors: scopedUsers.filter((u) => u.role === "instructor").length,
+        totalOrganizations: scopedOrgs.length,
+        activeOrganizations: scopedOrgs.filter((o) => o.status === "active").length,
+        pendingOrganizations: scopedOrgs.filter((o) => o.status === "pending").length,
+        publishedCourses: scopedCourses.filter((c) => c.status === "published").length,
+        totalCoursesScoped: scopedCourses.length,
+        pendingCourseReviews: scopedCourses.filter(
+          (c) => c.status === "pending_approval" || c.status === "under_review"
+        ).length,
         totalPlatformRevenue: totalRevenue,
         allTimePlatformRevenue: allTimeRevenue,
         monthlyRevenue,
@@ -1142,10 +1397,15 @@ export const saSelectors = {
         subscriptionRevenue,
         instructorEarnings,
         platformCommission,
+        netRetainedRevenue: platformCommission,
         commissionSharePct,
         instructorSharePct,
-        refundAmount: totalRefundRecordsAmount,
-        processedRefundAmount,
+        refundAmount: refundedTransactionsAmount,
+        processedRefundAmount: refundRequestsProcessedAmount,
+        refundedTransactionsAmount,
+        refundReconciliationDelta,
+        hasRefundReconciliationMismatch,
+        atRiskPendingRefundAmount,
         pendingRefundsAmount,
         pendingRefundsCount: pendingRefundItems.length,
         outstandingPayouts,
@@ -1156,7 +1416,7 @@ export const saSelectors = {
         failedCount: failedTxns.length,
         failedAmount: sumGross(failedTxns),
         refundedCount: refundedTxns.length,
-        refundedAmount: sumGross(refundedTxns),
+        refundedAmount: refundedTransactionsAmount,
         totalTransactionsInRange: filteredTransactions.length,
       },
       trends: {

@@ -1057,12 +1057,25 @@ export async function fetchLivePlatformRoles(): Promise<
   }
 }
 
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
+export function sanitizeCsvCell(value: string | number | null | undefined): string {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "";
+  }
+  const raw = String(value ?? "");
+  // Prevent spreadsheet formula injection (CSV/Excel/Sheets)
+  const neutralized = CSV_FORMULA_PREFIX.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(neutralized)
+    ? `"${neutralized.replace(/"/g, '""')}"`
+    : neutralized;
+}
+
 export function exportRowsToCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
-  const escape = (v: string | number) => {
-    const s = String(v ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const csv = [
+    headers.map(sanitizeCsvCell).join(","),
+    ...rows.map((r) => r.map(sanitizeCsvCell).join(",")),
+  ].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

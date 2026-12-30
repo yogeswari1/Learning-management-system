@@ -171,7 +171,9 @@ export function SuperAdminDashboardPage() {
   const [marketFilter, setMarketFilter] = useState<"all" | "individual" | "organization">("all");
   const [activityTab, setActivityTab] = useState<ActivityTab>("audit");
   const [activitySearch, setActivitySearch] = useState("");
-  const [queueDrawer, setQueueDrawer] = useState<"refunds" | "payouts" | null>(null);
+  const [queueDrawer, setQueueDrawer] = useState<
+    "refunds" | "payouts" | "failed_payments" | "pending_payments" | null
+  >(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [recoveryMsg] = useState<string | null>(() => consumeStorageRecoveryNotice());
 
@@ -184,26 +186,33 @@ export function SuperAdminDashboardPage() {
   const canResetDemo = saSelectors.can(store, "data", "create");
   const canExport = saSelectors.can(store, "analytics", "export");
 
-  const { kpis, financial, trends, activity, alerts, metrics, dualMetrics } = dashboard;
+  const { kpis, financial, trends, activity, alerts, metrics, dualMetrics, scoped, payoutAudit } = dashboard;
   const totalAlertsOpen = alerts.reduce((sum, item) => sum + item.count, 0);
 
-  // Operational Status Counts derived strictly from centralized store records
+  // Operational Status Counts derived strictly from market-scoped store records
+  const userStatusBreakdown = useMemo(() => {
+    const active = scoped.users.filter((u) => u.status === "active").length;
+    const inactive = scoped.users.filter((u) => u.status === "inactive").length;
+    const suspended = scoped.users.filter((u) => u.status === "suspended").length;
+    return { active, inactive, suspended, total: scoped.users.length };
+  }, [scoped.users]);
+
   const courseStatusBreakdown = useMemo(() => {
-    const published = store.courses.filter((c) => c.status === "published").length;
-    const pending = store.courses.filter((c) => c.status === "pending_approval").length;
-    const underReview = store.courses.filter((c) => c.status === "under_review").length;
-    const draft = store.courses.filter((c) => c.status === "draft").length;
-    const reported = store.courses.filter((c) => c.status === "reported").length;
-    return { published, pending, underReview, draft, reported, total: store.courses.length };
-  }, [store.courses]);
+    const published = scoped.courses.filter((c) => c.status === "published").length;
+    const pending = scoped.courses.filter((c) => c.status === "pending_approval").length;
+    const underReview = scoped.courses.filter((c) => c.status === "under_review").length;
+    const draft = scoped.courses.filter((c) => c.status === "draft").length;
+    const reported = scoped.courses.filter((c) => c.status === "reported").length;
+    return { published, pending, underReview, draft, reported, total: scoped.courses.length };
+  }, [scoped.courses]);
 
   const orgStatusBreakdown = useMemo(() => {
-    const active = store.organizations.filter((o) => o.status === "active").length;
-    const pending = store.organizations.filter((o) => o.status === "pending").length;
-    const inactive = store.organizations.filter((o) => o.status === "inactive").length;
-    const rejected = store.organizations.filter((o) => o.status === "rejected").length;
-    return { active, pending, inactive, rejected, total: store.organizations.length };
-  }, [store.organizations]);
+    const active = scoped.organizations.filter((o) => o.status === "active").length;
+    const pending = scoped.organizations.filter((o) => o.status === "pending").length;
+    const inactive = scoped.organizations.filter((o) => o.status === "inactive").length;
+    const rejected = scoped.organizations.filter((o) => o.status === "rejected").length;
+    return { active, pending, inactive, rejected, total: scoped.organizations.length };
+  }, [scoped.organizations]);
 
   const securityBreakdown = useMemo(() => {
     const pending = store.securityEvents.filter((e) => e.reviewStatus === "pending_review").length;
@@ -308,35 +317,44 @@ export function SuperAdminDashboardPage() {
   );
 
   const handleExportCsv = () => {
+    // Raw unformatted numeric values + separate Unit/Currency column for Excel/BI compatibility
+    // (formula-injection neutralization is enforced inside exportRowsToCsv)
     exportRowsToCsv(
       `hrx-super-admin-dashboard-inr-${dateRange}-${marketFilter}.csv`,
-      ["Section", "Metric", "Value", "Scope"],
+      ["Section", "Metric", "Value", "Unit / Currency", "Scope"],
       [
-        ["Executive KPI", "Total Registered Users", kpis.totalRegisteredUsers, "Platform"],
-        ["Executive KPI", "Active Learners", kpis.activeLearners, "Platform"],
-        ["Executive KPI", "Total Instructors", kpis.totalInstructors, "Platform"],
-        ["Executive KPI", "Total Organizations", kpis.totalOrganizations, "Platform"],
-        ["Executive KPI", "Published Courses", kpis.publishedCourses, "Platform"],
-        ["Executive KPI", "Pending Course Reviews", kpis.pendingCourseReviews, "Platform"],
-        ["Financial (Simulated INR)", "Total Platform Revenue", formatInr(financial.totalRevenue), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Current Month Revenue", formatInr(financial.monthlyRevenue), dashboard.currentMonthYm],
-        ["Financial (Simulated INR)", "Individual Course Revenue", formatInr(financial.individualCourseRevenue), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Individual Subscription Revenue", formatInr(financial.individualSubscriptionRevenue), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Organization Subscription Revenue", formatInr(financial.orgSubscriptionRevenue), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Instructor Earnings", formatInr(financial.instructorEarnings), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Platform Commission", formatInr(financial.platformCommission), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Refund Amounts", formatInr(financial.refundAmount), RANGE_LABELS[dateRange]],
-        ["Financial (Simulated INR)", "Pending Refunds Amount", formatInr(financial.pendingRefundsAmount), "Current Queue"],
-        ["Financial (Simulated INR)", "Outstanding Instructor Payouts", formatInr(financial.outstandingPayouts), "Current Queue"],
-        ["Operations", "Open Administrative Alerts", totalAlertsOpen, "Platform"],
-        ["Dual-Market", "Distinct Learners", dualMetrics.totalDistinctLearners, "Platform"],
-        ["Dual-Market", "Marketplace Enrollments", dualMetrics.individualEnrollments, "Prototype Store"],
-        ["Dual-Market", "Org Course Assignments", dualMetrics.courseAssignments, "Prototype Store"],
+        ["Executive KPI", "Total Registered Users", kpis.totalRegisteredUsers, "Count", marketFilter],
+        ["Executive KPI", "Active Learners", kpis.activeLearners, "Count", marketFilter],
+        ["Executive KPI", "Total Instructors", kpis.totalInstructors, "Count", marketFilter],
+        ["Executive KPI", "Total Organizations", kpis.totalOrganizations, "Count", marketFilter],
+        ["Executive KPI", "Published Courses", kpis.publishedCourses, "Count", marketFilter],
+        ["Executive KPI", "Pending Course Reviews", kpis.pendingCourseReviews, "Count", marketFilter],
+        ["Executive KPI", "Enrollments in Range", kpis.enrollmentsInRange, "Count", `${RANGE_LABELS[dateRange]} (${marketFilter})`],
+        ["Financial (Simulated)", "Gross Completed Transaction Value", financial.totalRevenue, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Current Month Completed Revenue", financial.monthlyRevenue, "INR", dashboard.currentMonthYm],
+        ["Financial (Simulated)", "Individual Course Revenue", financial.individualCourseRevenue, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Individual Subscription Revenue", financial.individualSubscriptionRevenue, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Organization Subscription Revenue", financial.orgSubscriptionRevenue, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Platform Commission (Net Retained)", financial.netRetainedRevenue, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Instructor Earnings", financial.instructorEarnings, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Processed Refund Requests", financial.processedRefundAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Refunded Transactions", financial.refundedTransactionsAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Refund Reconciliation Delta", financial.refundReconciliationDelta, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Pending Refunds Amount", financial.pendingRefundsAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Pending Refund Exposure (On Completed Txns)", financial.atRiskPendingRefundAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Pending Manual Transfers Amount", financial.pendingAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Failed Payments Amount", financial.failedAmount, "INR", RANGE_LABELS[dateRange]],
+        ["Financial (Simulated)", "Outstanding Instructor Payouts", financial.outstandingPayouts, "INR", RANGE_LABELS[dateRange]],
+        ["Operations", "Open Administrative Alerts (Distinct)", totalAlertsOpen, "Count", "Platform Backlog"],
+        ["Dual-Market", "Distinct Learners", dualMetrics.totalDistinctLearners, "Count", "Platform"],
+        ["Dual-Market", "Marketplace Enrollments", dualMetrics.individualEnrollments, "Count", "Prototype Store"],
+        ["Dual-Market", "Org Course Assignments", dualMetrics.courseAssignments, "Count", "Prototype Store"],
         ...trends.revenueTrend.map((r) => [
-          "Revenue Trend (INR)",
+          "Revenue Trend",
           r.label,
-          formatInr(r.total),
-          `Course:${formatInr(r.individualCourse)} IndSub:${formatInr(r.individualSub)} OrgSub:${formatInr(r.orgSub)}`,
+          r.total,
+          "INR",
+          `Individual Courses=${r.individualCourse}; Individual Subscriptions=${r.individualSub}; Org Subscriptions=${r.orgSub}`,
         ]),
       ]
     );
@@ -435,7 +453,7 @@ export function SuperAdminDashboardPage() {
         <SaKpiCard
           label="Active Learners"
           value={formatNumberIn(kpis.activeLearners)}
-          sublabel={`${formatNumberIn(metrics.totalStudents)} total registered learners`}
+          sublabel={`${formatNumberIn(kpis.totalStudentsScoped)} learner(s) in market filter`}
           icon={UserCheck}
           tone="info"
           onClick={() => navigate("/super-admin/users")}
@@ -451,7 +469,11 @@ export function SuperAdminDashboardPage() {
         <SaKpiCard
           label="Total Organizations"
           value={formatNumberIn(kpis.totalOrganizations)}
-          sublabel={`${kpis.activeOrganizations} active · ${kpis.pendingOrganizations} pending`}
+          sublabel={
+            marketFilter === "individual"
+              ? "Not applicable to Individual Marketplace"
+              : `${kpis.activeOrganizations} active · ${kpis.pendingOrganizations} pending`
+          }
           icon={Building2}
           tone="accent"
           onClick={() => navigate("/super-admin/organizations")}
@@ -459,7 +481,7 @@ export function SuperAdminDashboardPage() {
         <SaKpiCard
           label="Published Courses"
           value={formatNumberIn(kpis.publishedCourses)}
-          sublabel={`${metrics.totalCourses} total in catalog`}
+          sublabel={`${kpis.totalCoursesScoped} course(s) in market filter`}
           icon={BookOpen}
           tone="success"
           onClick={() => navigate("/super-admin/courses")}
@@ -621,9 +643,9 @@ export function SuperAdminDashboardPage() {
               <Users className="size-4 text-[#6D28D9]" />
             </div>
             <div className="space-y-2.5">
-              <StatusRow label="Active" count={metrics.activeUsers} total={metrics.totalUsers} barColor="#059669" />
-              <StatusRow label="Inactive" count={metrics.inactiveUsers} total={metrics.totalUsers} barColor="#94A3B8" />
-              <StatusRow label="Suspended" count={metrics.suspendedUsers} total={metrics.totalUsers} barColor="#DC2626" />
+              <StatusRow label="Active" count={userStatusBreakdown.active} total={userStatusBreakdown.total} barColor="#059669" />
+              <StatusRow label="Inactive" count={userStatusBreakdown.inactive} total={userStatusBreakdown.total} barColor="#94A3B8" />
+              <StatusRow label="Suspended" count={userStatusBreakdown.suspended} total={userStatusBreakdown.total} barColor="#DC2626" />
             </div>
           </div>
           <Link to="/super-admin/users" className="mt-3 text-[11px] font-semibold text-[#6D28D9] hover:underline">
@@ -677,9 +699,9 @@ export function SuperAdminDashboardPage() {
               <CreditCard className="size-4 text-[#6D28D9]" />
             </div>
             <div className="space-y-2.5">
-              <StatusRow label="Active / Trial" count={metrics.activeSubscriptions} total={store.subscriptions.length} barColor="#059669" />
-              <StatusRow label="Expiring Soon" count={metrics.expiringSubscriptions} total={store.subscriptions.length} barColor="#D97706" />
-              <StatusRow label="Expired" count={metrics.expiredSubscriptions} total={store.subscriptions.length} barColor="#DC2626" />
+              <StatusRow label="Active / Trial" count={scoped.activeSubscriptions} total={scoped.subscriptionsCount} barColor="#059669" />
+              <StatusRow label="Expiring Soon" count={scoped.expiringSubscriptions} total={scoped.subscriptionsCount} barColor="#D97706" />
+              <StatusRow label="Expired" count={scoped.expiredSubscriptions} total={scoped.subscriptionsCount} barColor="#DC2626" />
             </div>
           </div>
           <Link to="/super-admin/subscriptions" className="mt-3 text-[11px] font-semibold text-[#6D28D9] hover:underline">
@@ -721,6 +743,22 @@ export function SuperAdminDashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {financial.hasRefundReconciliationMismatch && (
+              <SaBadge tone="danger">
+                Refund Mismatch: {formatInr(financial.refundReconciliationDelta)}
+              </SaBadge>
+            )}
+            {!payoutAudit.allValid && (
+              <SaBadge tone="danger">
+                Payout Issues: {payoutAudit.invalidCount}
+              </SaBadge>
+            )}
+            <SaButton variant="outline" size="sm" onClick={() => setQueueDrawer("failed_payments")}>
+              Failed ({activity.failedPayments.length})
+            </SaButton>
+            <SaButton variant="outline" size="sm" onClick={() => setQueueDrawer("pending_payments")}>
+              Pending Transfers ({activity.pendingPayments.length})
+            </SaButton>
             <SaButton variant="outline" size="sm" onClick={() => setQueueDrawer("refunds")}>
               Refund Queue ({financial.pendingRefundsCount})
             </SaButton>
@@ -778,11 +816,18 @@ export function SuperAdminDashboardPage() {
           </div>
           <div className="rounded-xl border border-slate-200 p-3">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-[11px] font-bold uppercase">Refund Amounts</span>
+              <span className="text-[11px] font-bold uppercase">Refund Reconciliation</span>
               <RotateCcw className="size-3.5 text-red-600" />
             </div>
-            <p className="mt-1 text-base font-extrabold text-slate-900">{formatInr(financial.refundAmount)}</p>
-            <p className="text-[11px] text-slate-500">{formatInr(financial.pendingRefundsAmount)} pending</p>
+            <p className="mt-1 text-base font-extrabold text-slate-900">{formatInr(financial.processedRefundAmount)}</p>
+            <p className="text-[11px] text-slate-500">
+              Refunded txns: {formatInr(financial.refundedTransactionsAmount)} · Pending: {formatInr(financial.pendingRefundsAmount)}
+            </p>
+            {financial.hasRefundReconciliationMismatch && (
+              <p className="mt-0.5 text-[10px] font-bold text-red-700">
+                Delta: {formatInr(financial.refundReconciliationDelta)} (mismatch detected)
+              </p>
+            )}
           </div>
           <div className="rounded-xl border border-slate-200 p-3">
             <div className="flex items-center justify-between text-slate-500">
@@ -790,7 +835,9 @@ export function SuperAdminDashboardPage() {
               <Wallet className="size-3.5 text-amber-600" />
             </div>
             <p className="mt-1 text-base font-extrabold text-slate-900">{formatInr(financial.outstandingPayouts)}</p>
-            <p className="text-[11px] text-slate-500">Paid: {formatInr(financial.paidPayouts)}</p>
+            <p className="text-[11px] text-slate-500">
+              Paid: {formatInr(financial.paidPayouts)} · Failed/Pending txns: {financial.failedCount}/{financial.pendingCount}
+            </p>
           </div>
         </div>
       </section>
@@ -927,7 +974,7 @@ export function SuperAdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="inline-flex items-center gap-1.5">
             <Award className="size-3.5 text-[#6D28D9]" />
-            Certificates: {metrics.certificatesIssued} issued · {metrics.certificatesRevoked} revoked
+            Showing {visibleActivityRows.length} of {activityRowsByTab[activityTab].length} record(s) ({RANGE_LABELS[dateRange]}) · Certificates: {metrics.certificatesIssued} issued / {metrics.certificatesRevoked} revoked
           </span>
           <Link to="/super-admin/audit-logs" className="font-semibold text-[#6D28D9] hover:underline">
             View Full Audit Logs →
@@ -942,7 +989,12 @@ export function SuperAdminDashboardPage() {
             <div>
               <h2 className="text-sm font-bold text-slate-900">Revenue Trend by Source (INR)</h2>
               <p className="text-xs text-slate-500">
-                Completed simulated revenue grouped by channel ({RANGE_LABELS[dateRange]})
+                Completed simulated revenue ·{" "}
+                {dateRange === "7d"
+                  ? "Daily buckets (last 7 days)"
+                  : dateRange === "30d"
+                    ? "5-day intervals (last 30 days)"
+                    : `Monthly buckets (${RANGE_LABELS[dateRange]})`}
               </p>
             </div>
             <Link
@@ -995,9 +1047,13 @@ export function SuperAdminDashboardPage() {
         title={
           queueDrawer === "refunds"
             ? "Pending Refund Requests (Preview)"
-            : "Pending Instructor Payouts (Preview)"
+            : queueDrawer === "payouts"
+              ? "Pending Instructor Payouts (Preview)"
+              : queueDrawer === "failed_payments"
+                ? "Failed Payments (Preview)"
+                : "Pending Manual Transfers (Preview)"
         }
-        subtitle="Read-only preview · Approve, reject, and settlement actions will be implemented in Phase 2 (Financial Management)."
+        subtitle="Read-only preview · Approve, reject, retry, and settlement actions will be implemented in Phase 2 (Financial Management)."
         onClose={() => setQueueDrawer(null)}
         footer={
           <>
@@ -1008,12 +1064,18 @@ export function SuperAdminDashboardPage() {
               to={
                 queueDrawer === "refunds"
                   ? "/super-admin/subscriptions"
-                  : "/super-admin/users?role=instructor"
+                  : queueDrawer === "payouts"
+                    ? "/super-admin/users?role=instructor"
+                    : "/super-admin/team-payments"
               }
               onClick={() => setQueueDrawer(null)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#5B21B6]"
             >
-              {queueDrawer === "refunds" ? "Open Subscriptions" : "Open Instructors"}
+              {queueDrawer === "refunds"
+                ? "Open Subscriptions"
+                : queueDrawer === "payouts"
+                  ? "Open Instructors"
+                  : "Open Team Payments"}
               <ArrowRight className="size-3.5" />
             </Link>
           </>
@@ -1100,8 +1162,65 @@ export function SuperAdminDashboardPage() {
                     {pay.coursesSold} sale(s) · Gross {formatInr(pay.grossSalesUsd)} · Fee{" "}
                     {formatInr(pay.platformFeeUsd)} · Method: {pay.method.replace(/_/g, " ")}
                   </p>
+                  {pay.transactionIds && pay.transactionIds.length > 0 && (
+                    <p className="font-mono text-[10px] text-slate-500">
+                      Source txns: {pay.transactionIds.join(", ")}
+                    </p>
+                  )}
                   <p className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                     <Clock className="size-3" /> Scheduled {pay.scheduledDate}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {(queueDrawer === "failed_payments" || queueDrawer === "pending_payments") && (
+          <div className="space-y-3">
+            <SaNoticeBanner tone="warning" title="Simulated Preview · Phase 2 Pending">
+              These payment records are excluded from completed platform revenue until resolved or verified.
+            </SaNoticeBanner>
+            {(queueDrawer === "failed_payments"
+              ? activity.failedPayments
+              : activity.pendingPayments
+            ).length === 0 ? (
+              <SaEmptyState
+                icon={CheckCircle2}
+                title={
+                  queueDrawer === "failed_payments"
+                    ? "No failed payments"
+                    : "No pending manual transfers"
+                }
+                description="All simulated payment records in this queue are clear for the selected market."
+              />
+            ) : (
+              (queueDrawer === "failed_payments"
+                ? activity.failedPayments
+                : activity.pendingPayments
+              ).map((tx) => (
+                <div
+                  key={tx.id}
+                  className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-[11px] font-bold text-[#6D28D9]">
+                        {tx.referenceCode}
+                      </p>
+                      <p className="font-semibold text-slate-900">{tx.payerName}</p>
+                      <p className="text-[11px] text-slate-500">{tx.payerEmail}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-extrabold text-slate-900">
+                        {formatInr(tx.grossAmountUsd)}
+                      </p>
+                      <SaStatusBadge status={tx.status} />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-700">{tx.description}</p>
+                  <p className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                    <Clock className="size-3" /> {tx.occurredAt} · {tx.paymentMethod.replace(/_/g, " ")}
                   </p>
                 </div>
               ))

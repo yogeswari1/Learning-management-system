@@ -58,6 +58,8 @@ export type SaAssignmentStatus =
   | "completed"
   | "cancelled";
 
+export type SaInstructorVerificationStatus = "verified" | "pending" | "rejected";
+
 export interface SaUser {
   id: string;
   userCode: string;
@@ -69,6 +71,7 @@ export interface SaUser {
   organizationName: string;
   learnerType?: SaLearnerType;
   status: SaUserStatus;
+  verificationStatus?: SaInstructorVerificationStatus;
   registrationDate: string;
   lastActive: string;
   phone?: string;
@@ -658,6 +661,7 @@ export interface SaInstructorPayout {
   instructorName: string;
   instructorEmail: string;
   periodLabel: string;
+  transactionIds?: string[];
   coursesSold: number;
   grossSalesUsd: number;
   platformFeeUsd: number;
@@ -680,7 +684,7 @@ export interface SaAdminAlertItem {
   to: string;
   tone: "warning" | "danger" | "info" | "violet";
   category: "courses" | "organizations" | "financial" | "users" | "subscriptions" | "support" | "security" | "announcements";
-  queueType?: "refunds" | "payouts";
+  queueType?: "refunds" | "payouts" | "failed_payments" | "pending_payments";
 }
 
 export interface SaStoreDataPayload {
