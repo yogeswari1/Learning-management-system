@@ -5,6 +5,26 @@ pip install -r requirements.txt
 python manage.py collectstatic --noinput
 python manage.py migrate organizations 0009_merge_20261226_1157 --fake || true
 python manage.py migrate --noinput
+
+python manage.py shell -c "
+from apps.lms.models import CourseAssessment, CourseQuestion, CourseCertificate, CourseList, CourseListItem, AssessmentAttempt
+from apps.organizations.models import EmployeeCourseAssignment, TeamCourseAssignment
+
+models = [
+    CourseAssessment,
+    CourseQuestion,
+    CourseCertificate,
+    CourseList,
+    CourseListItem,
+    AssessmentAttempt,
+    EmployeeCourseAssignment,
+    TeamCourseAssignment,
+]
+
+for model in models:
+    print('PRODUCTION_COUNT:', model.__name__, model.objects.count())
+"
+
 python -c "
 import os, django
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
