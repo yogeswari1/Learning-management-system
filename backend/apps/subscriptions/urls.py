@@ -25,6 +25,16 @@ from .views import (
     LearnerCourseAnnouncementView,
     CourseReviewView,
     LearnerCourseCertificateView,
+    LearnerMyCertificatesView,
+    LearnerAssessmentListView,
+    LearnerAssessmentSubmitView,
+    PublicCertificateVerificationView,
+)
+
+from .course_list_views import (
+    CourseListCollectionView,
+    CourseListDetailView,
+    CourseListItemView,
 )
 
 app_name = "subscriptions"
@@ -131,5 +141,47 @@ urlpatterns = [
         "courses/<uuid:course_id>/certificate/",
         LearnerCourseCertificateView.as_view(),
         name="learner-course-certificate",
+    ),
+
+        path(
+        "my-certificates/",
+        LearnerMyCertificatesView.as_view(),
+        name="learner-my-certificates",
+    ),
+
+    path(
+        "course-lists/",
+        CourseListCollectionView.as_view(),
+        name="course-lists",
+    ),
+    path(
+        "course-lists/<uuid:list_id>/",
+        CourseListDetailView.as_view(),
+        name="course-list-detail",
+    ),
+    path(
+        "course-lists/<uuid:list_id>/courses/",
+        CourseListItemView.as_view(),
+        name="course-list-add-course",
+    ),
+    path(
+        "course-lists/<uuid:list_id>/courses/<uuid:course_id>/",
+        CourseListItemView.as_view(),
+        name="course-list-remove-course",
+    ),
+    path(
+        "assessments/",
+        LearnerAssessmentListView.as_view(),
+        name="learner-assessments",
+    ),
+    path(
+        "assessments/<uuid:assessment_id>/submit/",
+        LearnerAssessmentSubmitView.as_view(),
+        name="learner-assessment-submit",
+    ),
+    path(
+        "verify-certificate/<str:certificate_code>/",
+        PublicCertificateVerificationView.as_view(),
+        name="public-certificate-verification",
     ),
 ]

@@ -538,3 +538,48 @@ export function fetchCourseCertificate(
     `${BASE}/courses/${encodeURIComponent(courseId)}/certificate/`
   );
 }
+
+export interface LearnerCertificatesResponse {
+  count: number;
+  results: LearnerCourseCertificate[];
+}
+
+export function fetchMyCertificates(): Promise<LearnerCertificatesResponse> {
+  return requestJson(`${BASE}/my-certificates/`);
+}
+
+
+export interface PublicCertificateVerification {
+  certificate_code: string;
+  learner_name: string;
+  course_title: string;
+  issued_at: string;
+  status: "issued" | "revoked";
+  is_valid: boolean;
+  message: string;
+}
+
+/**
+ * Public certificate verification.
+ * Does not require learner authentication.
+ */
+export async function verifyPublicCertificate(
+  certificateCode: string
+): Promise<PublicCertificateVerification> {
+  const response = await publicFetch(
+    `${BASE}/verify-certificate/${encodeURIComponent(
+      certificateCode.trim()
+    )}/`
+  );
+
+  if (!response.ok) {
+    const message = await parseErrorMessage(
+      response,
+      "Unable to verify this certificate."
+    );
+
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as PublicCertificateVerification;
+}

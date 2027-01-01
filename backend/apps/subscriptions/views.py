@@ -13,7 +13,10 @@ from apps.accounts.permissions import IsLearner, IsSuperAdmin
 from apps.enrollments.models import Enrollment as LegacyEnrollment
 from apps.lms.models import (
     Course,
+    CourseAssessment,
+    AssessmentAttempt,
     CourseAnnouncement,
+    CourseCertificate,
     CourseEnrollment,
     CourseLecture,
     CourseQuestion,
@@ -25,7 +28,6 @@ from apps.lms.models import (
     LectureProgress,
     LecturePlaybackProgress,
     LectureResource,
-    LectureCaption,
 )
 from apps.lms.serializers import CourseLectureSerializer
 from apps.lms.services import (
@@ -384,6 +386,230 @@ def get_learner_course_access(user, course):
 
     return False, "preview_only", None
 
+class LearnerAssessmentListView(APIView):
+    """Return published assessments accessible to the logged-in learner."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        assessments = (
+            CourseAssessment.objects.filter(
+                is_published=True,
+                course__status=Course.Status.PUBLISHED,
+            )
+            .select_related("course")
+            .order_by("-created_at")
+        )
+
+        results = []
+
+        for assessment in assessments:
+            has_access, _, _ = get_learner_course_access(
+                request.user,
+                assessment.course,
+            )
+
+            if not has_access:
+                continue
+
+            questions = []
+
+            for index, question in enumerate(assessment.questions or []):
+                if not isinstance(question, dict):
+                    continue
+
+                options = question.get("options", [])
+                prompt = question.get("prompt", "")
+
+                if not isinstance(options, list) or not prompt:
+                    continue
+
+                questions.append({
+                    "id": str(index),
+                    "prompt": prompt,
+                    "options": options,
+                })
+
+            attempts = AssessmentAttempt.objects.filter(
+                assessment=assessment,
+                learner=request.user,
+            ).order_by("-submitted_at")
+
+            attempt_results = []
+
+            for attempt in attempts:
+                attempt_results.append({
+                    "id": str(attempt.id),
+                    "score_pct": attempt.score_pct,
+                    "correct_count": attempt.correct_count,
+                    "total_questions": attempt.total_questions,
+                    "passed": attempt.passed,
+                    "duration_seconds": attempt.duration_seconds,
+                    "submitted_at": attempt.submitted_at.isoformat(),
+                    "review": attempt.review,
+                })
+
+            results.append({
+                "id": str(assessment.id),
+                "title": assessment.title,
+                "description": assessment.description,
+                "course_id": str(assessment.course_id),
+                "course_title": assessment.course.title,
+                "passing_score_pct": assessment.passing_score_pct,
+                "duration_minutes": assessment.time_limit_minutes,
+                "questions": questions,
+                "attempts": attempt_results,
+            })
+
+        return Response({
+            "count": len(results),
+            "results": results,
+        })
+
+
+class LearnerAssessmentSubmitView(APIView):
+    """Validate, score, and persist a learner's assessment submission."""
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def post(self, request, assessment_id):
+        assessment = get_object_or_404(
+            CourseAssessment.objects.select_related("course"),
+            id=assessment_id,
+            is_published=True,
+            course__status=Course.Status.PUBLISHED,
+        )
+
+        has_access, _, _ = get_learner_course_access(
+            request.user,
+            assessment.course,
+        )
+
+        if not has_access:
+            return Response(
+                {"detail": "You do not have access to this course assessment."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        submitted_answers = request.data.get("answers", {})
+
+        if not isinstance(submitted_answers, dict):
+            raise ValidationError({
+                "answers": "Answers must be supplied as an object."
+            })
+
+        questions = assessment.questions or []
+        valid_questions = []
+
+        for index, question in enumerate(questions):
+            if not isinstance(question, dict):
+                continue
+
+            options = question.get("options", [])
+            correct_index = question.get("correct_index")
+
+            if (
+                not isinstance(options, list)
+                or not options
+                or not isinstance(correct_index, int)
+                or isinstance(correct_index, bool)
+                or correct_index < 0
+                or correct_index >= len(options)
+            ):
+                continue
+
+            valid_questions.append((index, question, options, correct_index))
+
+        if not valid_questions:
+            raise ValidationError({
+                "detail": "This assessment does not contain valid questions."
+            })
+
+        normalized_answers = {}
+        review = []
+        correct_count = 0
+
+        for index, question, options, correct_index in valid_questions:
+            key = str(index)
+            selected = submitted_answers.get(key)
+
+            if selected is not None:
+                if (
+                    not isinstance(selected, int)
+                    or isinstance(selected, bool)
+                    or selected < 0
+                    or selected >= len(options)
+                ):
+                    raise ValidationError({
+                        "answers": f"Invalid selected option for question {index + 1}."
+                    })
+
+                normalized_answers[key] = selected
+
+            is_correct = selected == correct_index
+
+            if is_correct:
+                correct_count += 1
+
+            review.append({
+                "question_id": key,
+                "prompt": question.get("prompt", ""),
+                "options": options,
+                "selected_index": selected,
+                "correct_index": correct_index,
+                "is_correct": is_correct,
+            })
+
+        total_questions = len(valid_questions)
+
+        score_pct = round(
+            (correct_count / total_questions) * 100
+        )
+
+        passed = score_pct >= assessment.passing_score_pct
+
+        duration_seconds = request.data.get("duration_seconds", 0)
+
+        if (
+            not isinstance(duration_seconds, int)
+            or isinstance(duration_seconds, bool)
+            or duration_seconds < 0
+        ):
+            duration_seconds = 0
+
+        duration_seconds = min(
+            duration_seconds,
+            assessment.time_limit_minutes * 60,
+        )
+
+        attempt = AssessmentAttempt.objects.create(
+            assessment=assessment,
+            learner=request.user,
+            answers=normalized_answers,
+            score_pct=score_pct,
+            correct_count=correct_count,
+            total_questions=total_questions,
+            passed=passed,
+            duration_seconds=duration_seconds,
+            review=review,
+        )
+
+        return Response(
+            {
+                "attempt": {
+                    "id": str(attempt.id),
+                    "score_pct": attempt.score_pct,
+                    "correct_count": attempt.correct_count,
+                    "total_questions": attempt.total_questions,
+                    "passed": attempt.passed,
+                    "duration_seconds": attempt.duration_seconds,
+                    "submitted_at": attempt.submitted_at.isoformat(),
+                    "review": attempt.review,
+                }
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
 
 
 class LearnerLectureProgressView(APIView):
@@ -456,6 +682,23 @@ class LearnerLectureProgressView(APIView):
                     "updated_at",
                 ]
             )
+
+
+                        # Automatically issue one permanent certificate
+            # when the learner completes every course lecture.
+            certificate = None
+
+            if total > 0 and completed_count >= total:
+                certificate, certificate_created = (
+                    CourseCertificate.objects.get_or_create(
+                        enrollment=enrollment,
+                        defaults={
+                            "learner_name": enrollment.learner_name,
+                            "learner_email": enrollment.learner_email,
+                            "course_title": course.title,
+                        },
+                    )
+                )
 
             # Record persistent learning activity events on completion.
             # Unmarking a lecture deletes LectureProgress only; historical events stay intact.
@@ -1255,22 +1498,134 @@ class LearnerCourseCertificateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Retrieve an existing certificate first.
+        certificate = CourseCertificate.objects.filter(
+            enrollment=enrollment
+        ).first()
+
+        # Support learners who completed their courses before
+        # the persistent certificate feature was introduced.
         if (
-            enrollment.status != CourseEnrollment.Status.COMPLETED
-            or enrollment.progress_pct != 100
+            certificate is None
+            and enrollment.status == CourseEnrollment.Status.COMPLETED
+            and enrollment.progress_pct == 100
         ):
+            certificate, _ = CourseCertificate.objects.get_or_create(
+                enrollment=enrollment,
+                defaults={
+                    "learner_name": enrollment.learner_name,
+                    "learner_email": enrollment.learner_email,
+                    "course_title": enrollment.course.title,
+                },
+            )
+
+        if certificate is None:
             return Response(
-                {"detail": "Complete all course lectures to unlock your certificate."},
+                {
+                    "detail": (
+                        "Complete all course lectures "
+                        "to unlock your certificate."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if certificate.status != CourseCertificate.Status.ISSUED:
+            return Response(
+                {"detail": "This certificate is no longer valid."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
         return Response({
-            "id": str(enrollment.id),
-            "certificate_code": f"CERT-{str(enrollment.id)[:8].upper()}",
-            "learner_name": enrollment.learner_name,
-            "course_title": enrollment.course.title,
+            "id": str(certificate.id),
+            "certificate_code": certificate.certificate_code,
+            "learner_name": certificate.learner_name,
+            "course_title": certificate.course_title,
             "course_id": str(enrollment.course_id),
-            "status": "issued",
+            "status": certificate.status,
             "progress_percent": enrollment.progress_pct,
-            "issued_at": enrollment.updated_at.isoformat(),
+            "issued_at": certificate.issued_at.isoformat(),
+        })
+
+
+class LearnerMyCertificatesView(APIView):
+    """
+    Return all issued certificates belonging to the authenticated learner.
+    """
+
+    permission_classes = [IsAuthenticated, IsLearner]
+
+    def get(self, request):
+        certificates = (
+            CourseCertificate.objects
+            .filter(
+                enrollment__learner=request.user,
+                status=CourseCertificate.Status.ISSUED,
+            )
+            .select_related(
+                "enrollment",
+                "enrollment__course",
+            )
+            .order_by("-issued_at")
+        )
+
+        results = []
+
+        for certificate in certificates:
+            enrollment = certificate.enrollment
+
+            results.append({
+                "id": str(certificate.id),
+                "certificate_code": certificate.certificate_code,
+                "learner_name": certificate.learner_name,
+                "course_title": certificate.course_title,
+                "course_id": str(enrollment.course_id),
+                "status": certificate.status,
+                "progress_percent": enrollment.progress_pct,
+                "issued_at": certificate.issued_at.isoformat(),
+            })
+
+        return Response({
+            "count": len(results),
+            "results": results,
+        })
+
+
+class PublicCertificateVerificationView(APIView):
+    """
+    Public API for verifying an HRX LMS certificate.
+    No learner login is required.
+    """
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, certificate_code):
+        certificate = (
+            CourseCertificate.objects
+            .filter(certificate_code__iexact=certificate_code)
+            .first()
+        )
+
+        if certificate is None:
+            return Response(
+                {"detail": "Certificate not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        is_valid = (
+            certificate.status == CourseCertificate.Status.ISSUED
+        )
+
+        return Response({
+            "certificate_code": certificate.certificate_code,
+            "learner_name": certificate.learner_name,
+            "course_title": certificate.course_title,
+            "issued_at": certificate.issued_at.isoformat(),
+            "status": certificate.status,
+            "is_valid": is_valid,
+            "message": (
+                "This certificate is valid."
+                if is_valid
+                else "This certificate has been revoked."
+            ),
         })

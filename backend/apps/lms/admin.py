@@ -5,6 +5,7 @@ from .models import (
     CourseAnnouncement,
     CourseAssessment,
     CourseAssignment,
+    CourseCertificate,
     CourseEnrollment,
     CourseLecture,
     CourseQuestion,
@@ -18,6 +19,7 @@ admin.site.register(CourseSection)
 admin.site.register(CourseLecture)
 admin.site.register(CourseAssessment)
 admin.site.register(CourseAssignment)
+admin.site.register(CourseCertificate)
 admin.site.register(CourseEnrollment)
 admin.site.register(CourseReview)
 admin.site.register(CourseQuestion)

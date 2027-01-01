@@ -1,6 +1,23 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LearnerLectureCaption } from "@/lib/subscriptions-api";
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, PictureInPicture2, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
+import {
+  Settings,
+  Gauge,
+  Captions,
+  Repeat,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  PictureInPicture2,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX
+} from "lucide-react";
 
 type Props = {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -55,6 +72,12 @@ export function CourseVideoPlayer(props: Props) {
     { start: number; end: number; text: string }[]
     >([]);
   const transcriptPanel = useRef<HTMLDivElement>(null);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+const [settingsPage, setSettingsPage] = useState<
+  "main" | "speed" | "captions"
+>("main");
 
   const selectedTranscriptLanguage =
     transcriptLanguage || props.captions[0]?.language_code || "";
@@ -334,9 +357,209 @@ export function CourseVideoPlayer(props: Props) {
           <div className="flex-1"/>
           <button type="button" className={buttonClass} aria-label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted || volume === 0 ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>
           <input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => changeVolume(Number(e.target.value))} className="hidden w-16 accent-white sm:block"/>
-          <select aria-label="Playback speed" value={speed} onChange={(e) => changeSpeed(Number(e.target.value))} className="rounded bg-black px-1 py-2 text-xs text-white" title="Playback speed">
-            {speeds.map((value) => <option key={value} value={value}>{value}x</option>)}
-          </select>
+          <div className="relative">
+  {/* Settings Gear */}
+  <button
+    type="button"
+    className={buttonClass}
+    aria-label="Player settings"
+    aria-expanded={settingsOpen}
+    title="Settings"
+    onClick={() => {
+      setSettingsOpen(!settingsOpen);
+      setSettingsPage("main");
+    }}
+  >
+    <Settings size={20} />
+  </button>
+
+  {settingsOpen && (
+    <div
+      className="absolute bottom-12 right-0 z-50 w-64
+                 rounded-lg bg-[#242424] p-2 text-white
+                 shadow-xl"
+    >
+      {/* Main Settings */}
+      {settingsPage === "main" && (
+        <>
+          <p className="px-3 py-2 text-sm font-semibold">
+            Settings
+          </p>
+
+          {/* Autoplay */}
+          <button
+            type="button"
+            className="flex w-full items-center gap-3
+                       rounded px-3 py-3 text-sm
+                       hover:bg-white/10"
+            onClick={() =>
+              props.onAutoplayNextChange(!props.autoplayNext)
+            }
+          >
+            <Repeat size={18} />
+
+            <span className="flex-1 text-left">
+              Autoplay next lecture
+            </span>
+
+            <span
+              className={`flex h-5 w-9 items-center rounded-full p-1
+                ${
+                  props.autoplayNext
+                    ? "justify-end bg-violet-600"
+                    : "justify-start bg-gray-500"
+                }`}
+            >
+              <span className="h-3 w-3 rounded-full bg-white" />
+            </span>
+          </button>
+
+          {/* Playback Speed */}
+          <button
+            type="button"
+            className="flex w-full items-center gap-3
+                       rounded px-3 py-3 text-sm
+                       hover:bg-white/10"
+            onClick={() => setSettingsPage("speed")}
+          >
+            <Gauge size={18} />
+
+            <span className="flex-1 text-left">
+              Playback speed
+            </span>
+
+            <span>{speed}x</span>
+
+            <ChevronRight size={16} />
+          </button>
+
+          {/* Captions */}
+          <button
+            type="button"
+            className="flex w-full items-center gap-3
+                       rounded px-3 py-3 text-sm
+                       hover:bg-white/10"
+            onClick={() => setSettingsPage("captions")}
+          >
+            <Captions size={18} />
+
+            <span className="flex-1 text-left">
+              Captions
+            </span>
+
+            <span>
+              {captionLanguage
+                ? props.captions.find(
+                    (caption) =>
+                      caption.language_code === captionLanguage
+                  )?.language_name
+                : "Off"}
+            </span>
+
+            <ChevronRight size={16} />
+          </button>
+        </>
+      )}
+
+      {/* Playback Speed Submenu */}
+      {settingsPage === "speed" && (
+        <>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2
+                       px-3 py-2 text-sm font-semibold
+                       hover:bg-white/10"
+            onClick={() => setSettingsPage("main")}
+          >
+            <ChevronLeft size={18} />
+            Playback speed
+          </button>
+
+          {speeds.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="flex w-full items-center justify-between
+                         rounded px-4 py-2 text-sm
+                         hover:bg-white/10"
+              onClick={() => {
+                changeSpeed(value);
+                setSettingsPage("main");
+              }}
+            >
+              {value}x
+
+              {speed === value && <Check size={17} />}
+            </button>
+          ))}
+        </>
+      )}
+
+      {/* Captions Submenu */}
+      {settingsPage === "captions" && (
+        <>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2
+                       px-3 py-2 text-sm font-semibold
+                       hover:bg-white/10"
+            onClick={() => setSettingsPage("main")}
+          >
+            <ChevronLeft size={18} />
+            Captions
+          </button>
+
+          {props.captionsLoading ? (
+            <p className="px-4 py-2 text-sm">
+              Loading captions...
+            </p>
+          ) : props.captionsError ? (
+            <p className="px-4 py-2 text-sm text-red-400">
+              Unable to load captions.
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between
+                           rounded px-4 py-2 text-sm
+                           hover:bg-white/10"
+                onClick={() => {
+                  setCaptionLanguage("");
+                  setSettingsPage("main");
+                }}
+              >
+                Off
+
+                {!captionLanguage && <Check size={17} />}
+              </button>
+
+              {props.captions.map((caption) => (
+                <button
+                  key={caption.id}
+                  type="button"
+                  className="flex w-full items-center justify-between
+                             rounded px-4 py-2 text-sm
+                             hover:bg-white/10"
+                  onClick={() => {
+                    setCaptionLanguage(caption.language_code);
+                    setSettingsPage("main");
+                  }}
+                >
+                  {caption.language_name}
+
+                  {captionLanguage === caption.language_code && (
+                    <Check size={17} />
+                  )}
+                </button>
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )}
+</div>
           <select
             aria-label="Closed captions"
             title={props.captionsError || "Closed captions"}
@@ -496,7 +719,17 @@ export function CourseVideoPlayer(props: Props) {
 )}
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
       <button type="button" className="flex items-center gap-1 text-sm font-medium disabled:opacity-40" disabled={!props.hasPrevious} onClick={props.onPrevious}><ChevronLeft size={18}/> Previous</button>
-      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={props.autoplayNext} onChange={(e) => props.onAutoplayNextChange(e.target.checked)} className="accent-violet-700"/> Autoplay next</label>
+      <label className="flex items-center gap-2 text-xs">
+  <input
+    type="checkbox"
+    checked={props.autoplayNext}
+    onChange={(e) =>
+      props.onAutoplayNextChange(e.target.checked)
+    }
+    className="accent-violet-700"
+  />
+  Autoplay next
+</label>
       <button type="button" className="flex items-center gap-1 text-sm font-medium disabled:opacity-40" disabled={!props.hasNext} onClick={props.onNext}>Next <ChevronRight size={18}/></button>
     </div>
     </>

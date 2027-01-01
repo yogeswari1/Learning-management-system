@@ -1,4 +1,3 @@
-
 from django.db.models import Q
 from django.utils import timezone
 
@@ -72,32 +71,34 @@ class LearnerMyLearningView(APIView):
             .order_by("-created_at")
         )
 
-        from apps.organizations.models import (
-            EmployeeCourseAssignment,
-            OrganizationMembership,
-        )
 
-        active_org_ids = OrganizationMembership.objects.filter(
-            user=user,
-            status=OrganizationMembership.Status.ACTIVE,
-        ).values_list("organization_id", flat=True)
-        assigned_course_ids = {
-            str(cid)
-            for cid in EmployeeCourseAssignment.objects.filter(
-                organization_id__in=active_org_ids,
-                employee=user,
-            ).values_list("course_id", flat=True)
+        # Resolve currently valid organization grants only once.
+        valid_org_grants = get_valid_organization_assignments(user)
+
+        active_org_course_ids = {
+            str(grant["course"].id)
+            for grant in valid_org_grants
         }
+
+        assigned_course_ids = active_org_course_ids
 
         records = {}
 
         # LMS records are preferred when both systems contain the same course.
         for enrollment in lms_enrollments:
+            # Exclude expired, suspended, or revoked organization assignments.
+            if (
+                enrollment.access_source == CourseEnrollment.AccessSource.ORGANIZATION
+                and str(enrollment.course_id) not in active_org_course_ids
+            ):
+                continue
+
+        # Preserve the existing team-plan access validation.
             if (
                 enrollment.access_source == CourseEnrollment.AccessSource.TEAM
                 and enrollment.course_id not in active_team_course_ids
             ):
-                continue
+                 continue
 
             course = enrollment.course
             course_id = str(course.id)
@@ -211,7 +212,7 @@ class LearnerMyLearningView(APIView):
         # Merge valid organization-assigned courses (EmployeeCourseAssignment /
         # BusinessCourseAssignment) without duplicating courses or overwriting
         # individual enrollment ownership/source.
-        for grant in get_valid_organization_assignments(user):
+        for grant in valid_org_grants:
             course = grant["course"]
             course_id = str(course.id)
             if course_id in records:

@@ -37,6 +37,7 @@ import { InstructorProductionTutorialsPage } from "@/pages/instructor/Instructor
 import { InstructorProductionTutorialDetailPage } from "@/pages/instructor/InstructorProductionTutorialDetailPage";
 import { InstructorProductionReportsPage } from "@/pages/instructor/InstructorProductionReportsPage";
 import { PricingPage } from "@/pages/public/PricingPage";
+import { PublicCertificateVerificationPage } from "@/pages/public/PublicCertificateVerificationPage";
 import {
   InstructorAnnouncementsPage,
   InstructorQuestionsPage,
@@ -222,6 +223,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify-certificate/:code" element={<PublicCertificateVerificationPage />} />
       <Route element={<PricingRouteShell />}>
         <Route path="/pricing" element={<PricingPage />} />
       </Route>

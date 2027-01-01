@@ -1,5 +1,5 @@
 """Course, curriculum, assessment, assignment, Q&A, announcement, and review models."""
-
+import uuid
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -220,6 +220,37 @@ class CourseAssessment(UUIDTimeStampedModel):
     def __str__(self) -> str:
         return f"{self.title} ({self.course.title})"
 
+class AssessmentAttempt(UUIDTimeStampedModel):
+    """A learner's individual submission for a course assessment."""
+
+    assessment = models.ForeignKey(
+        CourseAssessment,
+        on_delete=models.CASCADE,
+        related_name="attempts",
+    )
+    learner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="assessment_attempts",
+    )
+    answers = models.JSONField(default=dict, blank=True)
+    score_pct = models.PositiveIntegerField(default=0)
+    correct_count = models.PositiveIntegerField(default=0)
+    total_questions = models.PositiveIntegerField(default=0)
+    passed = models.BooleanField(default=False)
+    duration_seconds = models.PositiveIntegerField(default=0)
+    review = models.JSONField(default=list, blank=True)
+    submitted_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-submitted_at"]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.learner} - {self.assessment.title} "
+            f"({self.score_pct}%)"
+        )
+
 
 class CourseAssignment(UUIDTimeStampedModel):
     """Practical coursework assignment created by an Instructor."""
@@ -283,6 +314,57 @@ class CourseEnrollment(UUIDTimeStampedModel):
     class Meta:
         ordering = ["-created_at"]
         unique_together = [("course", "learner_email")]
+
+
+class CourseCertificate(UUIDTimeStampedModel):
+    """Persistent certificate issued to a learner after course completion."""
+
+    class Status(models.TextChoices):
+        ISSUED = "issued", "Issued"
+        REVOKED = "revoked", "Revoked"
+
+    enrollment = models.OneToOneField(
+        CourseEnrollment,
+        on_delete=models.PROTECT,
+        related_name="certificate",
+    )
+
+    certificate_code = models.CharField(
+        max_length=40,
+        unique=True,
+        db_index=True,
+    )
+
+    learner_name = models.CharField(max_length=150)
+    learner_email = models.EmailField(max_length=255)
+
+    course_title = models.CharField(max_length=200)
+
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ISSUED,
+        db_index=True,
+    )
+
+    issued_at = models.DateTimeField(
+        default=timezone.now,
+        db_index=True,
+    )
+
+    def save(self, *args, **kwargs):
+        if not self.certificate_code:
+            self.certificate_code = (
+                f"HRX-{uuid.uuid4().hex[:16].upper()}"
+            )
+
+        super().save(*args, **kwargs)
+
+    class Meta:
+        ordering = ["-issued_at"]
+
+    def __str__(self):
+        return f"{self.certificate_code} - {self.learner_name}"
 
 class LectureProgress(UUIDTimeStampedModel):
     """Tracks individual lecture completion for a learner enrollment."""
@@ -780,3 +862,47 @@ class PlatformSetting(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"Platform Settings ({self.site_name})"
+
+class CourseList(UUIDTimeStampedModel):
+    """Personal course collection created by a learner."""
+
+    learner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="personal_course_lists",
+    )
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class CourseListItem(UUIDTimeStampedModel):
+    """Course saved inside a learner's personal list."""
+
+    course_list = models.ForeignKey(
+        CourseList,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="personal_list_items",
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course_list", "course"],
+                name="unique_course_per_personal_list",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.course_list.name} - {self.course.title}"

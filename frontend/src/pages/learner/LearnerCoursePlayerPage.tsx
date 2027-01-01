@@ -136,8 +136,27 @@ function BackendCoursePlayer({
   const [certificateError, setCertificateError] =
     useState("");
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [collapsedSections, setCollapsedSections] =
+    useState<Set<string>>(new Set());
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [autoplayNext, setAutoplayNext] = useState(false);
+  const [autoplayNext, setAutoplayNext] = useState(() => {
+  try {
+    return localStorage.getItem("learner-autoplay-next") === "true";
+  } catch {
+    return false;
+  }
+});
+
+useEffect(() => {
+  try {
+    localStorage.setItem(
+      "learner-autoplay-next",
+      String(autoplayNext)
+    );
+  } catch {
+    // Keep the preference for the current session.
+  }
+}, [autoplayNext]);
   const autoplayTarget = useRef<string | null>(null);
   const resumeSeek = useRef<{lectureId: string; seconds: number} | null>(null);
   const restoringLectureId = useRef<string | null>(null);
@@ -275,6 +294,20 @@ function BackendCoursePlayer({
   const completedLectureIds =
     content?.completed_lecture_ids ?? [];
   completedRef.current = completedLectureIds;
+
+  function toggleSection(sectionId: string) {
+  setCollapsedSections((previous) => {
+    const next = new Set(previous);
+
+    if (next.has(sectionId)) {
+      next.delete(sectionId);
+    } else {
+      next.add(sectionId);
+    }
+
+    return next;
+  });
+}
 
   useEffect(() => {
     let alive = true;
@@ -514,6 +547,21 @@ function BackendCoursePlayer({
     resetVideoTrackingForLecture(lecture.id);
     if (content?.has_full_access && lecture.id !== previousLecture?.id && !isVideo) sendLectureStarted(lecture.id, 0);
   }
+
+  const activeLectureIndex = lectures.findIndex(
+  (lecture) => lecture.id === activeLecture?.id
+);
+
+const previousLecture =
+  activeLectureIndex > 0
+    ? lectures[activeLectureIndex - 1]
+    : null;
+
+const nextLecture =
+  activeLectureIndex >= 0 &&
+  activeLectureIndex < lectures.length - 1
+    ? lectures[activeLectureIndex + 1]
+    : null;
 
   function applyPendingNoteSeek(lectureId: string, video: HTMLVideoElement) {
     if (video.readyState < 1) return;
@@ -844,6 +892,43 @@ function BackendCoursePlayer({
             )}
           </Card>
 
+          {activeLecture && (
+  <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white p-4">
+    <Button
+      type="button"
+      variant="outline"
+      disabled={!previousLecture}
+      onClick={() => {
+        if (previousLecture) {
+          void handleSelectLecture(previousLecture);
+        }
+      }}
+      className="gap-2"
+    >
+      <ArrowLeft className="size-4" />
+      Previous lecture
+    </Button>
+
+    <span className="text-sm text-[#64748B]">
+      {activeLectureIndex + 1} / {lectures.length}
+    </span>
+
+    <Button
+      type="button"
+      disabled={!nextLecture}
+      onClick={() => {
+        if (nextLecture) {
+          void handleSelectLecture(nextLecture);
+        }
+      }}
+      className="gap-2 bg-[#6D28D9] text-white hover:bg-[#5B21B6]"
+    >
+      Next lecture
+      <ArrowRight className="size-4" />
+    </Button>
+  </div>
+)}
+
           <div className="border-b border-[#D1D7DC] bg-white px-5" role="tablist" aria-label="Course information">
             {(["overview", ...(content.has_full_access ? ["notes", "qa", "announcements"] : [])] as ("overview" | "notes" | "qa" | "announcements")[]).map((tab) => (
               <button
@@ -972,46 +1057,97 @@ function BackendCoursePlayer({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 p-3">
-              {content.sections.map((section) => (
-                <section key={section.id} className="space-y-1">
-                  <h3 className="px-2 py-1 text-xs font-semibold text-[#64748B]">
-                    {section.title}
-                  </h3>
-                  {section.lectures.map((lecture) => (
-                    <button
-                      key={lecture.id}
-                      type="button"
-                      onClick={() =>
-                        handleSelectLecture({
-                          ...lecture,
-                          sectionTitle: section.title,
-                        })
-                      }
-                      className={cn(
-                        "flex w-full items-start gap-2 rounded-lg border p-2.5 text-left text-xs",
-                        activeLecture?.id === lecture.id
-                          ? "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]"
-                          : "border-[#E2E8F0] text-[#171717] hover:bg-[#F8FAFC]"
-                      )}
-                    >
-                      {completedLectureIds.includes(lecture.id) ? (
-                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
-                      ) : (
-                        <PlayCircle className="mt-0.5 size-4 shrink-0" />
-                      )}
-                      <span>
-                        <span className="block font-semibold">
-                          {lecture.title}
-                        </span>
-                        <span className="text-[11px] text-[#64748B]">
-                          {lecture.duration_minutes} min
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </section>
-              ))}
-            </CardContent>
+  {content.sections.map((section) => {
+    const isCollapsed = collapsedSections.has(section.id);
+
+    const completedCount = section.lectures.filter((lecture) =>
+      completedLectureIds.includes(lecture.id)
+    ).length;
+
+    const totalCount = section.lectures.length;
+
+    return (
+      <section
+        key={section.id}
+        className="overflow-hidden rounded-lg border border-slate-200"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection(section.id)}
+          aria-expanded={!isCollapsed}
+          className="flex w-full items-center justify-between gap-3 bg-slate-50 p-3 text-left hover:bg-slate-100"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-900">
+              {section.title}
+            </span>
+
+            <span className="mt-1 block text-xs text-slate-500">
+              {completedCount} / {totalCount} completed
+            </span>
+          </span>
+
+          {isCollapsed ? (
+            <ChevronRight className="size-4 shrink-0" />
+          ) : (
+            <ChevronDown className="size-4 shrink-0" />
+          )}
+        </button>
+
+        {!isCollapsed && (
+          <div className="space-y-1 p-2">
+            {section.lectures.map((lecture) => {
+              const isCompleted =
+                completedLectureIds.includes(lecture.id);
+
+              const isActive =
+                activeLecture?.id === lecture.id;
+
+              return (
+                <button
+                  key={lecture.id}
+                  type="button"
+                  onClick={() =>
+                    handleSelectLecture({
+                      ...lecture,
+                      sectionTitle: section.title,
+                    })
+                  }
+                  className={cn(
+                    "flex w-full items-start gap-2 rounded-md p-2 text-left text-sm",
+                    isActive
+                      ? "bg-violet-50 font-semibold text-violet-700"
+                      : "text-slate-700 hover:bg-slate-100"
+                  )}
+                >
+                  {isCompleted ? (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
+                  ) : lecture.lecture_type === "video" ? (
+                    <PlayCircle className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <BookOpen className="mt-0.5 size-4 shrink-0" />
+                  )}
+
+                  <span className="min-w-0">
+                    <span className="block">
+                      {lecture.title}
+                    </span>
+
+                    <span className="text-xs text-slate-500">
+                      {lecture.lecture_type}
+                      {lecture.lecture_type === "video" &&
+                        ` · ${lecture.duration_minutes} min`}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  })}
+</CardContent>
           </Card>
         </div>
       </div>
